@@ -8,7 +8,7 @@
     {
       "name": "gamedev",
       "source": "./",
-      "description": "Everything: the master router plus all 82 game-dev skills across every engine, discipline, genre, and workflow.",
+      "description": "Everything: the master router plus all 83 game-dev skills across every engine, discipline, genre, and workflow.",
       "strict": false,
       "skills": [
         "./router",
@@ -28,6 +28,7 @@
         "./skills/godot/godot-export",
         "./skills/godot/godot-csharp",
         "./skills/godot/godot-gdscript-headless-testing",
+        "./skills/godot/godot-csharp-headless-testing",
         "./skills/unity/unity-csharp-scripting",
         "./skills/unity/unity-input-system",
         "./skills/unity/unity-physics",
@@ -137,7 +138,8 @@
         "./skills/godot/godot-multiplayer",
         "./skills/godot/godot-export",
         "./skills/godot/godot-csharp",
-        "./skills/godot/godot-gdscript-headless-testing"
+        "./skills/godot/godot-gdscript-headless-testing",
+        "./skills/godot/godot-csharp-headless-testing"
       ]
     },
     {

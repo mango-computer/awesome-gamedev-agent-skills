@@ -39,7 +39,7 @@ the .NET framework. Keep an older project's toolchain unless migration is reques
      stays 0.
    - If `godot-nodes-scenes` is installed, `python3 ../godot-nodes-scenes/scripts/check_godot_project.py <project>`
      catches broken script and scene paths in `.tscn` files.
-   - For behaviour tests in CI, follow `godot-gdscript-headless-testing`; build before the
+   - For behaviour tests and CI, follow `godot-csharp-headless-testing`; build before the
      test step.
 
 ## Patterns
@@ -176,6 +176,7 @@ gd.Connect("died", Callable.From(OnDied));
 ## Related skills
 
 - `godot-gdscript`: the GDScript equivalents of these patterns.
+- `godot-csharp-headless-testing`: C# tests that run headless and in CI, plus xUnit.
 - `godot-signals-groups`: signal architecture, language-neutral.
 - `godot-resources`: data resources; `[GlobalClass]` is C#'s `class_name`.
 - `godot-export`: presets and command-line exports.

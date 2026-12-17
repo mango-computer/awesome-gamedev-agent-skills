@@ -43,6 +43,7 @@ part of the work comes up.
 | `godot-export` | "export Godot", export presets, "No export template found", blank web build, `SharedArrayBuffer`, export in CI; `export_presets.cfg` |
 | `godot-csharp` | "Godot C#", "GodotSharp", `[Export]`/`[Signal]`, porting GDScript to C#; `*.cs` + `*.csproj` in a Godot project |
 | `godot-gdscript-headless-testing` | "headless test", Godot tests in CI, GitHub Actions for `.gd` tests, `godot --headless --script`, run exits 0 despite `SCRIPT ERROR` |
+| `godot-csharp-headless-testing` | Godot C# tests, `dotnet test` for Godot code, C# test runner in CI, `[GodotTest]`, C# run hangs or exits 0, "Test host process crashed" with GodotSharp; `*.cs` tests + `*.csproj` |
 
 ### Unity (`skills/unity/`, target Unity 6.7 LTS / 6000.7, existing projects 6.3 LTS)
 

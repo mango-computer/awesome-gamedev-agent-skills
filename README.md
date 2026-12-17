@@ -11,7 +11,7 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[82 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[83 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
@@ -59,7 +59,7 @@ Open-source game development skills for AI coding agents. Created and maintained
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-82%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-83%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/gamedev-skills/awesome-gamedev-agent-skills)](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -268,12 +268,12 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-82 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+83 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
 
-#### Godot — 16 ([`skills/godot/`](skills/godot/)) · Godot 4.8
+#### Godot — 17 ([`skills/godot/`](skills/godot/)) · Godot 4.8
 
 | Skill | Scope |
 |-------|-------|
@@ -293,6 +293,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-export`](skills/godot/godot-export/SKILL.md) | Export templates and presets, command-line export, web COOP/COEP headers |
 | [`godot-csharp`](skills/godot/godot-csharp/SKILL.md) | C#/.NET in Godot: partial classes, `[Export]`/`[Signal]`, signals as events, GDScript interop |
 | [`godot-gdscript-headless-testing`](skills/godot/godot-gdscript-headless-testing/SKILL.md) | GDScript tests with `godot --headless`, non-zero exit on failure, CI jobs |
+| [`godot-csharp-headless-testing`](skills/godot/godot-csharp-headless-testing/SKILL.md) | C# tests: headless `[GodotTest]` runner with real exit codes, xUnit for engine-free logic, CI order |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
 
@@ -457,7 +458,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        82 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        83 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results

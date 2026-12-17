@@ -2,10 +2,10 @@
 name: godot-gdscript-headless-testing
 description: >
   Runs Godot 4 GDScript tests with godot --headless and a SceneTree runner that exits non-zero
-  on failure, so CI can gate merges. Owns Godot tests in CI. Use for GitHub Actions jobs or a
-  headless run that hangs or exits 0 despite SCRIPT ERROR lines. Not for export in CI
-  (`godot-export`), GDScript language (`godot-gdscript`) or Unity tests
-  (`unity-csharp-scripting`).
+  on failure, so CI can gate merges. Owns GDScript tests in CI. Use for GitHub Actions jobs or
+  a headless run that hangs or exits 0 despite SCRIPT ERROR lines. Not for C# tests
+  (`godot-csharp-headless-testing`), export in CI (`godot-export`), GDScript language
+  (`godot-gdscript`) or Unity tests (`unity-csharp-scripting`).
 ---
 
 # Godot GDScript headless testing (4.x)
@@ -170,6 +170,7 @@ keeps a stalled `await` from blocking the job.
 - `godot-2d-movement`, `godot-animation`: ready-made headless tests for controllers and
   animation states that plug into this runner.
 - `godot-export`: exporting builds in CI, a different `--headless` use.
+- `godot-csharp-headless-testing`: the same job for C# projects, with a C# runner and xUnit.
 
 ## Version notes
 

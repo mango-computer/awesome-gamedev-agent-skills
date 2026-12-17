@@ -1186,6 +1186,42 @@
     "notes": "near-miss for godot-gdscript-headless-testing. near-miss: headless, but export. AMBIGUOUS: godot-multiplayer may also load"
   },
   {
+    "id": "godot-csharp-headless-testing.s1",
+    "prompt": "godot 4.8 c# project, how do i run my tests from the command line in github actions and fail the build when one fails",
+    "expected": [
+      "godot-csharp-headless-testing"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-headless-testing. C# tests in CI"
+  },
+  {
+    "id": "godot-csharp-headless-testing.s2",
+    "prompt": "my C# SceneTree test script throws an exception and then godot --headless just sits there until the CI job times out",
+    "expected": [
+      "godot-csharp-headless-testing"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-headless-testing. hang after exception"
+  },
+  {
+    "id": "godot-csharp-headless-testing.s3",
+    "prompt": "xunit tests for my godot game logic, dotnet test says Test host process crashed as soon as a test creates a Node",
+    "expected": [
+      "godot-csharp-headless-testing"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-headless-testing. engine call in xUnit"
+  },
+  {
+    "id": "godot-csharp-headless-testing.nm",
+    "prompt": "godot 4.8 c#: my [Export] float doesnt show in the inspector even after i hit build",
+    "expected": [
+      "godot-csharp"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-csharp-headless-testing. near-miss: Godot C#, but not tests"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

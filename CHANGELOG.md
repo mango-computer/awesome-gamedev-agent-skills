@@ -5,6 +5,12 @@ and releases use [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
+  C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
+  engine-free logic with `dotnet test`.
+
 ### Changed
 
 - **Skills start on their own more often.** The README and install guide give one line to add

@@ -602,6 +602,81 @@ class GodotDotnetExamplesTests(unittest.TestCase):
             self.assertEqual(re.findall(r"HP \d+/100", log), ["HP 95/100", "HP 85/100"], log)
             self.assertIn("SPARK (72, 90)", log)
 
+    def test_csharp_runner_exit_codes(self):
+        """The published runner and Pattern 1 pass; failures, throws and hangs exit 1 without hanging."""
+        from xml.sax.saxutils import quoteattr
+
+        editor = Path(os.environ["GODOT_MONO_BIN"]).resolve()
+        feed = editor.parent / "GodotSharp/Tools/nupkgs"
+        skill_dir = ROOT / "skills/godot/godot-csharp-headless-testing"
+        files = {
+            "Probe.csproj": """<Project Sdk="Godot.NET.Sdk/4.8.0">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <EnableDynamicLoading>true</EnableDynamicLoading>
+              </PropertyGroup>
+            </Project>""",
+            "NuGet.Config": f"""<configuration><packageSources><clear/>
+              <add key="editor" value={quoteattr(str(feed))}/>
+            </packageSources></configuration>""",
+            "project.godot": 'config_version=5\n[application]\nconfig/name="Probe"\n[dotnet]\nproject/assembly_name="Probe"\n',
+            "Wallet.cs": """using Godot;
+
+                public partial class Wallet : Node
+                {
+                    [Signal] public delegate void CoinsChangedEventHandler(int coins);
+                    public int Coins { get; private set; }
+
+                    public void Add(int amount)
+                    {
+                        if (amount <= 0) throw new System.ArgumentOutOfRangeException(nameof(amount));
+                        Coins += amount;
+                        EmitSignal(SignalName.CoinsChanged, Coins);
+                    }
+                }""",
+            "tests/GodotTestRunner.cs": (skill_dir / "assets/GodotTestRunner.cs").read_text(encoding="utf-8"),
+            "tests/WalletTests.cs": snippet("skills/godot/godot-csharp-headless-testing/SKILL.md", "### 1.", "csharp"),
+            "tests/BrokenTests.cs": """using System.Threading.Tasks;
+                using Godot;
+
+                public class BrokenTests
+                {
+                    [GodotTest] public static void Wrong(TestContext t) => t.Equal(3, 1 + 1, "maths");
+                    [GodotTest] public static void Throws(TestContext t) => throw new System.Exception("boom");
+                    [GodotTest] public static async Task Hangs(TestContext t) =>
+                        await t.Tree.ToSignal(t.Scratch, Node.SignalName.Renamed);
+                }""",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            for name, content in files.items():
+                path = Path(directory) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1",
+                       NUGET_PACKAGES=str(Path(directory) / ".packages"))
+
+            def run(command):
+                completed = subprocess.run(command, cwd=directory, capture_output=True, env=env,
+                                           encoding="utf-8", errors="replace", timeout=90)
+                return completed.returncode, completed.stdout + completed.stderr
+
+            code, log = run(["dotnet", "build", "Probe.csproj", "--disable-build-servers"])
+            self.assertEqual(code, 0, log)
+            runner = [editor, "--headless", "--path", ".", "--script", "res://tests/GodotTestRunner.cs", "--"]
+            code, log = run(runner + ["--filter", "WalletTests"])
+            self.assertEqual(code, 0, log)
+            self.assertIn("Results: 2 passed, 0 failed", log)
+            self.assertNotRegex(log, r"(?m)^\s*(?:SCRIPT ERROR:|ERROR:)", log)
+            code, log = run(runner + ["--filter", "BrokenTests", "--timeout", "1"])
+            self.assertEqual(code, 1, log)
+            self.assertIn("Results: 0 passed, 3 failed", log)
+            self.assertIn("FAIL BrokenTests.Wrong: maths: expected 3, got 2", log)
+            self.assertIn("FAIL BrokenTests.Hangs: timed out after 1 s", log)
+            self.assertRegex(log, r"FAIL BrokenTests\.Throws: System\.Exception: boom")
+            code, log = run(runner + ["--filter", "NoSuchTest"])
+            self.assertEqual(code, 1, log)
+            self.assertIn("no [GodotTest] methods matched", log)
+
 
 if __name__ == "__main__":
     unittest.main()
