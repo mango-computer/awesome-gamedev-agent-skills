@@ -1222,6 +1222,43 @@
     "notes": "near-miss for godot-csharp-headless-testing. near-miss: Godot C#, but not tests"
   },
   {
+    "id": "godot-android-performance.s1",
+    "prompt": "my godot 4 game runs at 60 on my pc but on my android phone the main menu is like 8 fps and everything stutters. how do i find out what is actually slow on the phone itself",
+    "expected": [
+      "godot-android-performance",
+      "performance-optimization"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-android-performance. on-device diagnosis of a Godot game. AMBIGUOUS: performance-optimization also owns general triage"
+  },
+  {
+    "id": "godot-android-performance.s2",
+    "prompt": "godot android apk: when i tap new game the screen freezes for about 20 seconds and then the app just closes and goes back to the home screen. logcat shows nothing useful, no crash",
+    "expected": [
+      "godot-android-performance"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-android-performance. freeze then silent exit on Android"
+  },
+  {
+    "id": "godot-android-performance.s3",
+    "prompt": "godot 4.8 c# game, the kit textures look fine on desktop but on my xiaomi the game uses 700mb and the apk is 150mb. are my texture import settings or export preset wrong for android?",
+    "expected": [
+      "godot-android-performance"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-android-performance. texture imports and APK size for Android"
+  },
+  {
+    "id": "godot-android-performance.nm",
+    "prompt": "how do i set up the android export preset, the debug keystore and the export templates in godot 4.8 so i can build my first apk",
+    "expected": [
+      "godot-export"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-android-performance. near-miss: Android + Godot, but export setup, not performance"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

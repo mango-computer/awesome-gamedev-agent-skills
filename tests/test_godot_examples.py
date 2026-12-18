@@ -150,6 +150,73 @@ class GodotExamplesTests(unittest.TestCase):
                 self.assertIn("positive sample count", log)
                 self.assertNotIn("FRAME avg=", log)
 
+    def test_perf_probe_reports_a_stall_and_times_a_step(self):
+        probe = (ROOT / "skills/godot/godot-android-performance/assets/perf_probe.gd").read_text(encoding="utf-8")
+        runner = textwrap.dedent("""\
+            extends SceneTree
+            func _initialize():
+                call_deferred("_run")
+            func _run():
+                var script = load("res://perf_probe.gd")
+                var probe = script.new()
+                probe.interval = 0.05
+                probe.stall_ms = 300.0
+                root.add_child(probe)
+                for i in 3:
+                    await process_frame
+                OS.delay_msec(450)
+                for i in 4:
+                    await process_frame
+                OS.delay_msec(60)
+                await process_frame
+                if script.measure("double", func(): return 21 * 2) != 42:
+                    push_error("measure did not return the step's result")
+                quit(0)
+        """)
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            (project / "project.godot").write_text('config_version=5\n', encoding="utf-8")
+            (project / "perf_probe.gd").write_text(probe, encoding="utf-8")
+            (project / "runner.gd").write_text(runner, encoding="utf-8")
+            result = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "runner.gd"],
+                                    capture_output=True, text=True, timeout=40)
+        log = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, log)
+        self.assertRegex(log, r"PERF start renderer=")
+        self.assertRegex(log, r"PERF stall \d+ ms in .*pipelines compiled meanwhile: \d+")
+        self.assertRegex(log, r"PERF \S+ fps=[\d.]+ worst=\d+ms gpu=[\d.]+ms .*tris=\d+k draws=\d+")
+        self.assertIn("PERF step double:", log)
+        self.assertNotRegex(log, r"(?im)^\s*(?:SCRIPT ERROR:|ERROR:|Parse Error:)")
+
+    def test_android_quality_preset_reaches_code_built_nodes(self):
+        quality = snippet("skills/godot/godot-android-performance/SKILL.md", "### 1. One quality preset")
+        body = """
+            var scene := Node3D.new()
+            root.add_child(scene)
+            var env := WorldEnvironment.new()
+            env.environment = Environment.new()
+            env.environment.glow_enabled = true
+            scene.add_child(env)
+            var sun := DirectionalLight3D.new()
+            scene.add_child(sun)
+            var lamp := OmniLight3D.new()
+            lamp.add_to_group("decor_lights")
+            scene.add_child(lamp)
+            var preset = load("res://quality.gd")
+            preset.apply(scene, true)
+            var vp := scene.get_viewport()
+            var ok := vp.msaa_3d == Viewport.MSAA_DISABLED and vp.mesh_lod_threshold == 8.0
+            ok = ok and vp.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR
+            ok = ok and not env.environment.glow_enabled and not lamp.visible
+            ok = ok and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+            preset.apply(scene, false)
+            ok = ok and vp.msaa_3d == Viewport.MSAA_2X and env.environment.glow_enabled and lamp.visible
+            ok = ok and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+            if not ok:
+                push_error("quality preset did not apply")
+        """
+        self.run_godot({"quality.gd": quality}, body)
+
     def test_bus_check_ignores_its_own_comments_and_reports_actual_references(self):
         asset = "godot-audio/assets/check_audio_buses.gd"
         files = {

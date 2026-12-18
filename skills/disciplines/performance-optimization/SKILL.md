@@ -189,6 +189,8 @@ void Update() {
 - `shader-programming`: per-pixel cost of an effect; `godot-shaders` for Godot shader compiles.
 - `godot-export`, `unity-build-pipeline`, `unreal-packaging`: building the release build you
   should profile.
+- `godot-android-performance`: measuring and fixing a Godot game on an Android phone (driver
+  shader compilation, texture imports, crashes without logs).
 - `procedural-gen`, `game-ai`: common CPU hotspots (generation, pathfinding) to defer or slice.
 
 ## Version notes

@@ -114,7 +114,7 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
   `godot-2d-movement`, `godot-tilemap`, `godot-3d-essentials`, `godot-physics`,
   `godot-ui-control`, `godot-animation`, `godot-shaders`, `godot-resources`, `godot-audio`,
   `godot-multiplayer`, `godot-gdscript-headless-testing`, `godot-csharp-headless-testing`,
-  `godot-export`
+  `godot-export`, `godot-android-performance`
 - **Unity:** `unity-csharp-scripting`, `unity-input-system`, `unity-physics`,
   `unity-animation`, `unity-scriptableobjects`, `unity-tilemap-2d`, `unity-navmesh`,
   `unity-build-pipeline`, `unity-build-size`
