@@ -10,10 +10,12 @@ and releases use [semantic versioning](https://semver.org/).
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.
-- `godot-android-performance`: a Godot game that is slow, freezes or closes itself on an
-  Android phone. An on-device `PERF` log autoload, simpleperf and `dumpsys activity exit-info`
-  recipes, and a project checker for 3D textures without GPU compression or mipmaps, x86
-  libraries in the APK, FSR with the Mobile renderer, ETC2/ASTC off and the pipeline cache.
+- `godot-android-performance`: a repeatable process for a Godot game that is slow, freezes
+  or closes itself on Android devices. It measures on the device, classifies the failure,
+  isolates it one test at a time and verifies the fix. It includes an on-device `PERF` log
+  autoload, simpleperf and `dumpsys activity exit-info` recipes, runtime flags for bisecting,
+  and a project checker for 3D textures without GPU compression or mipmaps, x86 libraries in the
+  APK, FSR with the Mobile renderer, ETC2/ASTC off and the pipeline cache.
 
 ### Changed
 

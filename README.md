@@ -294,7 +294,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-csharp`](skills/godot/godot-csharp/SKILL.md) | C#/.NET in Godot: partial classes, `[Export]`/`[Signal]`, signals as events, GDScript interop |
 | [`godot-gdscript-headless-testing`](skills/godot/godot-gdscript-headless-testing/SKILL.md) | GDScript tests with `godot --headless`, non-zero exit on failure, CI jobs |
 | [`godot-csharp-headless-testing`](skills/godot/godot-csharp-headless-testing/SKILL.md) | C# tests: headless `[GodotTest]` runner with real exit codes, xUnit for engine-free logic, CI order |
-| [`godot-android-performance`](skills/godot/godot-android-performance/SKILL.md) | Slow, frozen or crashing on an Android phone: on-device `PERF` log, simpleperf, exit reasons, texture-import and APK checker |
+| [`godot-android-performance`](skills/godot/godot-android-performance/SKILL.md) | A repeatable process for games that are slow, freeze or crash on Android devices: on-device `PERF` log, simpleperf, exit reasons, texture-import and APK checker |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
 

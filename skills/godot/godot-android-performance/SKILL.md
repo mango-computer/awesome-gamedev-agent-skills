@@ -1,64 +1,147 @@
 ---
 name: godot-android-performance
 description: >
-  Godot 4 game that is slow, freezes or closes itself on an Android phone: measures on the device
-  (adb logcat PERF lines, simpleperf, dumpsys exit-info), decides between GPU load, driver
-  shader/pipeline compilation, texture imports, loading and native crashes, and fixes them for the
-  Mobile renderer. Use for "slow on my phone", a freeze when a level loads, a game that restarts
-  or quits on Android, low FPS on a Mali, Adreno or PowerVR GPU, or a large APK. Not for desktop
-  profiling and frame budgets (`performance-optimization`) or export setup and signing (`godot-export`).
+  Godot 4 game that is slow, freezes or closes itself on Android devices: a repeatable process to
+  measure on the device (in-game PERF log, adb logcat, simpleperf, dumpsys exit-info), classify the
+  failure (GPU load, driver shader/pipeline compilation, loading, native crash, texture imports, APK
+  size), isolate the cause with one discriminating test at a time and verify the fix. Use for "slow
+  on my phone", a freeze when a level loads, a game that restarts or quits on Android, low FPS on
+  mobile GPUs, or a large APK. Not for desktop profiling and frame budgets
+  (`performance-optimization`) or export setup and signing (`godot-export`).
 ---
 
-# Godot on Android: performance and stability
+# Godot on Android: find what fails, then fix it
 
-Get a Godot 4 game running smoothly on a real Android phone, find out why it stalls or dies,
-and prove the fix on the device. Targets **Godot 4.8** (pipeline monitors need 4.4+) with the
-Mobile renderer (Vulkan), in GDScript or C#. Desktop runs and the emulator hide the problems
-that matter here: slow driver shader compilers, phone GPU fill rate, and memory checks that
-turn a harmless read into a crash.
+A process for any Android device and GPU. Use it to work out why a Godot game is slow, stalls or
+dies on a phone, and which settings or code to change. Desktop and emulator runs miss the costs
+that dominate on phones: GPU driver shader compilers, fill rate and memory bandwidth, and
+platform memory checks that turn a harmless bug into a crash. So the device decides. Each step
+produces evidence, and each change is kept or reverted on numbers from the same device and
+route. Targets **Godot 4.8** (pipeline monitors need 4.4+) with the Mobile renderer, in GDScript
+or C#.
 
 ## When to use
 
-- The game is smooth on desktop but slow, jerky or frozen on a phone.
-- The app closes, "restarts" or returns to the home screen on Android, often with nothing
-  useful in logcat.
-- A level or menu takes many seconds to show up the first time on the device.
-- The APK is much larger than the game's content.
+- The game is smooth on desktop but slow, jerky or frozen on one or more Android devices.
+- The app closes, "restarts" or returns to the home screen, often with nothing in logcat.
+- A scene takes many seconds to appear, especially on the first launch.
+- The APK, or the game's memory use, is much larger than its content explains.
 
-**Not this skill:** frame budgets, pooling and CPU/GPU triage in general
-(`performance-optimization`); presets, templates and signing (`godot-export`); shader
-maths (`godot-shaders`); C# build errors (`godot-csharp`).
+**Not this skill:** general frame budgets, pooling and CPU/GPU triage on any engine
+(`performance-optimization`); presets, templates and signing (`godot-export`); shader maths
+(`godot-shaders`); C# build errors (`godot-csharp`).
 
-## Core workflow
+## The process
 
-1. **Run the project checker** (path relative to this skill) and fix every `ERROR` and
-   `WARNING` before measuring. It finds 3D textures left uncompressed or without mipmaps,
-   x86 libraries in the APK, FSR with a renderer that lacks it, ETC2/ASTC off and the
-   pipeline cache interval:
-   `python scripts/check_godot_android_perf.py path/to/project` (exit 0 = no errors).
-2. **Connect the phone** with `adb` (USB, or Wi-Fi pairing by IP and port when Android
-   Studio finds nothing). Use the SDK's `platform-tools/adb`, not an old distro `adb`.
-3. **Install a debug build with the probe.** Copy [perf_probe.gd](assets/perf_probe.gd) into
-   the project as an autoload, export, `adb install -r`, launch, and read
-   `adb logcat -s godot:I`. It prints a `PERF` line every 2 s and a `PERF stall` line for
-   any frame over 0.5 s, with the number of pipelines compiled during it.
-4. **Classify before changing anything:**
+1. **Static check first.** Run the checker (path relative to this skill) and fix every
+   `ERROR` and `WARNING`. These problems are common, cheap to fix and invisible on desktop:
+   `python scripts/check_godot_android_perf.py path/to/project`. Exit 0 means no errors.
+2. **Reproduce on the device, instrumented.** Add [perf_probe.gd](assets/perf_probe.gd) as an
+   autoload, export a debug build, install it, play the same route each time and read
+   `adb logcat -s godot:I`. A first launch and a later launch are different experiments
+   (caches), so record which one each run was. Device setup and commands are in the reference.
+3. **Classify the symptom from evidence**, not from the complaint:
 
-   | Evidence | Bottleneck | Go to |
-   |---|---|---|
-   | Steady low fps; `gpu=` close to the frame time; little CPU use | GPU: pixels, passes, triangles | Pattern 1, 2 |
-   | `PERF stall` with `pipelines compiled meanwhile` > 0, mostly on first launch | Driver pipeline compilation | Pattern 3 |
-   | `PERF stall` with 0 pipelines | Loading or script work | `PerfProbe.measure()` each step |
-   | Process gone; logcat silent | Native crash or kill | Pattern 5 |
-   | Huge VRAM, shimmering, slow even when simple | Texture imports | Pattern 4 |
+   | Evidence in the log | Class |
+   |---|---|
+   | `PERF` fps below target, worst frame close to the average | A. Steady low frame rate |
+   | `PERF stall N ms` lines | B. Freezes |
+   | The process is gone; Godot logged no error | C. The process dies |
+   | Large APK, high `vram=`, memory warnings | D. Size and memory |
 
-   When the log cannot tell, profile the stall with simpleperf (`--sort comm,dso`): a
-   vendor library such as the GPU's shader compiler at the top means compilation;
-   `libgodot_android.so` or the .NET runtime means engine or script work.
-5. **Fix the largest cost, then re-measure on the same device and route.** Rebuild,
-   reinstall, read the same `PERF` lines, and keep or revert based on those numbers.
-6. **Report** the device and GPU (the probe's `PERF start` line), the build type, and before
-   and after numbers. Record what you could not test, such as a clean first install.
+4. **Narrow it down with discriminating tests.** Change one thing per run, and choose tests
+   whose outcomes differ between the competing explanations. Halving the 3D resolution helps
+   a lot if the frame is bound by pixels, and barely at all if it is bound by geometry.
+   Keep a findings log: symptom, evidence, hypothesis, test, result. Write down the
+   hypotheses a test disproved, too, so nobody chases them again.
+5. **Fix the largest confirmed cause.** Rebuild, reinstall and re-measure the same route.
+   Keep the change only if the numbers move by more than the run-to-run spread.
+6. **Verify for longer than the failure took to appear.** Run at least twice as long as the
+   failure needed to show up, on the busiest scene, on both a first launch and a later one.
+   Then check that the OS recorded no new abnormal exit (class C).
+7. **Lock it in.** Run the checker with `--strict` in CI, keep the probe in debug builds and
+   commit the findings log. Report the device and GPU (the probe's `PERF start` line), the
+   build type, and before and after numbers. Say what you could not test, such as other GPU
+   vendors or a clean first install.
+
+## Classify and narrow down
+
+### A. Steady low frame rate
+
+Compare `gpu=`, `cpu_render=` and the frame time from `fps=`:
+
+- **`gpu=` close to the frame time** means the GPU is the limit. Find the costly part with one
+  switch at a time, biggest suspect first:
+  - **Pixels:** set `scaling_3d_scale` to 0.5. A large gain means fill rate or bandwidth:
+    MSAA, glow and other post effects, overdraw, per-pixel lights. Keep a scale between 0.6
+    and 0.8, and drop the effects that cost the most.
+  - **Shadow passes:** turn the directional shadow off for one run. A large gain means fewer
+    splits, a shorter distance or fewer casters.
+  - **Geometry:** split triangles into the visible pass and the shadow pass (Pattern 2), then
+    hide one group of nodes at a time to attribute them. Cut geometry at the source (simpler
+    meshes, merged faces, LODs), and measure whether LOD actually lowers the visible count.
+  - **Textures:** run the checker and watch `vram=`. 3D textures without GPU compression or
+    mipmaps cost bandwidth on every frame.
+- **Process time close to the frame time** means the CPU is the limit: scripts or physics.
+  Time suspects with `PerfProbe.measure()` and the Godot profiler (`performance-optimization`).
+- **Both small, but fps still low:** the cause is frame pacing, VSync or thermal throttling.
+  Compare a ten-minute run against the first minute.
+
+Apply the chosen settings in **every** scene, menus included (Pattern 1). A menu that keeps
+the project-wide defaults can be the slowest screen in the game.
+
+### B. Freezes
+
+Each `PERF stall` line says how many pipelines were compiled during the stall.
+
+- **Pipelines compiled > 0:** the GPU driver is compiling. Godot 4.4+ prepares pipelines when
+  meshes load and nodes enter the tree, but each driver turns them into GPU code at its own
+  speed, and on some phones that takes tens of seconds. To confirm it, profile the stall
+  (simpleperf `--sort comm,dso`): CPU time in a GPU driver library under `/vendor/lib64/` on
+  Godot's worker threads. Then:
+  - **Make the work persist.** A later launch should no longer stall. If it still does,
+    Godot's pipeline cache in `user://vulkan/` is not being saved (check its timestamp with
+    `run-as`). This happens when the game dies before the next save. Lower
+    `rendering/rendering_device/pipeline_cache/save_chunk_size_mb` (3.0 by default) and fix
+    the crash.
+  - **Do it behind a notice.** A frame blocked on compilation cannot draw, so show the notice
+    *before* the heavy work (Pattern 3). Load effects that spawn later once, hidden, while
+    the notice is up.
+  - **Compile less.** Use fewer distinct materials and shaders, and keep settings that change
+    pipelines (MSAA, render target formats) the same across scenes.
+- **0 pipelines:** the time went to loading or script work. Wrap each step in
+  `PerfProbe.measure("step", callable)`. Then load in the background (`ResourceLoader`
+  threaded requests), spread the work over frames, or precompute it.
+
+### C. The process dies
+
+1. **Ask the OS why:** `adb shell dumpsys activity exit-info PKG` (Android 11+). For
+   `reason=2 (SIGNALED)`, the `status` is the signal: 11 is a segmentation fault, 6 an abort,
+   9 a kill (low memory or another process). `reason=1 (EXIT_SELF)` means the process called
+   exit.
+2. **Look for a report:** `adb logcat -b crash -d`, plus Godot's `E/godot` lines just before
+   the death. A .NET build may leave none.
+3. **Correlate the timing** over three or more runs. Measure from a known event (launch, scene
+   start) to the death. A **constant offset** points to something with a duration, such as an
+   audio stream reaching its end or loop point, a repeating timer or a scripted wave. An offset
+   that moves with load or compile time points to memory or the driver.
+4. **Bisect with runtime flags** (Pattern 4): turn off one feature per run with no rebuild,
+   and make each run last past the usual time of death.
+5. **Fix it, then run for at least twice the old time of death.** Confirm that `exit-info`
+   shows no new entry.
+
+### D. Size and memory
+
+- **See what the APK holds:** `unzip -l game.apk` summed by top folder. `lib/<abi>/` holds
+  one engine copy per architecture, a `.godot/imported/` folder holds the imported
+  resources, and the .NET assemblies ship once per architecture too.
+- **Architectures:** phones need `arm64-v8a`. `x86_64` is for emulators and doubles the native
+  libraries.
+- **Imports:** compress 3D textures for the GPU, give them mipmaps and a size limit
+  (Pattern 5).
+- **Unused assets:** drop them with the preset's `exclude_filter`, after grepping the code for
+  paths it loads by string.
+- **Build type:** compare sizes on a release export, because debug templates are larger.
 
 ## Patterns
 
@@ -84,14 +167,12 @@ static func apply(scene: Node, performance: bool = OS.has_feature("mobile")) -> 
 		(node as DirectionalLight3D).directional_shadow_mode = (
 			DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if performance
 			else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
-	# Decorative point lights (street lamps, signs) cost per pixel on every lit surface.
+	# Decorative point lights cost per pixel on every surface they reach.
 	scene.get_tree().call_group("decor_lights", "set_visible", not performance)
 ```
 
-`find_children(..., false)` also finds nodes created from code. The 2D UI keeps full
-resolution; only 3D is scaled. Measured on a PowerVR BXM-8-256 at 2400x1080: a menu that kept
-the project's MSAA 4x setting at full resolution ran at 7-10 FPS. The preset above, plus the
-texture and mesh fixes, brought it to 14-16, and the level to 29-30.
+`find_children(..., false)` also finds nodes created from code. Only 3D is scaled; the UI
+keeps full resolution. Tune each value with the class A tests instead of copying these.
 
 ### 2. Split the triangle cost: visible pass and shadow pass
 
@@ -106,25 +187,14 @@ func render_split() -> String:
 	return "visible: %s | shadows: %s" % parts
 ```
 
-Run it in a window with `--rendering-method mobile` (headless reports zeros). Then hide one
-group of nodes at a time to see what each costs. In the measured city, shadows (4 splits)
-were 580k of 884k triangles. Two splits plus LOD cut that to 108k. Voxel models meshed one
-face per voxel were the largest single group, and merging same-colored neighbouring faces
-(greedy meshing) cut their triangles 3.7x with no visible change.
+These counts do not depend on the device, so you can measure on desktop in a window with
+`--rendering-method mobile` (headless reports zeros). Hide one group at a time to attribute
+the cost. Shadows can outweigh the visible pass.
 
-### 3. Driver pipeline compilation: cache it, announce it
-
-Godot 4.4+ precompiles pipelines when meshes load and nodes enter the tree, but the
-**driver** still turns each one into GPU code. A slow driver compiler (measured: PowerVR,
-~20 s on 7 threads for a menu) freezes the first frames. Godot keeps its own pipeline cache in
-`user://vulkan/` and saves it as it grows;
-`rendering/rendering_device/pipeline_cache/save_chunk_size_mb` (3.0 by default) sets how
-often, and lower means more often. A game that crashes before a save loses that work and
-compiles again on every launch: on the test phone the file was never updated after the first
-run. Lowering the value to 0.25 removed the menu freeze from the second launch onwards.
+### 3. Show the notice before heavy work
 
 ```gdscript
-# A frame blocked on compilation cannot draw anything new: show the notice BEFORE the work.
+# A frame blocked on compilation or loading cannot draw: show the notice first.
 func _ready() -> void:
 	var notice := Label.new()
 	notice.text = "Preparing graphics… (the first launch takes longer)"
@@ -138,115 +208,119 @@ func _ready() -> void:
 	notice.queue_free()
 ```
 
-Also load spawned effects once (hidden) while the notice is up, and keep the number of
-distinct materials and shaders down. Each one multiplies the variants to compile.
+The same notice also absorbs the taps a waiting player repeats, so put it on a `Control` with
+`mouse_filter = MOUSE_FILTER_STOP` when it covers buttons.
 
-### 4. Texture imports for 3D
+### 4. Runtime flags for bisecting on the device
 
-The importer's defaults are `compress/mode=0` (Lossless) and `mipmaps/generate=false`. The
-"Detect 3D" step changes them only after the editor sees the texture used in 3D, so kits
-imported in bulk or scenes generated by a script keep 2D settings. On a phone that is a full
-RGBA8 image read without mipmaps for every distant wall. In the measured kit, one 2048² normal
-map went from 7.9 MB to 1.4 MB.
+```gdscript
+# debug_flags.gd: toggles read at run time, so each test run needs no rebuild.
+class_name DebugFlags
+
+static func has(name: String) -> bool:
+	return OS.is_debug_build() and FileAccess.file_exists("user://debug_" + name)
+```
+
+Guard each suspect, for example `if not DebugFlags.has("no_particles"): _spawn_pools()`, and
+print the active flags at startup. Toggle them with
+`adb shell run-as PKG touch files/debug_no_particles` and remove them with `rm`. A
+`user://autostart` flag that starts a game by itself is useful when the device blocks
+scripted input.
+
+### 5. Texture imports for 3D
+
+The importer defaults are `compress/mode=0` (Lossless) and `mipmaps/generate=false`. The
+"Detect 3D" step changes them only when the editor sees the texture used in 3D, so kits
+imported in bulk and scenes generated by scripts keep 2D settings.
 
 ```ini
 ; foo.png.import, [params] section, for textures sampled by 3D materials
 compress/mode=2           ; VRAM Compressed (ETC2/ASTC on Android)
 compress/normal_map=1     ; only for normal maps
 mipmaps/generate=true
-process/size_limit=1024   ; enough for most phone cameras
+process/size_limit=1024   ; raise it only if the camera ever shows the texture larger
 detect_3d/compress_to=0
 ```
 
-Reimport afterwards (with the editor open, reimport from the editor so it does not overwrite
-the files). Android export also requires
+Reimport afterwards. With the editor open, reimport from the editor so it does not overwrite
+the files. Android export also requires
 `rendering/textures/vram_compression/import_etc2_astc=true`.
-
-### 5. A process that dies without logs
-
-```bash
-adb shell dumpsys activity exit-info com.example.game | grep -E "timestamp|reason"
-```
-
-`reason=2 (SIGNALED) status=11` is a segfault, `status=6` an abort, `status=9` a kill
-(low memory, or the user). `reason=1 (EXIT_SELF)` means the process called exit. Then line the
-deaths up against the `PERF` timeline. In the measured case every death came about 19 s after
-the level started, with or without a compilation stall. The level's generated music was 19.2 s
-long, and the crash came when its `AudioStreamWAV` loop wrapped (`LOOP_FORWARD`,
-`loop_end` = frame count). Playing it without a loop and restarting on `finished` fixed it.
-Disable features one at a time with debug-only flag files read from `user://`, so you need
-no rebuild. More in the reference.
 
 ## Check it
 
-- `python scripts/check_godot_android_perf.py <project> --strict` exits 0 (use it in CI).
-- On the device, the busiest route runs for two minutes or more with `PERF` lines at the
-  target fps, and every `PERF stall` happens behind a loading notice.
-- `dumpsys activity exit-info` shows no new `SIGNALED` or `EXIT_SELF` entries after the run.
-- A second launch shows no stall with pipelines compiled. To check a true first launch,
-  clear the app's caches (see the reference), and say so if you could not.
+- `python scripts/check_godot_android_perf.py <project> --strict` exits 0.
+- On the device, the busiest route holds the target fps in the `PERF` lines for at least
+  twice as long as the original failure took to appear, and every `PERF stall` happens behind
+  a notice.
+- `dumpsys activity exit-info` lists no new `SIGNALED` or `EXIT_SELF` entry for those runs.
+- A later launch shows no stall with pipelines compiled. A true first launch was tested by
+  clearing the caches (reference, section 6), or the report says it was not.
 
 ## Gotchas
 
-- **The menu is the slowest scene.** The quality preset ran only from the level, so the menu
-  kept the project-wide MSAA at native resolution. Apply the preset in every scene.
-- **`FSR1 3D scaling is only available when using the Forward+ renderer`.** FSR was chosen
-  for mobile. Use bilinear scaling with `scaling_3d_scale` below 1.0.
-- **Every launch freezes about 20 s, not just the first.** The game dies before the
-  pipeline cache is saved (look at `files/vulkan/` with `run-as`). Lower `save_chunk_size_mb`
-  and fix the crash.
-- **The app closes at the same point every time and logcat shows no tombstone** (seen with a
-  .NET build). Check `exit-info`, then look for anything with a duration: audio loops,
-  timers, waves. A generated `AudioStreamWAV` with a forward loop crashed this way on
-  Godot 4.8 Android; restarting the player on `finished` avoids it.
-- **Fine on desktop, slow and memory-hungry on the phone.** 3D textures were still Lossless
-  without mipmaps because Detect 3D never ran. Run the checker and set the import keys.
-- **Raising `mesh_lod_threshold` did not lower the visible triangles** with an orthogonal
-  camera (it did lower the shadow pass). Measure it, and cut geometry at the source if needed.
-- **The APK is twice the expected size.** The preset also builds `x86_64` for the emulator,
-  a second copy of the engine and of the .NET runtime. Keep `arm64-v8a` only for phones.
-- **The emulator crashes with `VK_ERROR_DEVICE_LOST` or crawls.** It does not represent a
-  phone GPU. Measure on a device.
-- **Android Studio's "Pair devices over Wi-Fi" finds nothing.** A host firewall blocks
-  mDNS, or the distro's `adb` predates `adb mdns`. Pair by IP and port instead.
-- **`adb shell input tap` fails with `INJECT_EVENTS`** on some vendor ROMs (MIUI/HyperOS).
-  Add a debug-only autostart flag file instead of scripting touches.
+- **Measured on the wrong machine.** Desktop and emulator results do not transfer, and an
+  emulator GPU can fail in ways a phone does not. Base every decision on device numbers.
+- **`delta` hides freezes.** Godot clamps it, so a 20-second stall shows as a normal frame.
+  Time frames with `Time.get_ticks_usec()`, as the probe does.
+- **One scene left out of the quality settings.** Menus and loading screens often keep the
+  project defaults (MSAA, full resolution) and become the slowest screens. Apply the preset
+  everywhere.
+- **Renderer features that silently fall back.** FSR (Forward+ only) prints
+  `FSR1 3D scaling is only available when using the Forward+ renderer` on Mobile. Check the
+  log for such warnings after switching renderers.
+- **Every launch freezes, not just the first.** The pipeline cache is never saved because the
+  app dies first. Fix the crash and lower `save_chunk_size_mb`.
+- **Silent exits blamed on loading.** Without `exit-info` and timing, a crash at a constant
+  offset looks like a load failure. Example: a generated `AudioStreamWAV` with `LOOP_FORWARD`
+  crashed the process at its loop point on Godot 4.8 Android. Playing it without a loop and
+  restarting it on `finished` fixed that.
+- **Several changes per test.** When three settings change at once and the result improves,
+  nobody knows which one helped. One variable per run.
+- **Hypotheses that are never closed.** An unproven cause ("it must be the fonts") gets fixed
+  over and over. Record what each test disproved.
+- **Platform tools that differ by vendor.** `top`, FPS logs and input injection vary between
+  devices, and some need root. Rely on the in-game probe, simpleperf (debuggable builds) and
+  `exit-info`, which work everywhere.
+- **The device cannot be reached.** Android Studio's Wi-Fi pairing depends on mDNS, which host
+  firewalls block. Pair with `adb pair IP:port`, using the SDK's `adb` rather than an old one
+  from the distro.
 
 ## References
 
 - [references/device-diagnosis.md](references/device-diagnosis.md): read when connecting a
-  phone over Wi-Fi, reading logcat and display frame timing, profiling with simpleperf,
-  reading exit reasons, inspecting `user://` with `run-as`, simulating a first launch, or
-  testing on a phone that blocks input injection.
-- [assets/perf_probe.gd](assets/perf_probe.gd): the autoload used in step 3.
+  device, reading logcat and frame timing, profiling with simpleperf, reading exit reasons,
+  inspecting `user://` with `run-as`, simulating a first launch, or testing on a device that
+  blocks input injection.
+- [assets/perf_probe.gd](assets/perf_probe.gd): the autoload used in step 2.
 - [scripts/check_godot_android_perf.py](scripts/check_godot_android_perf.py): the checker
-  used in step 1 (`--help` for codes and options).
+  used in step 1 (`--help` lists its codes and options).
 
 ## Related skills
 
 - `performance-optimization`: budgets, CPU vs GPU triage and pooling on any engine.
-- `godot-export`: Android presets, templates, keystores; export a release build to measure.
-- `godot-3d-essentials`: environment, lights and shadows that the preset adjusts.
+- `godot-export`: Android presets, templates and keystores; a release export to measure.
+- `godot-3d-essentials`: the environment, lights and shadows that the preset adjusts.
 - `godot-shaders`: per-pixel cost and shader variants.
 - `godot-audio`: buses and looping streams.
 - `godot-csharp`: .NET build and export settings for Android.
 
 ## Version notes
 
-Last verified 2026-12-18 on Godot 4.8-stable (.NET build) and a Xiaomi phone (MediaTek
-mt6855, PowerVR BXM-8-256, Android 16).
+Last verified 2026-12-18 with Godot 4.8-stable (.NET build). The process was worked out on a
+mid-range phone (MediaTek SoC, PowerVR GPU, Android 16). Thresholds and example numbers vary
+by device; the method does not.
 
 - `Performance.PIPELINE_COMPILATIONS_*` are cumulative counters, new in 4.4
   (https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html).
-- `save_chunk_size_mb` defaults to 3.0; lower values save more often (ProjectSettings 4.8).
-  The cache file was `user://vulkan/pipelines.mobile.<gpu>.cache` on the test phone.
+- `save_chunk_size_mb` defaults to 3.0, and lower values save more often (ProjectSettings 4.8).
+  On the test device the cache file was `user://vulkan/pipelines.mobile.<gpu>.cache`.
 - `rendering/scaling_3d/mode`: FSR works only with Forward+ and falls back to bilinear
-  elsewhere (ProjectSettings 4.8). Observed warning text from `renderer_viewport.cpp`.
+  elsewhere (ProjectSettings 4.8).
 - Android export with `import_etc2_astc=false` fails with "ETC2/ASTC texture compression is
-  required for Android export" (4.8 CLI export, reproduced).
+  required for Android export" (reproduced with the 4.8 CLI).
 - simpleperf `--app` works without root only for debuggable or profileable apps
   (https://android.googlesource.com/platform/system/extras/+/main/simpleperf/doc/android_application_profiling.md).
 - `ApplicationExitInfo` (API 30, Android 11): for `REASON_SIGNALED`, the status is the signal
   number (https://developer.android.com/reference/android/app/ApplicationExitInfo).
-- The `AudioStreamWAV` loop crash was seen on one device with Godot 4.8 and is not yet
-  reduced to an upstream bug report. Re-test before you rely on it.
+- The `AudioStreamWAV` loop crash was seen on one device with Godot 4.8 and has not yet been
+  reduced to an upstream report. Re-test it before relying on it.
