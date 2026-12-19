@@ -1259,6 +1259,42 @@
     "notes": "near-miss for godot-android-performance. near-miss: Android + Godot, but export setup, not performance"
   },
   {
+    "id": "godot-navigation.s1",
+    "prompt": "godot 4.8: my enemy CharacterBody2D has a NavigationAgent2D but it just stands there, get_next_path_position keeps returning its own position",
+    "expected": [
+      "godot-navigation"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-navigation. agent idle, empty path"
+  },
+  {
+    "id": "godot-navigation.s2",
+    "prompt": "how do i bake a navmesh for my godot 3d level so the zombies walk around the furniture instead of scraping along the walls",
+    "expected": [
+      "godot-navigation"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-navigation. baking and agent radius"
+  },
+  {
+    "id": "godot-navigation.s3",
+    "prompt": "turn based tactics in godot, units move tile by tile on a TileMapLayer. how do i get the shortest path around the wall tiles without cutting corners",
+    "expected": [
+      "godot-navigation"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-navigation. AStarGrid2D on tiles. AMBIGUOUS: game-ai also owns engine-neutral A*"
+  },
+  {
+    "id": "godot-navigation.nm",
+    "prompt": "my guard in godot should decide between patrolling, checking out noises and chasing the player. fsm or behavior tree?",
+    "expected": [
+      "game-ai"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-navigation. near-miss: Godot enemy AI, but the decision layer, not pathfinding"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

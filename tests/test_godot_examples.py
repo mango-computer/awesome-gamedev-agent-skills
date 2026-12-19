@@ -217,6 +217,188 @@ class GodotExamplesTests(unittest.TestCase):
         """
         self.run_godot({"quality.gd": quality}, body)
 
+    NAV_SCENE = """\
+        [gd_scene format=3]
+        [sub_resource type="NavigationPolygon" id="np"]
+        vertices = PackedVector2Array(0, 0, 400, 0, 400, 400, 0, 400)
+        polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3)])
+        outlines = Array[PackedVector2Array]([PackedVector2Array(0, 0, 400, 0, 400, 400, 0, 400)])
+        [node name="Level" type="Node2D"]
+        [node name="NavigationRegion2D" type="NavigationRegion2D" parent="."]
+        navigation_polygon = SubResource("np")
+        [node name="Enemy" type="CharacterBody2D" parent="."]
+        position = Vector2(50, 50)
+        [node name="NavigationAgent2D" type="NavigationAgent2D" parent="Enemy"]
+        [node name="Goal" type="Marker2D" parent="." groups=["nav_target"]]
+        position = Vector2(350, 350)
+    """
+
+    def test_navigation_checker_reports_unbaked_split_and_misplaced_agents(self):
+        asset = "godot-navigation/assets/check_navigation.gd"
+        scene = self.NAV_SCENE
+        log = self.run_asset(asset, {"level.tscn": scene}, "res://level.tscn")
+        self.assertIn("navigation problems: 0", log)
+        split = scene.replace(
+            "vertices = PackedVector2Array(0, 0, 400, 0, 400, 400, 0, 400)\n"
+            "        polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3)])",
+            "vertices = PackedVector2Array(0, 0, 150, 0, 150, 400, 0, 400, 250, 0, 400, 0, 400, 400, 250, 400)\n"
+            "        polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3), PackedInt32Array(4, 5, 6, 7)])")
+        self.assertNotEqual(split, scene)
+        log = self.run_asset(asset, {"level.tscn": split}, "res://level.tscn", code=1)
+        self.assertIn("Enemy/NavigationAgent2D cannot reach Goal", log)
+        unbaked = re.sub(r"(?m)^\s*(vertices|polygons) = .*\n", "", scene)
+        log = self.run_asset(asset, {"level.tscn": unbaked}, "res://level.tscn", code=1)
+        self.assertIn("NavigationRegion2D has no baked polygons", log)
+        self.assertIn("navigation problems: 0", self.run_asset(
+            asset, {"level.tscn": unbaked}, "res://level.tscn", "--bake"))
+        off_mesh = scene.replace("position = Vector2(50, 50)", "position = Vector2(-80, 50)")
+        log = self.run_asset(asset, {"level.tscn": off_mesh}, "res://level.tscn", code=1)
+        self.assertIn("starts 80.00 units off the navigation mesh", log)
+        layers = scene.replace('parent="Enemy"]', 'parent="Enemy"]\nnavigation_layers = 2')
+        log = self.run_asset(asset, {"level.tscn": layers}, "res://level.tscn", code=1)
+        self.assertIn("uses navigation_layers 2 but no enabled region", log)
+
+    def test_navigation_checker_bakes_a_3d_level_and_finds_the_gap_in_a_wall(self):
+        scene = """\
+            [gd_scene format=3]
+            [sub_resource type="NavigationMesh" id="nm"]
+            [sub_resource type="BoxShape3D" id="floor"]
+            size = Vector3(20, 1, 20)
+            [sub_resource type="BoxShape3D" id="wall"]
+            size = Vector3(1, 3, 20)
+            [node name="Level" type="Node3D"]
+            [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+            navigation_mesh = SubResource("nm")
+            [node name="Floor" type="StaticBody3D" parent="NavigationRegion3D"]
+            transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+            [node name="Shape" type="CollisionShape3D" parent="NavigationRegion3D/Floor"]
+            shape = SubResource("floor")
+            [node name="Wall" type="StaticBody3D" parent="NavigationRegion3D"]
+            transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+            [node name="Shape" type="CollisionShape3D" parent="NavigationRegion3D/Wall"]
+            shape = SubResource("wall")
+            [node name="Enemy" type="CharacterBody3D" parent="."]
+            transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 0)
+            [node name="NavigationAgent3D" type="NavigationAgent3D" parent="Enemy"]
+            [node name="Goal" type="Marker3D" parent="." groups=["nav_target"]]
+            transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
+        """
+        asset = "godot-navigation/assets/check_navigation.gd"
+        log = self.run_asset(asset, {"level.tscn": scene}, "res://level.tscn", "--bake", code=1)
+        self.assertIn("Enemy/NavigationAgent3D cannot reach Goal", log)
+        gap = scene.replace("size = Vector3(1, 3, 20)", "size = Vector3(1, 3, 12)").replace(
+            "0, 0, 1, 0, 1.5, 0)", "0, 0, 1, 0, 1.5, -4)")
+        log = self.run_asset(asset, {"level.tscn": gap}, "res://level.tscn", "--bake")
+        self.assertIn("navigation problems: 0", log)
+
+    def test_navigation_agent_pattern_walks_around_a_wall_with_and_without_avoidance(self):
+        enemy = snippet("skills/godot/godot-navigation/SKILL.md", "### 1. An agent-driven CharacterBody2D")
+        body = """
+            for avoid in [false, true]:
+                var level := Node2D.new()
+                root.add_child(level)
+                var region := NavigationRegion2D.new()
+                var outline := NavigationPolygon.new()
+                outline.agent_radius = 12.0
+                outline.add_outline(PackedVector2Array([Vector2(0, 0), Vector2(400, 0), Vector2(400, 400), Vector2(0, 400)]))
+                region.navigation_polygon = outline
+                level.add_child(region)
+                var wall := StaticBody2D.new()
+                var wall_shape := CollisionShape2D.new()
+                wall_shape.shape = RectangleShape2D.new()
+                wall_shape.shape.size = Vector2(40, 300)
+                wall.add_child(wall_shape)
+                wall.position = Vector2(200, 150)
+                region.add_child(wall)
+                region.bake_navigation_polygon(false)
+                var enemy := CharacterBody2D.new()
+                var shape := CollisionShape2D.new()
+                shape.shape = CircleShape2D.new()
+                shape.shape.radius = 10.0
+                enemy.add_child(shape)
+                var agent := NavigationAgent2D.new()
+                agent.name = "NavigationAgent2D"
+                agent.avoidance_enabled = avoid
+                enemy.add_child(agent)
+                enemy.set_script(load("res://enemy.gd"))
+                enemy.speed = 300.0
+                enemy.position = Vector2(50, 50)
+                level.add_child(enemy)
+                enemy.go_to(Vector2(350, 50))
+                var frames := 0
+                while frames < 600 and not (frames > 10 and agent.is_navigation_finished()):
+                    await physics_frame
+                    frames += 1
+                if not agent.is_navigation_finished() or enemy.global_position.distance_to(Vector2(350, 50)) > 15.0:
+                    push_error("agent (avoidance %s) stopped at %s" % [avoid, enemy.global_position])
+                if frames > 300:
+                    push_error("agent (avoidance %s) took %d frames; max_speed is not applied" % [avoid, frames])
+                level.free()
+        """
+        self.run_godot({"enemy.gd": enemy}, body, timeout=40)
+
+    def test_navigation_wait_helper_and_grid_pattern(self):
+        skill = "skills/godot/godot-navigation/SKILL.md"
+        helper = "extends Node2D\n\n" + snippet(skill, "### 2. Wait for the map") + "\n" + snippet(
+            skill, "### 4. AStarGrid2D on a TileMapLayer")
+        body = """
+            var helper = load("res://helper.gd").new()
+            helper.position = Vector2(50, 50)
+            root.add_child(helper)
+            if await helper.wait_for_navigation(10):
+                push_error("wait_for_navigation returned true with no navigation region")
+            var region := NavigationRegion2D.new()
+            var outline := NavigationPolygon.new()
+            outline.add_outline(PackedVector2Array([Vector2(0, 0), Vector2(400, 0), Vector2(400, 400), Vector2(0, 400)]))
+            region.navigation_polygon = outline
+            root.add_child(region)
+            region.bake_navigation_polygon(false)
+            if not await helper.wait_for_navigation():
+                push_error("wait_for_navigation timed out with a baked region")
+            var map: RID = helper.get_world_2d().navigation_map
+            if NavigationServer2D.map_get_path(map, Vector2(50, 50), Vector2(300, 300), true).is_empty():
+                push_error("path still empty after wait_for_navigation")
+
+            var tiles := TileSet.new()
+            tiles.tile_size = Vector2i(16, 16)
+            tiles.add_physics_layer()
+            var atlas := TileSetAtlasSource.new()
+            atlas.texture = ImageTexture.create_from_image(Image.create(32, 16, false, Image.FORMAT_RGBA8))
+            atlas.texture_region_size = Vector2i(16, 16)
+            atlas.create_tile(Vector2i(0, 0))
+            atlas.create_tile(Vector2i(1, 0))
+            tiles.add_source(atlas, 0)
+            var wall := atlas.get_tile_data(Vector2i(1, 0), 0)
+            wall.add_collision_polygon(0)
+            wall.set_collision_polygon_points(0, 0, PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)]))
+            var layer := TileMapLayer.new()
+            layer.tile_set = tiles
+            root.add_child(layer)
+            for x in 5:
+                for y in 5:
+                    layer.set_cell(Vector2i(x, y), 0, Vector2i(0, 0))
+            for y in 4:
+                layer.set_cell(Vector2i(2, y), 0, Vector2i(1, 0))
+            helper.build_grid(layer)
+            var cells: Array[Vector2i] = helper.cells_between(Vector2i(0, 0), Vector2i(4, 0))
+            if cells.is_empty() or cells[-1] != Vector2i(4, 0):
+                push_error("no grid path around the wall: %s" % [cells])
+            for i in range(1, cells.size()):
+                var a := cells[i - 1]
+                var b := cells[i]
+                if helper.grid.is_point_solid(b):
+                    push_error("grid path crosses a wall tile at %s" % b)
+                var side_a := Vector2i(a.x, b.y)
+                var side_b := Vector2i(b.x, a.y)
+                if a.x != b.x and a.y != b.y and (helper.grid.is_point_solid(side_a) or helper.grid.is_point_solid(side_b)):
+                    push_error("grid path cuts a wall corner from %s to %s" % [a, b])
+            layer.set_cell(Vector2i(2, 4), 0, Vector2i(1, 0))
+            helper.build_grid(layer)
+            if not helper.cells_between(Vector2i(0, 0), Vector2i(4, 0)).is_empty():
+                push_error("grid path found through a closed wall")
+        """
+        self.run_godot({"helper.gd": helper}, body, timeout=40)
+
     def test_bus_check_ignores_its_own_comments_and_reports_actual_references(self):
         asset = "godot-audio/assets/check_audio_buses.gd"
         files = {

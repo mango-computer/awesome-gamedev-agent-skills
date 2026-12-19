@@ -171,6 +171,7 @@ func _initialize() -> void:
 
 - `godot-2d-movement` for characters that walk on these tiles.
 - `godot-physics` for the collision layers/masks tile collisions take part in.
+- `godot-navigation` for pathfinding over the level: a baked region or `AStarGrid2D` on the cells.
 - `procedural-gen` for generating the cell layout.
 - `create-game-assets` for drawing the tile sheet.
 - `level-design` / `roguelike` for design practice and grid-based genres.

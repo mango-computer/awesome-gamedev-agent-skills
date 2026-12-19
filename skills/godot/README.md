@@ -1,8 +1,8 @@
 # Godot skills
 
-Sixteen Agent Skills targeting Godot 4.8 — GDScript and C#, scenes, movement,
-tilemaps, physics, UI, animation, shaders, 3D, resources, audio, multiplayer, export, and
-headless tests.
+Nineteen Agent Skills targeting Godot 4.8 — GDScript and C#, scenes, movement,
+tilemaps, physics, navigation, UI, animation, shaders, 3D, resources, audio,
+multiplayer, export, headless tests and Android performance.
 
 Each subdirectory is one skill. Existing projects keep the version declared by
 `project.godot`; see [`VERSION-SUPPORT.md`](../../docs/VERSION-SUPPORT.md).

@@ -16,6 +16,10 @@ and releases use [semantic versioning](https://semver.org/).
   autoload, simpleperf and `dumpsys activity exit-info` recipes, runtime flags for bisecting,
   and a project checker for 3D textures without GPU compression or mipmaps, x86 libraries in the
   APK, FSR with the Mobile renderer, ETC2/ASTC off and the pipeline cache.
+- `godot-navigation`: pathfinding with `NavigationRegion2D/3D` and `NavigationAgent2D/3D`,
+  baking for the body's size, avoidance, obstacles and links, and `AStarGrid2D` on tile grids.
+  It covers the 4.5+ asynchronous map sync that leaves early paths empty, and includes a
+  headless check that regions are baked and every agent can reach the targets you mark.
 
 ### Changed
 
