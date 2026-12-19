@@ -253,6 +253,9 @@ instead; every holder can then connect to its `changed` signal.
   awaiting a signal with a timeout, safe disconnection and lambda lifetime, the full
   groups API, an autoload event bus, or the choice between a direct call, a signal, a group
   and an event bus.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  C# events against `Connect()`, handler lifetimes, every pattern in both references, and
+  the C# traps.
 
 ## Related skills
 
@@ -274,6 +277,8 @@ messages below match the 4.8 source. The signal names and arguments in
 - The "already connected" and "Method expected N argument(s)" messages match 4.8's
   `object.cpp` and `variant.cpp`.
 - `SceneTree.scene_changed` exists since 4.5.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_core.py`.
 
 Sources: [object.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/core/object/object.cpp),
 [variant.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/core/variant/variant.cpp),

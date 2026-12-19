@@ -34,6 +34,10 @@ What it checks:
   ``uid://``), ``[autoload]`` entries and other ``res://`` setting values.
 * ``.gd`` scripts: string-literal paths in ``preload()``, ``load()``,
   ``change_scene_to_file()`` and ``extends "..."`` (warnings).
+* ``.cs`` scripts: string-literal paths passed to ``GD.Load``,
+  ``ResourceLoader.Load``, ``ResourceLoader.LoadThreadedRequest`` and
+  ``ChangeSceneToFile``, and the values of ``const string`` /
+  ``static readonly string`` fields, outside comments (warnings).
 * ``.uid`` and ``.import`` files left behind after their source file was
   moved or deleted (warnings).
 
@@ -66,6 +70,14 @@ SCRIPT_CALL_RE = re.compile(
     r"""\b(preload|load|load_threaded_request|change_scene_to_file)\s*\(\s*(["'])((?:res|uid)://[^"'\n]*)\2\s*\)"""
 )
 EXTENDS_RE = re.compile(r"""^\s*extends\s+(["'])((?:res|uid)://[^"'\n]*)\1""")
+# C# has no preload(): paths are string literals given to the loading calls or kept in constants.
+CS_CALL_RE = re.compile(
+    r"""\b(GD\.Load|ResourceLoader\.Load|ResourceLoader\.LoadThreadedRequest|ChangeSceneToFile)"""
+    r"""\s*(?:<[^<>()]*>)?\s*\(\s*@?"((?:res|uid)://[^"\\\n]*)"\s*[,)]"""
+)
+CS_CONST_RE = re.compile(
+    r"""\b(const|static\s+readonly)\s+string\s+\w+\s*=\s*@?"((?:res|uid)://[^"\\\n]*)"\s*;"""
+)
 TOKEN_RE = re.compile(r'"|\n|[\[\](){}]|\b(?:ExtResource|SubResource)\b')
 REF_RE = re.compile(r'(ExtResource|SubResource)\s*\(\s*(?:"((?:[^"\\]|\\.)*)"|(\d+))\s*\)')
 PROJECT_STRING_RE = re.compile(r'"((?:res|uid)://(?:[^"\\]|\\.)*)"')
@@ -352,6 +364,54 @@ def strip_comment(code_line: str) -> str:
     return code_line
 
 
+def strip_csharp_comments(text: str) -> str:
+    """Blank out C# ``//`` and ``/* */`` comments, keeping strings and line breaks.
+
+    Handles regular, verbatim (``@"..."``, ``""`` escapes), interpolated and raw
+    (``\"\"\"...\"\"\"``) strings and character literals well enough for path scanning.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        two = text[i:i + 2]
+        if two == "//":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+        elif two == "/*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("".join(c if c == "\n" else " " for c in text[i:end]))
+            i = end
+        elif text.startswith('"""', i):
+            end = text.find('"""', i + 3)
+            end = n if end < 0 else end + 3
+            out.append(text[i:end])
+            i = end
+        elif ch == '"' or ch == "'":
+            verbatim = ch == '"' and "@" in text[max(0, i - 2):i]
+            j = i + 1
+            while j < n:
+                if verbatim and text.startswith('""', j):
+                    j += 2
+                    continue
+                if not verbatim and text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == ch or (text[j] == "\n" and not verbatim):
+                    break
+                j += 1
+            out.append(text[i:j + 1])
+            i = j + 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 # ------------------------------------------------------------------- project
 
 
@@ -594,7 +654,7 @@ class Project:
                     if head.tag in ("gd_scene", "gd_resource") and uid.startswith("uid://"):
                         self._claim_uid(uid, rel, rel, head.line)
             elif f"{rel}.import" not in self.file_set and f"{rel}.uid" not in self.file_set \
-                    and Path(rel).suffix.lower() != ".gd":
+                    and Path(rel).suffix.lower() not in (".gd", ".cs"):
                 uid = read_binary_uid(self.root / rel)
                 if uid == "compressed":
                     self.hidden_uid_files.append(rel)
@@ -1150,6 +1210,9 @@ class Project:
         if rel in self.unreadable:
             self.add_unreadable(rel)
             return
+        if Path(rel).suffix.lower() == ".cs":
+            self.check_csharp_script(rel, text, base_dir)
+            return
         for lineno, line in enumerate(text.split("\n"), start=1):
             if "://" not in line:
                 continue
@@ -1161,6 +1224,19 @@ class Project:
             for m in SCRIPT_CALL_RE.finditer(code):
                 self._check_plain_path(rel, lineno, m.group(3), base_dir, "warning", "script-path-missing",
                                        f"{m.group(1)}()")
+
+    def check_csharp_script(self, rel: str, text: str, base_dir: str) -> None:
+        code = strip_csharp_comments(text)
+        for lineno, line in enumerate(code.split("\n"), start=1):
+            if "://" not in line:
+                continue
+            for m in CS_CALL_RE.finditer(line):
+                self._check_plain_path(rel, lineno, m.group(2), base_dir, "warning", "script-path-missing",
+                                       f"{m.group(1)}()")
+            for m in CS_CONST_RE.finditer(line):
+                kind = "const" if m.group(1) == "const" else "static readonly"
+                self._check_plain_path(rel, lineno, m.group(2), base_dir, "warning", "script-path-missing",
+                                       f"{kind} string")
 
     def read_project_settings(self) -> None:
         text = self.load("project.godot")
@@ -1176,7 +1252,7 @@ class Project:
             suffix = Path(rel).suffix.lower()
             if suffix in TEXT_RESOURCE_EXTS:
                 self.check_text_resource(rel)
-            elif suffix == ".gd":
+            elif suffix in (".gd", ".cs"):
                 self.check_script(rel)
             elif suffix in (".import", ".uid"):
                 self.files_checked += 1
@@ -1192,7 +1268,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Read-only check of a Godot 4.x project for broken references: missing or "
             "wrong-case res:// paths, unknown or duplicate uids, undeclared ExtResource/SubResource "
             "ids, broken scene trees and signal connections, project.godot main scene and "
-            "autoloads, and literal preload()/load() paths in .gd scripts."
+            "autoloads, and literal load paths in .gd and .cs scripts."
         ),
         epilog=(
             "example:\n"

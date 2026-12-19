@@ -164,6 +164,11 @@ keeps a stalled `await` from blocking the job.
 - **Output missing or out of order in PowerShell or some CI shells** → redirect stdout and
   stderr to files and read them after the process exits, as in Pattern 3.
 
+## References
+
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  each pattern with `godot-csharp-headless-testing`'s runner, and the C# traps.
+
 ## Related skills
 
 - `godot-gdscript`: language rules, plus a compile check for every script in the project.
@@ -177,6 +182,8 @@ keeps a stalled `await` from blocking the job.
 Last verified: 2026-12-16 with a Godot 4.8-stable headless binary: every behaviour above was
 reproduced, Patterns 1 and 2 run as published, and the flags used are in the 4.8 `--help`.
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_core.py`.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html),
   [main.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/main/main.cpp).

@@ -202,6 +202,8 @@ Nodes inherit their process mode, and the root is pausable, so everything freeze
   using scene inheritance, choosing between groups, unique names and autoloads,
   deferring tree changes during physics callbacks, or building a loading screen that fades
   and loads the next level in the background.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the tree reference in C#, the C# smoke run, and the C# traps.
 - `scripts/check_godot_project.py`: run it (step 7) after any file move, rename or new
   scene; `--help` lists every check and the exit codes.
 
@@ -225,6 +227,8 @@ reference and CLI.
   ignore_time_scale = false)` in 4.8.
 - `.uid` sidecar files for scripts and shaders since 4.4.
 - `--scene`, `--fixed-fps`, `--quit-after` and `--import` are listed in the 4.8 CLI.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_core.py`.
 
 Sources: [Godot releases](https://github.com/godotengine/godot/releases),
 [main.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/main/main.cpp),
