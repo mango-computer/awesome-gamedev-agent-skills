@@ -179,6 +179,9 @@ assertion.
 - Read `references/bodies-and-queries.md` when you need the body-type table, the full
   RigidBody control API, shape queries (`intersect_shape`, `cast_motion`), RayCast node
   options, joints, one-way collision, or Area gravity/damping overrides.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the bodies reference in C#, an Area signal handler, and the C#
+  traps (`uint` layers, copied `Exclude` arrays, snake_case result keys).
 - Read the Godot docs page [Using Jolt Physics](https://docs.godotengine.org/en/stable/tutorials/physics/using_jolt_physics.html)
   when a Jolt difference is not in the list above.
 
@@ -197,6 +200,8 @@ class reference, and its GDScript snippets were compile-checked on a 4.8 headles
 with errors only for names your project supplies (API cheat sheets were checked name by name against the 4.8 class
 reference).
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_world.py`, the 3D ones on both GodotPhysics3D and Jolt.
 - Jolt Physics is the default 3D engine for projects created in 4.6 or later; older
   projects keep GodotPhysics3D until someone switches them.
 - 4.7 flipped how Jolt reads `WorldBoundaryShape3D` `plane.d` and added

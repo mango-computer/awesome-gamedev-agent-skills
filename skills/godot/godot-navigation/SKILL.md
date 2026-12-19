@@ -210,7 +210,10 @@ Turn ids into positions with `layer.map_to_local(cell)`, which also handles isom
 - [references/baking-and-queries.md](references/baking-and-queries.md): read when choosing bake
   settings, baking `TileMapLayer` levels, connecting regions, using layers or one map per agent
   size, tuning avoidance and obstacles, building custom path queries, or debugging performance.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and the custom path query in C#, and the C# traps.
 - [assets/check_navigation.gd](assets/check_navigation.gd): the headless check used in step 6.
+  It runs unchanged on scenes whose characters are C#, once the project is built.
 
 ## Related skills
 
@@ -225,6 +228,8 @@ Turn ids into positions with `layer.map_to_local(cell)`, which also handles isom
 Last verified 2026-12-19 with Godot 4.8-stable: Patterns 1, 2 and 4 and the bundled check were
 run headless with 2D and 3D scenes, and the warning texts above were reproduced.
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs,
+  and the bundled check passes on a C# scene, in `tests/test_csharp_world.py`.
 - 4.5 made region updates asynchronous by default
   (`navigation/world/region_use_async_iterations`, also `map_use_async_iterations`). The 4.8
   tutorials still say one `physics_frame` is enough; headless 4.8 took three to five

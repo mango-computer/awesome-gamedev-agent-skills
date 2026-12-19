@@ -166,6 +166,9 @@ func _initialize() -> void:
   sources, the per-tile data layer types, terrain set modes and painting, coordinate
   helpers, Y-sorting, runtime tile-data overrides, or the TileMap-to-TileMapLayer
   migration steps.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the TileSet reference in C# (the generator as a C# `SceneTree`,
+  the test as a `[GodotTest]`), and the C# traps.
 
 ## Related skills
 
@@ -182,6 +185,8 @@ Last verified: 2026-12-16 against Godot 4.8-stable: the notes below match the 4.
 reference, and its GDScript snippets were compile-checked on a 4.8 headless binary,
 with errors only for names your project supplies (API cheat sheets were checked name by name against the 4.8 class reference).
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_world.py`, including the generator and the tile test on its output.
 - `TileMap` has been deprecated in favor of `TileMapLayer` since 4.3.
 - `TileMapLayer.tile_map_data` is stored as a `PackedByteArray` in scenes.
 
