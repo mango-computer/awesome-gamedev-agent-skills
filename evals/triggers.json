@@ -1331,6 +1331,42 @@
     "notes": "near-miss for godot-particles. near-miss: particles, but custom particle shader code"
   },
   {
+    "id": "godot-localization.s1",
+    "prompt": "add spanish and french to my godot game. right now all the menu text is typed straight into the Labels",
+    "expected": [
+      "godot-localization"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-localization. externalize strings and add languages"
+  },
+  {
+    "id": "godot-localization.s2",
+    "prompt": "godot: after i switch language in the options menu the buttons change but my score label stays in english",
+    "expected": [
+      "godot-localization"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-localization. text built with tr() not refreshed"
+  },
+  {
+    "id": "godot-localization.s3",
+    "prompt": "chinese text shows up as empty boxes in my godot web build but looks fine in the editor",
+    "expected": [
+      "godot-localization"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-localization. symptom only: font fallback on the web"
+  },
+  {
+    "id": "godot-localization.nm",
+    "prompt": "godot 4 menu: the german button labels are longer and overflow, how do i make the HBoxContainer and buttons grow with the text",
+    "expected": [
+      "godot-ui-control"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-localization. near-miss: translated text, but Control layout"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

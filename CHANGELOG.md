@@ -24,6 +24,10 @@ and releases use [semantic versioning](https://semver.org/).
   that free themselves, pooled emitters, intensity without restarts, sub-emitters, collision,
   trails, flipbooks and CPU fallbacks. A headless check finds emitters that draw nothing, 3D
   colours the material ignores, broken sub-emitters and features the Compatibility renderer lacks.
+- `godot-localization`: `tr()` and `tr_n()` with CSV (plural and context columns) or gettext
+  files, a saved language setting, text that follows language changes, pseudolocalization,
+  font fallbacks and right-to-left layout. A headless check reports missing translations,
+  mismatched placeholders, unknown keys in scripts and scenes, and unregistered CSV files.
 
 ### Changed
 

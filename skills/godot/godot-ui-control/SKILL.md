@@ -183,6 +183,7 @@ container) when the menu scrolls.
 - `game-ui-ux` for engine-neutral rules: scaling, safe areas, focus flow, screen stack.
 - `godot-animation` for Tween-based UI transitions.
 - `godot-signals-groups` for wiring UI events to game logic.
+- `godot-localization` for translated text, language switching and fonts for other scripts.
 - `input-systems` for rebindable input and multi-device focus.
 - `card-game` / `visual-novel` for UI-heavy genre templates.
 

@@ -528,6 +528,146 @@ class GodotExamplesTests(unittest.TestCase):
         """
         self.run_godot(files, body, timeout=40)
 
+    def run_translation_check(self, files, *args):
+        """Import a throwaway project (CSV files need their .translation outputs), then check it."""
+        check = ROOT / "skills/godot/godot-localization/assets/check_translations.gd"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            for name, content in files.items():
+                path = project / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(textwrap.dedent(content), encoding="utf-8")
+            imported = subprocess.run([ENGINE, "--headless", "--path", directory, "--import"],
+                                      capture_output=True, timeout=60, encoding="utf-8", errors="replace")
+            command = [ENGINE, "--headless", "--path", directory, "--script", str(check)]
+            if args:
+                command.extend(["--", *args])
+            result = subprocess.run(command, capture_output=True, timeout=30, encoding="utf-8", errors="replace")
+        log = imported.stdout + imported.stderr + result.stdout + result.stderr
+        self.assertNotIn("SCRIPT ERROR:", log)
+        return result.returncode, log
+
+    def test_translation_checker_reads_csv_and_po_and_finds_missing_keys(self):
+        files = {
+            "project.godot": """\
+                config_version=5
+                [internationalization]
+                locale/translations=PackedStringArray("res://i18n/text.en.translation", "res://i18n/text.es.translation", "res://i18n/fr.po")
+            """,
+            "i18n/text.csv": """\
+                keys,?plural,?context,en,es,_notes
+                GREET,,,"Hello, {name}!","¡Hola, {name}!",shown on the title screen
+                COIN,COINS,,{n} coin,{n} moneda,
+                ,,,{n} coins,{n} monedas,
+                CLOSE,,Door,Close,Cerrar,
+                MENU_PLAY,,,Play,Jugar,
+            """,
+            "i18n/fr.po": """\
+                msgid ""
+                msgstr ""
+                "Language: fr\\n"
+                "Plural-Forms: nplurals=2; plural=(n > 1);\\n"
+
+                msgid "GREET"
+                msgstr "Bonjour, {name} !"
+
+                msgid "COIN"
+                msgid_plural "COINS"
+                msgstr[0] "{n} pièce"
+                msgstr[1] "{n} pièces"
+
+                msgctxt "Door"
+                msgid "CLOSE"
+                msgstr "Fermer"
+
+                msgid "MENU_PLAY"
+                msgstr "Jouer"
+            """,
+            "main.gd": """\
+                extends Node
+
+                func _ready() -> void:
+                    print(tr("GREET").format({"name": "Ana"}))
+                    print(tr_n("COIN", "COINS", get_child_count()).format({"n": 2}))
+                    print(tr("CLOSE", "Door"))
+            """,
+            "ui/menu.tscn": """\
+                [gd_scene format=3]
+                [node name="Menu" type="Control"]
+                [node name="Play" type="Button" parent="."]
+                text = "MENU_PLAY"
+            """,
+        }
+        code, log = self.run_translation_check(files)
+        self.assertEqual(code, 0, log)
+        self.assertIn("translation problems: 0, warnings: 0 (locales: en, es, fr, messages: 4, keys used: 4)", log)
+
+        broken = dict(files)
+        broken["i18n/text.csv"] = files["i18n/text.csv"].replace('"¡Hola, {name}!"', '"¡Hola, {nombre}!"').replace(
+            "MENU_PLAY,,,Play,Jugar,", "MENU_PLAY,,,Play,,")
+        broken["main.gd"] = files["main.gd"] + '    print(atr("MISSING_KEY"))\n'
+        broken["ui/menu.tscn"] = files["ui/menu.tscn"] + 'tooltip_text = "MENU_PLAY_HINT"\n'
+        code, log = self.run_translation_check(broken)
+        self.assertEqual(code, 1, log)
+        self.assertIn('GREET: the es text uses ["{nombre}"] but the source uses ["{name}"]', log)
+        self.assertIn("MENU_PLAY has no es translation", log)
+        self.assertIn('res://main.gd:7: tr("MISSING_KEY") has no translation', log)
+        self.assertIn('res://ui/menu.tscn:5: the text "MENU_PLAY_HINT" has no translation', log)
+
+        extra = dict(files, **{"extra.csv": "keys,en,es\nEXTRA_KEY,Extra,Extra\n",
+                               "semicolon.csv": "keys;en;es\nSAVE_GAME;Save;Guardar\n"})
+        code, log = self.run_translation_check(extra)
+        self.assertIn("res://extra.csv is imported but none of its translations are registered", log)
+        self.assertIn("res://semicolon.csv produced no translations", log)
+        self.assertEqual(code, 1, log)
+
+    def test_localization_patterns_language_label_and_pseudolocalization(self):
+        skill = "skills/godot/godot-localization/SKILL.md"
+        language = snippet(skill, "### 2. A language setting").replace('"user://settings.cfg"', '"res://settings.cfg"')
+        files = {
+            "language.gd": language,
+            "coin_label.gd": snippet(skill, "### 3. Text built in code"),
+            "debug_keys.gd": "extends Node\n\n" + snippet(skill, "### 4. Pseudolocalization"),
+        }
+        body = """
+            for locale in ["en", "es"]:
+                var catalog := Translation.new()
+                catalog.locale = locale
+                catalog.add_plural_message("COIN", ["{n} coin", "{n} coins"] if locale == "en" else ["{n} moneda", "{n} monedas"])
+                TranslationServer.add_translation(catalog)
+            TranslationServer.set_locale("en")
+            var language = load("res://language.gd").new()
+            root.add_child(language)
+            if language.options() != ["en", "es"]:
+                push_error("options() returned %s" % [language.options()])
+            var label = load("res://coin_label.gd").new()
+            root.add_child(label)
+            label.set_coins(3)
+            if label.text != "3 coins":
+                push_error("label shows '%s'" % label.text)
+            language.choose("es")
+            await process_frame
+            if label.text != "3 monedas":
+                push_error("label did not follow the language: '%s'" % label.text)
+            TranslationServer.set_locale("en")
+            var again = load("res://language.gd").new()
+            root.add_child(again)
+            if TranslationServer.get_locale() != "es":
+                push_error("saved language not restored: %s" % TranslationServer.get_locale())
+            var keys = load("res://debug_keys.gd").new()
+            root.add_child(keys)
+            var press := InputEventKey.new()
+            press.keycode = KEY_F9
+            press.pressed = true
+            keys._unhandled_input(press)
+            if not TranslationServer.pseudolocalization_enabled or not label.tr("COIN").begins_with("["):
+                push_error("F9 did not turn pseudolocalization on")
+            keys._unhandled_input(press)
+            if TranslationServer.pseudolocalization_enabled:
+                push_error("F9 did not turn pseudolocalization off")
+        """
+        self.run_godot(files, body)
+
     def test_bus_check_ignores_its_own_comments_and_reports_actual_references(self):
         asset = "godot-audio/assets/check_audio_buses.gd"
         files = {
