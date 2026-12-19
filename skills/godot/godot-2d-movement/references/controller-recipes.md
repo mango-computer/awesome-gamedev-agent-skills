@@ -132,7 +132,7 @@ In the controller, export the brain and ask it each tick: `@export var brain: Br
 `Input` calls in Pattern 1. Swap the child node (or the exported reference) to hand a body to
 the AI. Pathfinding and decisions belong in `game-ai`; the brain only reports the result.
 
-## CharacterBody2D properties worth knowing (4.7 defaults)
+## CharacterBody2D properties worth knowing (4.8 defaults)
 
 | Property | Default | Why it matters |
 |---|---|---|

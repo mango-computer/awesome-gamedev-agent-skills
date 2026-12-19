@@ -101,8 +101,9 @@ the `RefCounted` machine in this skill's reference suits many agents without a n
 - **Diagonal corner cutting** through wall corners: only allow a diagonal when both orthogonal
   neighbors are open. Godot `AStarGrid2D` defaults to `DIAGONAL_MODE_ALWAYS`, which cuts
   corners; set `DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES` (or `NEVER` for 4-way with Manhattan).
-- **Godot `AStarGrid2D.update()` clears every solid point and weight.** Call it after setting
-  `region`/`cell_size`/`offset`, then mark walls. `jumping_enabled` ignores weight scales.
+- **Godot `AStarGrid2D.update()` clears every solid point and weight** when `region`,
+  `cell_size` or `offset` changed (with nothing changed it does nothing). Set those, call
+  `update()`, then mark walls. `jumping_enabled` ignores weight scales.
 - **Unreachable goal floods the whole map.** Label connected regions with a flood fill once and
   reject cross-region requests, or cap node expansions per search.
 - **Repathing every frame.** Repath when the target moves more than a cell (or 1-2 m), or every
@@ -131,8 +132,11 @@ the `RefCounted` machine in this skill's reference suits many agents without a n
 
 Last verified: 2026-11-11.
 
-- Godot 4.7 `AStarGrid2D`: default `diagonal_mode` is `DIAGONAL_MODE_ALWAYS`, `update()` clears
-  point data, and `jumping_enabled` disables weight scaling
-  (https://docs.godotengine.org/en/4.7/classes/class_astargrid2d.html).
-- Godot 4.7 `NavigationAgent2D`: `avoidance_enabled`, `velocity`, `velocity_computed`
-  (https://docs.godotengine.org/en/4.7/classes/class_navigationagent2d.html).
+- Godot 4.8-stable, verified 2026-12-19. `AStarGrid2D`: default `diagonal_mode` is
+  `DIAGONAL_MODE_ALWAYS` and cuts past a solid corner, `update()` clears point data after a
+  `region`, `cell_size` or `offset` change, and `jumping_enabled` disables weight scaling
+  (https://docs.godotengine.org/en/4.8/classes/class_astargrid2d.html).
+  `NavigationAgent2D/3D`: `avoidance_enabled` (default false), `velocity`, `velocity_computed`
+  (https://docs.godotengine.org/en/4.8/classes/class_navigationagent2d.html). Both ran headless,
+  with the reference's FSM, sensor and steering snippets, in
+  `tests/test_godot48_save_physics_ai.py`.

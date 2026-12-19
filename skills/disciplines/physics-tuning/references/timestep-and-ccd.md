@@ -84,7 +84,8 @@ sweeps the body along its motion and catches the first contact.
   collisions" where a speculative contact deflects a body that would not have hit).
   Godot `RigidBody3D.continuous_cd` is a bool; `RigidBody2D.continuous_cd` is
   `CCD_MODE_DISABLED`, `CCD_MODE_CAST_RAY` or `CCD_MODE_CAST_SHAPE`. In a Godot
-  4.7.2 test only the ray mode stopped a small fast circle at a thin wall.
+  4.8 test (GodotPhysics2D) only the ray mode stopped a small fast circle at a thin
+  wall; the shape mode ended where CCD off did.
 - Complementary fixes: cap maximum velocity so
   `speed / PHYSICS_HZ < thinnest_collider`; thicken thin walls; raise PHYSICS_HZ.
   For bullets, a ray or shape cast along the frame's motion is often simpler

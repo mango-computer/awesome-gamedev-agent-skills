@@ -129,13 +129,15 @@ Related: `camera-systems`, `game-feel`, `input-systems` (rebinding, aim assist i
 
 ## Version notes
 
-Last verified: 2026-11-11.
+Last verified: 2026-11-11 for Valorant and Source; 2026-12-19 for Godot.
 
 - Valorant Vandal damage (160/40/34, no falloff) and 9.75 rounds/s:
   https://playvalorant.com/en-us/news/dev/valorant-data-drop-phantom-vs-vandal and
   https://valohub.co/weapons/compare. Weapon numbers change with patches.
 - Source `sv_maxunlag` default and maximum 1 s:
   https://developer.valvesoftware.com/wiki/Lag_Compensation.
-- Godot 4.7.2 `Camera3D.fov` default 75, vertical under the default `keep_aspect`
-  (doc/classes/Camera3D.xml).
+- Godot 4.8-stable, verified 2026-12-19: `Camera3D.fov` default 75, vertical under the default
+  `keep_aspect` (`KEEP_HEIGHT`), 107.5° horizontal at 16:9 (doc/classes/Camera3D.xml and a
+  headless run). The ray query rules in `references/shooting-and-feel.md` ran on GodotPhysics3D
+  and Jolt (`tests/test_godot48_camera_ui.py`).
 - TTK bands, falloff and reaction ranges are design starting points.

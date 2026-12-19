@@ -44,13 +44,14 @@ nearest-neighbor unless a deliberate preprocessing pass says otherwise.
 
 ## Import checkpoints
 
-**Godot 4.7:** 2D filtering and repeat are not import options. Set
+**Godot 4.8:** 2D filtering and repeat are not import options. Set
 `rendering/textures/canvas_textures/default_texture_filter` to Nearest for a pixel-art project (or
 `texture_filter` on one `CanvasItem` subtree), and enable `rendering/2d/snap/snap_2d_transforms_to_pixel`
-when sprites shimmer while moving. Enable the `mipmaps/generate` import option only for non-pixel
-textures that shrink substantially; set `texture_repeat` (or the 3D material's repeat) only for
-textures designed to tile. Verify `Sprite2D`, `TileSet`, atlas regions, and animation frames in the
-editor.
+when sprites shimmer while moving. Enable the `mipmaps/generate` import option (off by default)
+only for non-pixel textures that shrink substantially. 2D repeat is off by default: set
+`texture_repeat` on a `CanvasItem` only for textures designed to tile. A 3D material repeats by
+default (`BaseMaterial3D.texture_repeat = true`), so turn it off for textures that must not wrap.
+Verify `Sprite2D`, `TileSet`, atlas regions, and animation frames in the editor.
 
 **Unity 6.3 LTS:** set Texture Type to Sprite (2D and UI), choose Single/Multiple correctly, set a
 consistent Pixels Per Unit, filter mode, compression, mipmaps, mesh type, and sprite slicing.
@@ -62,8 +63,8 @@ texture bleeding under the real renderer.
 
 ## Primary documentation
 
-- [Godot 4.7 Image](https://docs.godotengine.org/en/4.7/classes/class_image.html)
-- [Godot 4.7 Texture2D](https://docs.godotengine.org/en/4.7/classes/class_texture2d.html)
+- [Godot 4.8 Image](https://docs.godotengine.org/en/4.8/classes/class_image.html)
+- [Godot 4.8 Texture2D](https://docs.godotengine.org/en/4.8/classes/class_texture2d.html)
 - [Unity 6.3 sprite import settings](https://docs.unity3d.com/6000.3/Documentation/Manual/texture-type-sprite.html)
 - [Phaser asset concepts](https://docs.phaser.io/phaser/concepts/loader)
 - [PixiJS Assets guide](https://pixijs.com/8.x/guides/components/assets)

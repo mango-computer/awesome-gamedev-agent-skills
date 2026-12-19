@@ -9,11 +9,11 @@ Contents:
 6. Accessibility
 7. Localization-ready layout
 
-Snippets target Godot 4.7–4.8 and Unity 6.3 LTS.
+Snippets target Godot 4.8 and Unity 6.3 LTS.
 
 ## 1. Scaling modes per engine
 
-**Godot 4.7–4.8** (Project Settings → Display → Window → Stretch):
+**Godot 4.8** (Project Settings → Display → Window → Stretch):
 
 | Setting | Choose | Effect |
 |---------|--------|--------|
@@ -22,8 +22,9 @@ Snippets target Godot 4.7–4.8 and Unity 6.3 LTS.
 | Scale | `1.0`+ | global UI multiplier |
 | Scale Mode | `fractional` / `integer` | `integer` keeps pixel-art UI crisp by scaling in whole steps |
 
-Anchor HUD corners so `expand` puts the extra space where you want it. `keep_width`/`keep_height`
-pin one axis for hard 16:9 designs.
+Anchor HUD corners so `expand` puts the extra space where you want it. `keep_width` keeps the
+width and grows the view downwards on taller screens (the docs' pick for HUDs that scale);
+`keep_height` keeps the height and grows it sideways (side-scrollers).
 
 **Unity 6.3 LTS** (`CanvasScaler` on each Canvas):
 
@@ -47,8 +48,12 @@ anchorMax = ((safe.x + safe.w) / screenW,       (safe.y + safe.h) / screenH)
 ```
 
 - **Godot:** `DisplayServer.get_display_safe_area()` → `Rect2i` in pixels; reapply on
-  `size_changed`. Only Android and iOS implement it; elsewhere it returns the usable screen rect
-  (taskbar excluded), so apply it only when `OS.has_feature("mobile")`.
+  `size_changed`. In 4.8 it is implemented on Android, iOS and (new in 4.8) macOS; elsewhere it
+  returns the usable screen rect (taskbar excluded), so the SKILL.md snippet applies it only
+  when `OS.has_feature("mobile")`. The 4.8 class reference says the rectangle is relative to the
+  physical screen, not the virtual desktop: to cover a notched Mac in fullscreen, also accept
+  `OS.has_feature("macos")` and subtract `DisplayServer.screen_get_position()` from the window
+  position (taken from the class reference and the macOS source; not run on a Mac here).
 - **Unity:** `Screen.safeArea` → `Rect` in pixels; recompute when `Screen.width/height` or
   `Screen.orientation` changes (cache the last applied rect to avoid per-frame work).
 
@@ -110,7 +115,7 @@ Model screens as a stack of UI states; the top owns input and is visible. Push f
 pop for "back". This generalizes pause, settings-over-pause, and confirm dialogs.
 
 ```gdscript
-# Godot 4.7–4.8 sketch: screens are Controls under one CanvasLayer; only the top one is interactive.
+# Godot 4.8 sketch: screens are Controls under one CanvasLayer; only the top one is interactive.
 # Each screen scene marks its default control with the unique name %DefaultFocus.
 var _stack: Array[Control] = []
 
@@ -171,7 +176,7 @@ func _set_interactive(screen: Control, on: bool) -> void:
 
 ## Primary sources
 
-- [Godot 4.7–4.8: Multiple resolutions](https://docs.godotengine.org/en/4.7/tutorials/rendering/multiple_resolutions.html)
+- [Godot 4.8: Multiple resolutions](https://docs.godotengine.org/en/4.8/tutorials/rendering/multiple_resolutions.html)
 - [Unity Input System: UI support](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.19/manual/UISupport.html)
 - [Xbox Accessibility Guideline 101: Text display](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/101)
 - [Xbox Accessibility Guideline 102: Contrast](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/102)

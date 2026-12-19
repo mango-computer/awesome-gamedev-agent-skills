@@ -42,7 +42,7 @@ look-sensitivity input curves (`input-systems`).
    interpolated transform when physics interpolation is on.
 8. **Verify with a runnable check, then by eye.** Step the follow code headless with a target
    moving at 300 px/s for 2 s at `dt = 1/30` and at `dt = 1/144`, and compare how far the camera
-   trails the target. With `rate = 8` exponential smoothing the lag is about 33 px and 37 px; a
+   trails the target. With `rate = 8` exponential smoothing the lag is about 33 px and 36 px; a
    fixed `lerp(..., 0.1)` gives about 90 px and 19 px, a sign the follow is frame-rate
    dependent. Follow the same path past corners, walls and level edges at two render
    rates. Compare the player’s screen position and the first frame of any snap or reveal.
@@ -52,7 +52,7 @@ look-sensitivity input curves (`input-systems`).
 ### 1. Godot 2D built-in follow: smoothing + bounds (don't hand-roll first)
 
 ```gdscript
-# Godot 4.7 Camera2D. Engine-provided smoothing + hard limits + drag margins.
+# Godot 4.8 Camera2D. Engine-provided smoothing + hard limits + drag margins.
 @onready var cam := $Camera2D
 func _ready() -> void:
     cam.make_current()
@@ -86,14 +86,15 @@ func _camera_target(dt: float) -> Vector2:
     # Only move the focus by the overflow beyond the deadzone (per axis).
     _focus.x += clampf(absf(to.x) - dz.x, 0, INF) * signf(to.x)
     _focus.y += clampf(absf(to.y) - dz.y, 0, INF) * signf(to.y)
-    var lead := target.velocity.normalized() * look_ahead_dist    # aim ahead of travel
-    return _focus + lead
+    var goal := target.velocity.normalized() * look_ahead_dist    # aim ahead of travel
+    _lead = _lead.lerp(goal, 1.0 - exp(-lead_rate * dt))  # ease it so a flip doesn't whip
+    return _focus + _lead                                 # lead_rate ~ 8..15: settles in 0.2-0.4 s
 ```
 
 ### 4. 3D third-person orbit with collision push-in
 
 ```gdscript
-# Godot 4.7. Yaw/pitch a pivot; a SpringArm3D auto-pulls the camera in when blocked.
+# Godot 4.8. Yaw/pitch a pivot; a SpringArm3D auto-pulls the camera in when blocked.
 func _unhandled_input(e):
     if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         # screen_relative is unscaled; `relative` is scaled by the stretch settings, so
@@ -128,13 +129,19 @@ func _apply(final_focus: Vector2) -> void:
   snappier at 144. Use `1 - exp(-rate * dt)` or `SmoothDamp`.
 - **Jitter while following a physics body**: the body moves at the physics tick (60 Hz) and the
   camera at the display rate. Turn on physics interpolation (Godot
-  `physics/common/physics_interpolation`) and follow the body's interpolated transform in
-  `_process` (`get_global_transform_interpolated()` in 3D), or follow in the physics step with
-  `Camera2D.process_callback = CAMERA2D_PROCESS_PHYSICS`. Mixing the two is what jitters.
+  `physics/common/physics_interpolation`). In 3D, follow the body's
+  `get_global_transform_interpolated()` in `_process` (2D has no such method). In 2D with
+  interpolation on, `Camera2D` updates on the physics tick and interpolates its own view (it
+  overrides an Idle `process_callback`; the editor warns), so run a hand-rolled 2D follow in
+  `_physics_process`. Without interpolation, follow in the physics step with
+  `Camera2D.process_callback = CAMERA2D_PROCESS_PHYSICS`. Mixing the two rates is what jitters.
 - **One-frame lag** when following in the normal update before the target has moved. Follow in
   `LateUpdate` (Unity) or after movement and physics resolve.
-- **Camera parented to the moving player** inherits every bump and fights interpolation. Keep
-  the camera on its own branch (or `top_level = true`) and follow in code or with a rig.
+- **Camera parented to the moving player** inherits every bump, so hand-rolled smoothing has
+  nothing left to smooth. Keep that camera on its own branch (or `top_level = true`) and follow
+  in code. Godot's `Camera2D` smooths its view even as a child of the player. Since Godot 4.5 an
+  interpolated parent also passes its interpolated transform to children. A first-person camera
+  can therefore sit under the body.
 - **Clamping the centre instead of the view** shows black past the edge. Clamp to
   `[min + half_view, max - half_view]`, and centre on any axis where the level is smaller than
   the view.
@@ -166,12 +173,16 @@ func _apply(final_focus: Vector2) -> void:
 
 ## Version notes
 
-Last verified: 2026-11-30.
+Last verified: 2026-11-30 for Unity and PhantomCamera; 2026-12-19 for Godot.
 
-- Godot 4.7: `Camera2D.position_smoothing_*`, `limit_*`, `drag_*`, `process_callback`,
-  `reset_smoothing()`; `InputEventMouseMotion.screen_relative`; physics interpolation and manual
-  camera interpolation per
-  https://docs.godotengine.org/en/4.7/tutorials/physics/interpolation/advanced_physics_interpolation.html.
+- Godot 4.8-stable, verified 2026-12-19: every GDScript snippet here and in
+  `references/follow-and-framing.md` runs headless in `tests/test_godot48_camera_ui.py`
+  (`Camera2D` smoothing, drag margin and limits, `reset_smoothing()`, the 33/36 px lag, deadzone
+  and eased look-ahead, `SpringArm3D` pull-in on GodotPhysics3D and Jolt, pitch clamp from
+  `screen_relative`, the zoom-aware view clamp, and the forced physics tick of `Camera2D`
+  under interpolation). Physics interpolation advice per
+  https://docs.godotengine.org/en/4.8/tutorials/physics/interpolation/advanced_physics_interpolation.html
+  and https://docs.godotengine.org/en/4.8/tutorials/physics/interpolation/2d_and_3d_physics_interpolation.html.
 - Unity 6.3 LTS with Cinemachine 3.1 (3.1.8 is the latest release, 23 November 2026; namespace
   `Unity.Cinemachine`). The 2.x names `CinemachineVirtualCamera`, `CinemachineCollider` and
   `CinemachineFramingTransposer` are deprecated in 3.x

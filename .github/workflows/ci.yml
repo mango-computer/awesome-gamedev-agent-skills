@@ -103,7 +103,7 @@ jobs:
   godot:
     name: Godot ${{ matrix.version }} examples
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +138,12 @@ jobs:
           chmod +x "$binary"
           echo "GODOT_BIN=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
       - run: python -m unittest tests.test_godot_examples tests.test_run_gate tests.test_procedural_voxels -v
+      - name: GDScript tests that target Godot 4.8 only
+        # The new skills and the 4.8 re-verification use 4.8 APIs and behaviour.
+        if: matrix.version == '4.8'
+        run: |
+          python -m unittest tests.test_godot_telemetry tests.test_godot_agent_playtest tests.test_player_experience tests.test_adaptive_difficulty tests.test_interactive_drama -v
+          python -m unittest discover -s tests -p "test_godot48_*.py" -v
 
   godot-dotnet:
     # The C# version of every Godot example (tests/test_csharp_*.py) on the .NET editor.

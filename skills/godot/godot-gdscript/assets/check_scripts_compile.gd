@@ -1,4 +1,4 @@
-# Headless check that every GDScript file in a Godot 4.7 project parses and compiles.
+# Headless check that every GDScript file in a Godot 4.8 project parses and compiles.
 # Unlike `--check-only`, it runs with the project's autoloads and global classes
 # registered, so scripts that use an autoload by name are not reported as broken.
 #

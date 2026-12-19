@@ -23,12 +23,12 @@ All layers are the same length and start together; only their volumes change.
 
 ```gdscript
 # Keep N stem players in sync (same position), and fade volumes by intensity.
-var layers := { "base": p_base, "drums": p_drums, "tension": p_tension }
+@onready var layers := { "base": $Base, "drums": $Drums, "tension": $Tension }
 
 func start_layers() -> void:
     for p in layers.values():
         p.volume_db = -80.0       # start silent
-        p.play()                  # all begin together -> stay sample-aligned
+        p.play()                  # same frame; each player joins the mix on its own
     layers["base"].volume_db = 0.0
 
 func set_intensity(level: int) -> void:   # 0 calm .. 2 combat
@@ -43,10 +43,10 @@ Tips: author stems at the same BPM/length and bounce them aligned. Fades of
 ~0.5–1.5 s feel musical; instant cuts feel mechanical. Because layers never
 restart, intensity can change any time without losing sync.
 
-Godot 4.7 has this built in: an `AudioStreamSynchronized` holds up to 32 sub-streams
+Godot 4.8 has this built in: an `AudioStreamSynchronized` holds up to 32 sub-streams
 that start at exactly the same time in one player, and
-`set_sync_stream_volume(index, volume_db)` fades a layer. Prefer it over several
-players when the stems must stay sample-aligned.
+`set_sync_stream_volume(index, volume_db)` changes a layer's volume while it plays (tween
+it to fade). Prefer it over several players when the stems must stay sample-aligned.
 
 ## Horizontal re-sequencing
 
@@ -73,7 +73,7 @@ func _process(_dt: float) -> void:
 ```
 
 `_process` only sees the boundary on the first frame after it, so this switch lands up to one
-frame late. Godot 4.7's `AudioStreamInteractive` does the switch in the audio thread instead:
+frame late. Godot 4.8's `AudioStreamInteractive` does the switch in the audio thread instead:
 add clips, set `bpm`/`bar_beats` on each clip's Ogg Vorbis or MP3 stream (`AudioStreamWAV` has no
 beat data), define
 transitions with `add_transition(from, to, TRANSITION_FROM_TIME_NEXT_BAR, ...)`, then call

@@ -44,7 +44,7 @@ if hit:
 
 Engine query details that silently drop hits (check these before tuning anything):
 
-| | Godot 4.7 (`PhysicsRayQueryParameters3D`) | Unity 6.3 (`Physics.Raycast`) |
+| | Godot 4.8 (`PhysicsRayQueryParameters3D`) | Unity 6.3 (`Physics.Raycast`) |
 |---|---|---|
 | Skip the shooter | `exclude = [shooter.get_rid()]` or a `collision_mask` without the player layer | a `layerMask` without the player layer |
 | Trigger / area volumes | `Area3D` is ignored unless `collide_with_areas = true` (hitboxes built from areas need it) | triggers **are** hit while the project's *Queries Hit Triggers* setting is on (the default), so pickup and zone triggers stop bullets; pass `QueryTriggerInteraction.Ignore` per shot, or `Collide` if your hitboxes are triggers |

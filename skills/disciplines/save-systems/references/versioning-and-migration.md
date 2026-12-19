@@ -95,7 +95,7 @@ that neutral shape, not on format-specific bytes.
 Write saves to the per-user data folder the engine gives you, never next to the
 executable (often read-only, and replaced by updates):
 
-- **Godot 4.7** `user://` — Windows `%APPDATA%\Godot\app_userdata\[project]`,
+- **Godot 4.8** `user://` — Windows `%APPDATA%\Godot\app_userdata\[project]`,
   macOS `~/Library/Application Support/Godot/app_userdata/[project]`, Linux
   `~/.local/share/godot/app_userdata/[project]`. Turn on
   `application/config/use_custom_user_dir` (optionally with

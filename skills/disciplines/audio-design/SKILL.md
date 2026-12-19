@@ -28,7 +28,7 @@ bundle.
 
 1. **Inventory first.** List every player or `AudioSource` and the bus or mixer group it
    outputs to; anything on Master or with no group bypasses the sliders.
-2. **Lay out buses**: `Master ← Music ← MusicDuck`, `SFX`, `Ambience`, `UI`, `Voice`. Sliders map
+2. **Lay out buses**: `Master ← MusicDuck ← Music`, `SFX`, `Ambience`, `UI`, `Voice`. Sliders map
    to bus gain; nobody sets per-clip volumes by hand.
 3. **Map sliders to decibels**: square the 0..1 slider, convert with `linear_to_db`, mute at 0.
 4. **Set headroom and a loudness target**: true peak at or below -1 dBTP; integrated loudness
@@ -42,7 +42,7 @@ bundle.
    2–5 minute session or a complete shorter run with the available tools.
    - In Godot with a renderer, try
      `xvfb-run -a godot --path . --write-movie capture.avi --fixed-fps 60 --quit-after 9000`.
-     Avoid `--headless` for this capture on 4.7.2 (see Version notes).
+     Do not use `--headless` for this capture: it crashes on 4.8 (see Version notes).
    - `ffmpeg -hide_banner -nostats -i capture.avi -vn -af ebur128=peak=true:framelog=quiet -f null -`
      measures integrated loudness and true peak. Compare with the target in step 4.
    - Listen to the busiest moment and a quiet transition. Are important cues audible?
@@ -59,14 +59,18 @@ how a mix sounds on a phone.
 
 ## Patterns
 
-Snippets are Godot 4.7 GDScript; the Unity 6.3 LTS and middleware equivalents follow each one.
+Snippets are Godot 4.8 GDScript; the Unity 6.3 LTS and middleware equivalents follow each one.
 
 ### 1. Bus routing and slider-to-gain mapping
 
 ```gdscript
+@export var sfx_player: AudioStreamPlayer
+@export var music_player: AudioStreamPlayer
+
 # Route sounds to named buses; control GROUPS, not individual clips.
-sfx_player.bus = &"SFX"
-music_player.bus = &"Music"
+func _ready() -> void:
+    sfx_player.bus = &"SFX"
+    music_player.bus = &"Music"
 
 # Map a 0..1 settings slider to bus gain. Squaring the slider first spreads the
 # audible change over the whole travel; a raw linear-amplitude slider puts most of
@@ -92,7 +96,7 @@ releases afterwards. Starting values: threshold about -30 dB on the voice signal
 8:1, attack as fast as the effect allows (up to ~10 ms), release 300-500 ms.
 
 ```gdscript
-# Godot 4.7: AudioEffectCompressor reads its sidechain bus for threshold detection.
+# Godot 4.8: AudioEffectCompressor reads its sidechain bus for threshold detection.
 func _ready() -> void:
     var duck := AudioEffectCompressor.new()
     duck.sidechain = &"Voice"      # the bus that triggers the dip
@@ -119,7 +123,7 @@ script tweens when the project already uses middleware.
 ### 3. SFX variation (kill the "machine gun" repeat)
 
 ```gdscript
-# Godot 4.7: AudioStreamRandomizer picks a take (no immediate repeats by default)
+# Godot 4.8: AudioStreamRandomizer picks a take (no immediate repeats by default)
 # and randomizes pitch and volume on every play. No per-shot node allocation.
 func make_footsteps(samples: Array[AudioStream]) -> void:
     var rnd := AudioStreamRandomizer.new()
@@ -176,14 +180,19 @@ for sample-accurate starts.
   their setting. Duck a separate bus between Music and Master, or use the compressor.
 - **Godot `attack_us` is in microseconds** (20-2000), while `release_ms` is milliseconds; a value
   of 10 means 10 µs, not 10 ms.
+- **Godot's compressor dips about twice as deep as its ratio suggests**: it multiplies the
+  overshoot in dB by about 2.08. With Pattern 2's settings, a voice peaking at -6 dBFS cut the
+  music by about 43 dB on Godot 4.8, where 8:1 would normally give 21 dB. Lower the ratio or
+  raise the threshold until the dip sounds right.
 - **Pumping.** A fast release or high ratio makes the music audibly breathe after every line.
   Lengthen release (300-500 ms) or lower the ratio.
 - **Clipping the master.** Summed sounds pass 0 dBFS and distort. Leave headroom; a limiter on
   Master is a safety net, not the mixer.
 - **Beat sync from frame time** drifts within seconds. Use the playback position, plus time since
   the last mix, minus output latency (Unity: `AudioSettings.dspTime` and `PlayScheduled`).
-- **Stems started by separate players** drift apart over a long loop. Use one synchronized
-  stream (Godot `AudioStreamSynchronized`) or middleware.
+- **Stems split across separate players** stay aligned only while every `play()` lands in the
+  same audio mix and no player is paused, seeked or restarted alone; each player joins the mix on
+  its own. Use one synchronized stream (Godot `AudioStreamSynchronized`) or middleware.
 - **Bar-quantized switches on `AudioStreamWAV`** never quantize: only Ogg Vorbis and MP3 streams
   carry `bpm` and `bar_beats` for `AudioStreamInteractive`.
 - **Unbounded one-shot players** leak and stack. Use `max_polyphony`, a randomizer stream, or a
@@ -205,17 +214,26 @@ for sample-accurate starts.
 
 ## Version notes
 
-Last verified: 2026-11-30.
+Last verified: 2026-12-19 (Godot part); 2026-11-30 (loudness, Unity, ffmpeg).
 
 - Loudness targets: Sony ASWG-R001 v1.10 (August 2013), -24 (±2) LKFS home, -18 (±2) LKFS
   portable and true peak not above -1 dBTP, measured to ITU-R BS.1770. Sony does not host the
   PDF; a copy is at https://gameaudiopodcast.com/ASWG-R001.pdf, summarised at
   https://audiomediainternational.com/mobile-loudness-an-adaptive-approach.
-- Godot 4.7: `AudioServer.set_bus_volume_linear`, `AudioEffectCompressor.sidechain`/`attack_us`/
-  `release_ms`, `AudioStreamRandomizer`, `AudioStreamSynchronized` (`MAX_STREAMS` = 32),
-  `AudioStreamInteractive` with `TRANSITION_FROM_TIME_NEXT_BAR`; `bpm`/`bar_beats` exist on
-  `AudioStreamOggVorbis` and `AudioStreamMP3` only (Godot 4.7.2 class reference). Movie Maker
-  under `--headless` crashed in a local 4.7.2 test; it worked under `xvfb-run`.
+- Godot 4.8-stable, verified 2026-12-19: every GDScript snippet here and in
+  `references/adaptive-music.md` runs headless in `tests/test_godot48_audio_text.py` (slider
+  mapping with `AudioServer.set_bus_volume_linear`, the `AudioEffectCompressor` sidechain dip and
+  its `threshold`/`ratio`/`attack_us`/`release_ms` ranges, the duck-bus tween,
+  `AudioStreamRandomizer` picks with no immediate repeat and ±1 semitone/±2 dB offsets, stem
+  layers, `AudioStreamSynchronized` with `MAX_STREAMS` = 32, bar-quantized sections,
+  `AudioStreamInteractive` waiting for the bar line with `TRANSITION_FROM_TIME_NEXT_BAR` on Ogg
+  Vorbis clips and switching at once on WAV clips, intensity smoothing, `song_time()` moving
+  between mixes); the beat quantization runs in `tests/test_godot_examples.py`. `bpm`/`bar_beats`
+  exist on `AudioStreamOggVorbis` and `AudioStreamMP3` only (4.8 `ClassDB`); the 2.08 factor is
+  in `servers/audio/effects/audio_effect_compressor.cpp` (4.8-stable). Movie Maker under
+  `--headless` crashed again on 4.8-stable (segfault after `Parameter "t" is null` in the dummy
+  texture storage, empty AVI). The `xvfb-run` capture was last run on 4.7.2; `xvfb-run` was not
+  installed on the 4.8 test machine.
 - Unity 6.3 LTS: Audio Random Container assigned via `AudioSource.resource`; mixer floor -80 dB;
   `AudioSettings.dspTime` with `AudioSource.PlayScheduled`.
 - ffmpeg `ebur128` filter with `peak=true` reports BS.1770 integrated loudness and true peak

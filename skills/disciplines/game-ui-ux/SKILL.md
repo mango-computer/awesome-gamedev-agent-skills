@@ -59,7 +59,7 @@ logic (`dialogue-systems`), rebinding screens' input logic (`input-systems`), UI
 ### 1. Anchors and containers
 
 ```gdscript
-# Godot 4.7–4.8. Anchor the score to a corner; an HBoxContainer spaces the hearts.
+# Godot 4.8. Anchor the score to a corner; an HBoxContainer spaces the hearts.
 func _ready() -> void:
     $Score.set_anchors_preset(Control.PRESET_TOP_LEFT)
     for i in lives:
@@ -72,7 +72,7 @@ pivot to the same corner, or the element grows in every direction when its size 
 ### 2. Scaling settings
 
 ```text
-Godot 4.7–4.8  project.godot [display]:
+Godot 4.8  project.godot [display]:
   window/stretch/mode="canvas_items"   window/stretch/aspect="expand"
   window/size/viewport_width=1920      window/size/viewport_height=1080
 Unity 6.3  CanvasScaler: Scale With Screen Size, Reference Resolution 1920x1080,
@@ -88,7 +88,7 @@ area. Round inwards. Reapply when the viewport changes. If the OS reports an emp
 rectangle during rotation, keep the last good layout and retry after the resize.
 
 ```gdscript
-# Godot 4.7–4.8. Attach to the full-window Control.
+# Godot 4.8. Attach to the full-window Control.
 extends Control
 
 func _ready() -> void:
@@ -116,14 +116,15 @@ func _fit(safe: Rect2, win: Rect2, ui_size: Vector2) -> void:
 ```
 
 On desktop, a usable screen rectangle can exclude a taskbar even during fullscreen
-play. For letterboxing, intersect with the actual content rectangle before scaling.
-For Unity UGUI use a full-screen parent, divide `Screen.safeArea` corners by screen
-dimensions for `anchorMin` and `anchorMax`, zero offsets and refresh on changes.
+play (Godot 4.8 also reports a real safe area on macOS; see the reference). For
+letterboxing, intersect with the actual content rectangle before scaling. For Unity UGUI
+use a full-screen parent, divide `Screen.safeArea` corners by screen dimensions for
+`anchorMin` and `anchorMax`, zero offsets and refresh on changes.
 
 ### 4. Focus on open
 
 ```gdscript
-# Godot 4.7–4.8. Focus something on open; fix neighbours only where the automatic guess is wrong.
+# Godot 4.8. Focus something on open; fix neighbours only where the automatic guess is wrong.
 func _on_screen_shown() -> void:
     $PlayButton.grab_focus()
     $PlayButton.focus_neighbor_bottom = $SettingsButton.get_path()
@@ -191,17 +192,20 @@ func _on_health_changed(current: int, max_health: int) -> void:
 
 ## Version notes
 
-Checked the safe-area calculations, modal focus and HUD headless on Godot 4.7.2 and 4.8
-(2026-12-14). Verify actual insets and controller navigation on the target hardware.
+Godot part verified on 2026-12-19 on Godot 4.8-stable, headless. Safe-area maths, modal focus
+and HUD run in `tests/test_godot_examples.py` (those three also passed on 4.7.2 on 2026-12-14).
+The anchors, stretch settings, focus on open, screen stack, pause and `set_process_input`
+gotchas run in `tests/test_godot48_camera_ui.py`. Verify actual insets and controller
+navigation on the target hardware.
 
 - Text size: Xbox Accessibility Guideline 101 sets 26 px at 1080p (52 px at 4K) for console,
   18 px at 1080p (36 px at 4K) for PC, and scaling to 200 %
   (https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/101).
 - Contrast: Xbox Accessibility Guideline 102, 4.5:1 for text, 3:1 for large text and key visuals
   (https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/102).
-- Godot 4.7–4.8: `Control.focus_behavior_recursive`/`mouse_behavior_recursive` (added in 4.5),
-  `DisplayServer.get_display_safe_area()`; stretch settings per
-  https://docs.godotengine.org/en/4.7/tutorials/rendering/multiple_resolutions.html.
+- Godot 4.8: `Control.focus_behavior_recursive`/`mouse_behavior_recursive` (added in 4.5),
+  `DisplayServer.get_display_safe_area()` (4.8 adds macOS and a `screen` argument); stretch
+  settings per https://docs.godotengine.org/en/4.8/tutorials/rendering/multiple_resolutions.html.
 - Unity 6.3 LTS with the Input System package (1.20.2 is the latest release, December 2026;
   on Unity 6.7 LTS it ships with the Editor as a core package):
   `InputSystemUIInputModule` replaces `StandaloneInputModule`

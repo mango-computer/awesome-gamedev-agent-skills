@@ -65,7 +65,7 @@ a parent. Disable `ignore_rotation` on the camera to see roll, or leave it on if
 the horizon should stay level.
 
 ```gdscript
-# Godot 4.7–4.8. Measure elapsed time independently of slow motion.
+# Godot 4.8. Measure elapsed time independently of slow motion.
 extends Camera2D
 @export_range(0.01, 10.0) var decay := 1.2
 @export var max_offset := Vector2(12, 8)
@@ -117,7 +117,7 @@ speed up the game. For multiplayer, consider local visual feedback instead of sl
 the whole simulation.
 
 ```gdscript
-# Godot 4.7–4.8. Attach once, not to every actor.
+# Godot 4.8. Attach once, not to every actor.
 extends Node
 var _until := 0
 var _previous := 1.0
@@ -171,7 +171,7 @@ void OnDisable() => Restore();
 ### 3. Squash, stretch and overshoot
 
 ```gdscript
-# Godot 4.7–4.8. Use on a visual child so collision stays unchanged.
+# Godot 4.8. Use on a visual child so collision stays unchanged.
 extends Node2D
 var _pop: Tween
 var _base: Vector2
@@ -241,12 +241,16 @@ func _exit_tree() -> void:
 
 ## Version notes
 
-Godot examples tested headless on 4.7.2 and 4.8 on 2026-12-14. Unity code needs a project check.
+Godot part verified on 2026-12-19 on Godot 4.8-stable: the three patterns run headless in
+`tests/test_godot_examples.py`, and the time-scale, tween and easing claims in
+`tests/test_godot48_input_feel.py`. Unity code needs a project check.
 
-- Godot 4.7–4.8: `SceneTree.create_timer(time_sec, process_always, process_in_physics,
-  ignore_time_scale)`, `Tween.set_ignore_time_scale()`, `Camera2D.ignore_rotation` (default
-  `true`); `Engine.time_scale` scales `_process`/`_physics_process` delta, `Timer` and
-  `SceneTreeTimer` but not audio (https://docs.godotengine.org/en/4.7/classes/class_engine.html).
+- Godot 4.8: `SceneTree.create_timer(time_sec, process_always, process_in_physics,
+  ignore_time_scale)`, `Tween.set_ignore_time_scale()`, `Timer.ignore_time_scale`,
+  `Camera2D.ignore_rotation` (default `true`); `Engine.time_scale` scales
+  `_process`/`_physics_process` delta, `Timer` and `SceneTreeTimer` but not audio
+  (https://docs.godotengine.org/en/4.8/classes/class_engine.html; the audio part is from that
+  page, since the headless dummy audio driver plays nothing to measure).
 - Unity 6.3 LTS with Cinemachine 3.1 (3.1.8 is the latest release, 23 November 2026):
   `CinemachineBasicMultiChannelPerlin`, `CinemachineImpulseSource`,
   `CinemachineImpulseListener` (https://packages.unity.com/com.unity.cinemachine).

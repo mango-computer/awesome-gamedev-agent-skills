@@ -1,4 +1,4 @@
-# Headless check for the usual reasons a Godot 4.7 3D scene shows black or nothing.
+# Headless check for the usual reasons a Godot 4.8 3D scene shows black or nothing.
 # Needs no GPU, so it cannot judge colours: it checks the camera, lights, ambient light
 # and mesh placement that decide whether anything can be seen at all.
 #
@@ -73,8 +73,9 @@ func _initialize() -> void:
 	quit(1 if problems.size() > 0 else 0)
 
 
-# Mirrors the 4.7 renderers: with no Environment, Forward+ and Mobile use the default clear
-# colour as ambient light, and the Compatibility renderer adds none.
+# Mirrors the 4.8 renderers: with no Environment, Forward+ and Mobile use the default clear
+# colour as ambient light, and the Compatibility renderer adds none (render_scene_data_rd.cpp and
+# rasterizer_scene_gles3.cpp at 4.8-stable).
 func ambient_present(env: Environment) -> bool:
 	var clear: Color = ProjectSettings.get_setting(
 			"rendering/environment/defaults/default_clear_color", Color(0.3, 0.3, 0.3))

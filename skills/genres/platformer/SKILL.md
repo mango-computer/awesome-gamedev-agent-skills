@@ -179,8 +179,12 @@ Last verified: 2026-11-30.
   `HalfGravThreshold` 40, `MaxFall` 160, `FastMaxFall` 240, `MaxRun` 90, `RunAccel` 1000,
   `AirMult` 0.65, `UpwardCornerCorrection` 4, `WallJumpForceTime` 0.16,
   `CeilingVarJumpGrace` 0.05. Height, apex time and tap hop were computed from these at 60 Hz.
-- Godot 4.7.2: `Input.is_action_just_pressed` documents per-physics-tick behaviour
-  (doc/classes/Input.xml).
+- Godot 4.8-stable (checked 2026-12-19, `tests/test_godot48_input_feel.py`): `_physics_process`
+  runs at 60 Hz by default; `Input.is_action_just_pressed` is true on the physics tick after a
+  press, once per press (doc/classes/Input.xml); `is_on_floor()` reflects the last
+  `move_and_slide()`; `CharacterBody2D` rides an `AnimatableBody2D` and applies
+  `platform_on_leave` (default `PLATFORM_ON_LEAVE_ADD_VELOCITY`) when it leaves; the one-way
+  drop-through in refs §5 works as written.
 - Unity 6.3 LTS: `Rigidbody2D.linearVelocity`; default fixed timestep 0.02 s
   (https://docs.unity.com/en-us/engine/6000.3/manual/physics-section/physics-overview/physics-optimization/cpu/frequency).
 - Phaser 4.3.0 (checked 2026-12-14): Arcade `fixedStep` defaults to true; `Keyboard.JustDown` and `body.onFloor()`

@@ -190,7 +190,9 @@ binary, or C# without `dotnet` or a .NET editor.
 - **A C# change has no effect in a test run** → Godot ran the previous assembly. The gate builds
   first; when running a runner by hand, `dotnet build` before it.
 - **An input test passes or fails at random** → the press was released before a physics tick
-  read it. Hold it for two physics frames, as in Pattern 2.
+  ran. `is_action_just_pressed()` still sees that tap on the next tick, but
+  `is_action_pressed()` (a held jump, a charge) never does. Hold it for two physics frames, as
+  in Pattern 2.
 - **One test breaks the next** → it left nodes in the tree or changed a global (an autoload,
   `Engine.time_scale`, `get_tree().paused`). Put nodes under `t.scratch` and restore globals at
   the end of the test.

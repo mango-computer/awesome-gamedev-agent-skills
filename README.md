@@ -3,7 +3,7 @@
 <a href="#game-loop">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/awesome-gamedev-mobile.jpg">
-    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills for Claude Code, Codex and Cursor. 82 skills, 12 engines, one install. Game Loop mockups of a lunar expedition, a downhill race and snowboarding.">
+    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 94 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
   </picture>
 </a>
 
@@ -15,6 +15,12 @@ feel. The [router](#how-the-router-picks-skills) picks what your project needs f
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
+> **This is a Godot-focused fork** of
+> [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills),
+> maintained by [mango-computer](https://github.com/mango-computer). It adds 12 skills, a tested
+> C# version of every Godot example and a Godot 4.8 check of every Godot fact.
+> See [what this fork adds](#what-this-fork-adds).
+
 **[Game Loop](#game-loop) is new in 3.0.** Start with a rough idea. Your agent can
 choose an engine, build a playable game and refine it through playtests. In an
 existing project, it keeps your engine and version.
@@ -22,7 +28,7 @@ existing project, it keeps your engine and version.
 Run this in your project folder.
 
 ```bash
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -y
+npx skills add mango-computer/awesome-gamedev-agent-skills -y
 ```
 
 Then add this line to your project's `AGENTS.md` so your agent picks the right skill
@@ -37,7 +43,7 @@ For any game-development task, load the `router` skill first and follow the skil
 <summary>Or paste this to your coding agent to do both</summary>
 
 ```text
-Run `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y` in this project. Then
+Run `npx skills add mango-computer/awesome-gamedev-agent-skills -y` in this project. Then
 add the line below to the instruction file you read: CLAUDE.md if you are Claude Code and
 the project has one, GEMINI.md if you are Gemini CLI, otherwise AGENTS.md. Skip it if the
 line is already there:
@@ -52,8 +58,9 @@ Then start a new chat.
 [Browse the skills](https://gamedev-skills.github.io/awesome-gamedev-agent-skills/) ·
 [Start without a terminal](docs/INSTALLATION.md#new-project-no-terminal)
 
-Open-source game development skills for AI coding agents. Created and maintained by
-[Abhishek Barali](https://github.com/AbhishekBarali).
+Open-source game development skills for AI coding agents. Created by
+[Abhishek Barali](https://github.com/AbhishekBarali); this Godot-focused fork is maintained by
+[mango-computer](https://github.com/mango-computer).
 
 [![Latest release](https://img.shields.io/github/v/release/gamedev-skills/awesome-gamedev-agent-skills)](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/releases/latest)
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
@@ -63,6 +70,56 @@ Open-source game development skills for AI coding agents. Created and maintained
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/gamedev-skills/awesome-gamedev-agent-skills)](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
+
+## What this fork adds
+
+This fork keeps everything in the original library (the router, Game Loop and the skills for
+all 12 engines) and builds on it for **Godot 4.8**, in GDScript and C# on .NET 10. The skills
+for other engines are the original's. A Godot change lands only after its examples run on
+Godot 4.8 and a test was seen failing once.
+
+| | Original | This fork |
+|---|---|---|
+| Skills | 82 + router | 94 + router |
+| Godot skills | 16 | 25 |
+| Godot examples in C# | none | every Godot skill, tested on the 4.8 .NET editor |
+| Test modules | 24 | 52 |
+
+**New skills**
+
+- Godot: `godot-state-machines` (from `enum` and `match` to reusable `StateMachine`/`State`
+  nodes, with a checker), `godot-dev-cycle` (one tested element per iteration and a gate that
+  builds, imports, compiles, runs the GDScript and C# tests and smoke-runs the game),
+  `godot-telemetry` (consented JSON Lines events and an analyzer for deaths, quits, funnels and
+  frame times), `godot-agent-playtest` (bots that play the game headless and report softlocks,
+  unreachable goals and frame times), `godot-navigation`, `godot-particles`,
+  `godot-localization`, `godot-android-performance` and `godot-csharp-headless-testing`.
+- Disciplines: `player-experience` (how play feels, measured from events and short in-game
+  surveys) and `adaptive-difficulty` (when to adapt and a bounded difficulty director).
+- Genres: `interactive-drama` (cinematic branching stories with timed choices, quick-time events
+  and a checker that walks every branch).
+
+**Improvements to the Godot skills**
+
+- **C# everywhere.** Each Godot skill has a `references/csharp.md` that mirrors its GDScript
+  patterns, with C# twins of the templates. [`docs/CSHARP-EXAMPLES.md`](docs/CSHARP-EXAMPLES.md)
+  sets the rules and the validator enforces them.
+- **One event contract.** Telemetry, playtest bots, player experience, adaptive difficulty and
+  interactive drama log to the same schema, so one analyzer reads every log.
+- **Verified on Godot 4.8.** Every Godot fact, in the Godot skills and in the engine-neutral
+  ones (input, cameras, audio, saves, physics, level design and more), was re-run headless on
+  4.8 or checked against the 4.8 source. That check fixed real bugs, such as a jump measurement
+  that counted from the key press, a camera look-ahead that snapped, and snippets that did not
+  compile.
+- **Deeper coverage.** `godot-signals-groups` explains every kind of signal and when each stays
+  silent; `procedural-gen` builds voxel worlds with measured face culling and threaded chunks;
+  scenes, movement, UI, audio, resources and animation gained polish and structure patterns.
+- **CI for both languages.** GitHub Actions runs the GDScript examples on Godot 4.8 and 4.7.2,
+  and the C# examples on the Godot 4.8 .NET editor.
+
+Install this fork with `npx skills add mango-computer/awesome-gamedev-agent-skills -y`, or in
+Claude Code with `/plugin marketplace add mango-computer/awesome-gamedev-agent-skills`.
+[CHANGELOG.md](CHANGELOG.md) lists every change under Unreleased.
 
 ## Sponsors
 
@@ -90,6 +147,7 @@ Open-source game development skills for AI coding agents. Created and maintained
 
 ## Contents
 
+- [What this fork adds](#what-this-fork-adds)
 - [Quick start](#quick-start)
 - [Game Loop](#game-loop)
 - [What you can ask](#what-you-can-ask)
@@ -103,7 +161,7 @@ Open-source game development skills for AI coding agents. Created and maintained
 Run this in your project folder:
 
 ```bash
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -y
+npx skills add mango-computer/awesome-gamedev-agent-skills -y
 ```
 
 Then add this line to your project's `AGENTS.md` (Claude Code reads `CLAUDE.md` instead
@@ -492,7 +550,8 @@ python scripts/run-trigger-evals.py --check
 ## Maintainer
 
 [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)
-was created and is maintained by [Abhishek Barali](https://github.com/AbhishekBarali).
+was created and is maintained by [Abhishek Barali](https://github.com/AbhishekBarali). This
+Godot-focused fork is maintained by [mango-computer](https://github.com/mango-computer).
 
 ## License
 

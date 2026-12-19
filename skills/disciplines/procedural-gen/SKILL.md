@@ -55,11 +55,12 @@ room_count = rng.randint(5, 12)
 sub = random.Random(rng.getrandbits(64))   # derive a child stream per system or per chunk
 ```
 
-Engine equivalents: Godot 4.7 `var rng := RandomNumberGenerator.new(); rng.seed = s` (save
-`rng.state` to resume mid-sequence); Unity `new Unity.Mathematics.Random(seed)` (a non-zero
-`uint`) or `new System.Random(seed)`. Avoid `UnityEngine.Random.InitState` for generation: it
-seeds the one global generator every other script also draws from. Derive child seeds per
-system (layout, loot, decoration) so adding a decoration roll does not reshuffle the layout.
+Engine equivalents: Godot 4.8 `var rng := RandomNumberGenerator.new(); rng.seed = s` (save
+`rng.state` to resume mid-sequence, and restore it after setting `seed`, which resets it);
+Unity `new Unity.Mathematics.Random(seed)` (a non-zero `uint`) or `new System.Random(seed)`.
+Avoid `UnityEngine.Random.InitState` for generation: it seeds the one global generator every
+other script also draws from. Derive child seeds per system (layout, loot, decoration) so
+adding a decoration roll does not reshuffle the layout.
 
 ### 2. A PRNG whose sequence you own
 
@@ -92,7 +93,10 @@ assert [rng.next_u64() for _ in range(3)] == [
 
 Use it when seeds must survive engine, runtime or library updates (daily challenges, seed-only
 saves, cross-platform shared seeds). Port the same arithmetic to C# with `ulong` or to GDScript
-with care: GDScript `int` is a signed 64-bit value, so mask shifts and compare as unsigned.
+with care: GDScript `int` is a signed 64-bit value, hex literals above `0x7FFFFFFFFFFFFFFF` are
+clamped to that maximum with an error, and `>>` copies the sign bit. Write such constants as
+negative numbers (`0x9E3779B97F4A7C15` is `-0x61C8864680B583EB`), mask after each `>>`, and
+compare as unsigned.
 
 ### 3. Weighted drop table
 
@@ -109,7 +113,8 @@ def weighted_pick(rng, table):           # table: list of (item, weight); weight
 ```
 
 Built-ins do the same: Python `rng.choices(items, weights)`, Godot
-`rng.rand_weighted(PackedFloat32Array(weights))` (returns an index). Pure rolls produce streaks;
+`rng.rand_weighted(PackedFloat32Array(weights))` (returns an index, or -1 when the array is
+empty, all zero or, since 4.8, holds a negative weight). Pure rolls produce streaks;
 for a guaranteed rate use a bag or pity timer (`references/dungeon-generation.md`).
 
 ### 4. Seed sweep (determinism, connectivity, distribution)
@@ -215,12 +220,16 @@ Last verified: 2026-11-11.
   (https://docs.python.org/3/library/random.html#notes-on-reproducibility).
 - .NET `System.Random`: the algorithm may change between major versions
   (https://learn.microsoft.com/en-us/dotnet/api/system.random).
-- Godot 4.7 `RandomNumberGenerator`: PCG32 today, documented as an implementation detail;
-  `rand_weighted` exists; `FastNoiseLite.frequency` defaults to 0.01
-  (https://github.com/godotengine/godot/blob/4.7-stable/doc/classes/RandomNumberGenerator.xml).
+- Godot 4.8-stable, verified 2026-12-19: `RandomNumberGenerator` is PCG32 today, documented as
+  an implementation detail
+  (https://github.com/godotengine/godot/blob/4.8-stable/doc/classes/RandomNumberGenerator.xml);
+  4.8 added the negative-weight check to `rand_weighted`. `tests/test_godot48_levels_rng.py`
+  runs the seed and `state` calls, `rand_weighted`, the `FastNoiseLite` defaults (`frequency`
+  0.01, Perlin 0 at integer coordinates at frequency 1) and a GDScript SplitMix64 port that
+  follows Pattern 2's advice and matches its pinned outputs.
 - The seed sweep and SplitMix64 outputs were run on Python 3.12.
 - Voxel terrain (2026-12-19): the GDScript and C# code runs on Godot 4.8 (.NET 10) in
   `tests/test_procedural_voxels.py` and `tests/test_csharp_procedural_voxels.py`, which also
   check that both languages produce the same 46,602 faces for seed 7. Thread rules from
-  [Thread-safe APIs](https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html);
+  [Thread-safe APIs](https://docs.godotengine.org/en/4.8/tutorials/performance/thread_safe_apis.html);
   clockwise front faces from the `ArrayMesh` class reference.

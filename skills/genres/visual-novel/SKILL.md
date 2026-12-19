@@ -83,7 +83,7 @@ def show_line(speaker, text):
     wait_for_advance()                       # second press moves on
 ```
 
-Godot 4.7: `RichTextLabel.visible_characters` with `visible_characters_behavior =
+Godot 4.8: `RichTextLabel.visible_characters` with `visible_characters_behavior =
 TextServer.VC_CHARS_AFTER_SHAPING` (the default leaves hidden text out of line breaking, so
 words still jump). Unity 6.3: `TMP_Text.maxVisibleCharacters`.
 
@@ -120,7 +120,7 @@ Related: `dialogue-systems` (Ink and Yarn runtimes), `save-systems` (slots, vers
 
 ## Version notes
 
-Last verified: 2026-11-30.
+Last verified: 2026-12-19 (Godot part); 2026-11-30 (Ren'Py, Ink, Yarn Spinner, Unity).
 
 - Ren'Py 8.6.2 is the current stable release (2026-11-26; 8.6 moved to SDL3 and raised the iOS,
   macOS and mobile GPU minimums): https://www.renpy.org/latest.html. Preference defaults
@@ -135,4 +135,8 @@ Last verified: 2026-11-30.
 - Yarn Spinner for Unity 3.3.2 is the latest release (2026-11-17,
   https://github.com/YarnSpinnerTool/YarnSpinner-Unity/releases/tag/v3.3.2);
   `DialogueRunner.Dialogue.CurrentNode` (refs §4) still exists in it.
+- Godot 4.8-stable, verified 2026-12-19 in `tests/test_godot48_audio_text.py`: with the default
+  `VC_CHARS_BEFORE_SHAPING`, a half-revealed word at a line end is drawn on the line above and
+  moves down once complete (`RichTextLabel.get_visible_content_rect()`); with
+  `VC_CHARS_AFTER_SHAPING` it stays on its final line, and `visible_characters = -1` shows all.
 - Reading speed and words-per-hour figures are rough design estimates.

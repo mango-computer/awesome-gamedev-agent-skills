@@ -181,9 +181,10 @@ is reading the frame `dt`.
 
 - **Jitter even with a fixed step** usually means no render interpolation: the physics and
   display rates beat against each other.
-- **Godot 2D `CCD_MODE_CAST_SHAPE` did not stop tunnelling** in a 4.7.2 GodotPhysics2D test: a
-  4 px circle at 600-6000 px/s crossed a 4 px wall exactly as with CCD off, while
-  `CCD_MODE_CAST_RAY` stopped it every time. Use the ray mode and prove it with the tunnel test.
+- **Godot 2D `CCD_MODE_CAST_SHAPE` did not stop tunnelling** in a Godot 4.8 GodotPhysics2D test:
+  a 4 px circle at 600-6000 px/s ended exactly where it did with CCD off, on the far side of a
+  4 px wall at six of seven speeds (at 1000 px/s a step happened to land inside the wall), while
+  `CCD_MODE_CAST_RAY` stopped it at all seven. Use the ray mode and prove it with the tunnel test.
 - **Discrete collision pushes a body out the far side** once its centre passes the middle of a
   thin wall in one step, so it tunnels even at speeds where the shapes do overlap.
 - **Expecting heavier objects to fall faster.** Gravity is an acceleration; mass changes
@@ -224,11 +225,16 @@ is reading the frame `dt`.
 
 Last verified: 2026-11-11.
 
-- Godot 4.7: `physics/common/physics_interpolation` (default false),
-  `max_physics_steps_per_frame` (default 8), `physics_ticks_per_second` (default 60); damping is
-  `velocity *= max(1 - damp * step, 0)` in both `modules/jolt_physics/objects/jolt_body_3d.cpp`
-  and `modules/godot_physics_3d/godot_body_3d.cpp` at the 4.7-stable tag.
-- The tunnel test, the CCD mode results and the rate probe were run on Godot 4.7.2 headless.
+- Godot 4.8-stable, verified 2026-12-19: `physics/common/physics_interpolation` (default
+  false), `max_physics_steps_per_frame` (default 8), `physics_ticks_per_second` (default 60),
+  Jolt `velocity_steps` 10 and `position_steps` 2, and `solver_iterations` being GodotPhysics3D
+  only, from the 4.8-stable class reference; damping is `velocity *= max(1 - damp * step, 0)` in
+  `modules/jolt_physics/objects/jolt_body_3d.cpp`, `modules/godot_physics_3d/godot_body_3d.cpp`
+  and `modules/godot_physics_2d/godot_body_2d.cpp` at the 4.8-stable tag.
+- The tunnel test (2D CCD modes at 600-6000 px/s, and the 3D variant on GodotPhysics3D and
+  Jolt), the rate probe (1976.2 vs 1953.2 px in `_process`, 1943.667 px at both rates in
+  `_physics_process`) and patterns 1-4 ran on Godot 4.8-stable headless in
+  `tests/test_godot48_save_physics_ai.py`.
 - Unity 6.3: interpolation takes control of the transform and needs `Physics.SyncTransforms`
   after a direct write
   (https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/rigidbody/interpolation).

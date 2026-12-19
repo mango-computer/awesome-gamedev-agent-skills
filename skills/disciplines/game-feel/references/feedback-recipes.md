@@ -7,7 +7,7 @@ Contents:
 4. Accessibility toggles
 5. Per-engine binding summary
 
-Snippets target Godot 4.7–4.8 and Unity 6.3 LTS.
+Snippets target Godot 4.8 and Unity 6.3 LTS.
 
 ## 1. The trauma model (why shake feels good)
 
@@ -80,8 +80,10 @@ void OnDisable() => ResetScale();
 
 ## 3. The rest of the feedback menu
 
-- **Flash:** tint the sprite/material white for 1–3 frames on hit (`modulate`/material color),
-  then tween back. Cheap, hugely legible.
+- **Flash:** turn the sprite white for 1–3 frames on hit, then tween back. Cheap, hugely
+  legible. Godot's `modulate` multiplies the texture, so `Color.WHITE` changes nothing and an
+  overbright value such as `Color(3, 3, 3)` only brightens; for a true white flash, mix toward
+  white with a uniform in a `canvas_item` shader.
 - **Knockback:** apply an impulse away from the hit normal, clamped and short; let
   `physics-tuning` own stability. Pair with brief control lockout, not a long one.
 - **Invincibility frames:** after the player takes damage, ignore further hits for a short
@@ -113,7 +115,7 @@ These pair with `game-ui-ux` (settings menu) and `input-systems` (accessibility 
 
 ## 5. Per-engine binding summary
 
-- **Godot 4.7–4.8:** `create_tween()` + `tween_property().set_trans().set_ease()`; `GPUParticles2D/3D`
+- **Godot 4.8:** `create_tween()` + `tween_property().set_trans().set_ease()`; `GPUParticles2D/3D`
   one-shot; `Engine.time_scale` with a deadline from `Time.get_ticks_usec()`; shake on `Camera2D.offset`.
 - **Unity 6.3 LTS:** coroutines + `SmoothDamp`/curves (or a tween package); `ParticleSystem.Play()`;
   `Time.timeScale` with `Time.realtimeSinceStartupAsDouble`; shake via `CinemachineBasicMultiChannelPerlin`

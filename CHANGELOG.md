@@ -114,6 +114,17 @@ and releases use [semantic versioning](https://semver.org/).
   `godot-gdscript-headless-testing` explains runners; `godot-dev-cycle` owns the project's
   runner and gate.
 - `godot-telemetry` no longer reports a held key, button or stick as hesitation.
+- **Every Godot fact in the engine-neutral skills is now verified on Godot 4.8.** Snippets,
+  defaults and behaviour in input, platformer, game-feel, level design, procedural generation,
+  tower defense, card games, audio, visual novels, dialogue, cameras, FPS, game UI, asset
+  pipelines, saves, physics tuning, game AI and performance were re-run headless on 4.8 or
+  checked against the 4.8 class reference and source, with new `tests/test_godot48_*.py`
+  modules. Fixes found on the way: level-design's jump measurement counted from the key press
+  instead of takeoff; the camera look-ahead snapped instead of easing; game-feel's white flash
+  used `modulate`, which cannot brighten; two audio snippets did not compile; a save snippet
+  did not restore its seed; `AStarGrid2D.update()` only clears solids after a region change; Movie
+  Maker crashes under `--headless` on 4.8; `get_display_safe_area` now covers macOS.
+- CI runs the GDScript tests of the new skills and the 4.8 modules on the Godot 4.8 job.
 
 ## [3.0.1] - 2026-12-14 — One project download
 

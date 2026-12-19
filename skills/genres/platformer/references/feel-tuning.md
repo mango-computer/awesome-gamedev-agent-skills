@@ -131,7 +131,7 @@ The same idea on landing edges (a few px of "ledge grab"/snap) makes platforms f
   on it, so they ride it instead of sliding off.
 - Apply the platform's velocity to the player on jump-off so leaps from a moving platform feel
   physical. Cap the inherited horizontal velocity so it can't fling the player uncontrollably.
-- **Check what the engine already does before adding either.** Godot 4.7 `CharacterBody2D`
+- **Check what the engine already does before adding either.** Godot 4.8 `CharacterBody2D`
   follows floor bodies on `platform_floor_layers` during `move_and_slide()` and, by default,
   adds the platform's velocity when you leave it (`platform_on_leave =
   PLATFORM_ON_LEAVE_ADD_VELOCITY`; `ADD_UPWARD_VELOCITY` drops the downward part, `DO_NOTHING`
@@ -244,6 +244,6 @@ velocity; an unexplained launch after leaving a wall often means stored into-wal
 was never removed. A slide while rising or away from a wall means the cap predicate is too broad.
 
 For an example of contact-query semantics, the primary
-[Godot CharacterBody2D reference](https://docs.godotengine.org/en/stable/classes/class_characterbody2d.html)
+[Godot 4.8 CharacterBody2D reference](https://docs.godotengine.org/en/4.8/classes/class_characterbody2d.html)
 documents wall normals and contact flags from the last movement call. Verify equivalent
 semantics against the actual engine/version before translating this pseudocode.

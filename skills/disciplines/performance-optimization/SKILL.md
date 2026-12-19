@@ -197,12 +197,17 @@ void Update() {
 
 Godot and Unreal documentation reviewed 2026-12-14.
 
-- Godot 4.8: `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` are per-second maxima set in
-  `main/main.cpp`; headless sleeps `low_processor_usage_mode_sleep_usec` per frame
-  (`core/os/os.cpp`); CLI `--disable-vsync`, `--max-fps`, `--print-fps`. Pipeline
-  precompilation and its monitors arrived in 4.4, the shader baker in 4.5
+- Godot 4.8-stable, verified 2026-12-19: `TIME_PROCESS` and `TIME_PHYSICS_PROCESS` are
+  per-second maxima set in `main/main.cpp` (with one 40 ms frame, `TIME_PROCESS` changed only
+  at 0.85, 1.85 and 2.85 s, first to 0.040, over 507 frames); headless sleeps
+  `low_processor_usage_mode_sleep_usec` per frame (`core/os/os.cpp`); CLI `--disable-vsync`,
+  `--max-fps`, `--print-fps`. Pipeline precompilation and its monitors arrived in 4.4, the
+  shader baker in 4.5
   (https://docs.godotengine.org/en/4.8/tutorials/performance/pipeline_compilations.html).
-  The frame-time script was run on 4.7.2 and 4.8 headless.
+  The frame-time script ran on 4.8-stable headless: its tests in `tests/test_godot_examples.py`
+  and the documented command on a 20,000-point scene (p95 2.09 ms, exit 0; exit 1 with a 1 ms
+  budget; exit 2 for a missing scene). The pool in Pattern 4 and the `TIME_PROCESS` check run
+  in `tests/test_godot48_save_physics_ai.py`.
 - Unity 6.3: `targetFrameRate` defaults and the 30 FPS mobile default
   (https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/application/targetframerate);
   `GraphicsStateCollection` is experimental

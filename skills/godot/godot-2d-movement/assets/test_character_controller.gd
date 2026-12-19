@@ -1,4 +1,4 @@
-# Headless behaviour check for a CharacterBody2D controller (Godot 4.7).
+# Headless behaviour check for a CharacterBody2D controller (Godot 4.8).
 #
 # Run from the project folder; the scene path after "--" overrides PLAYER_SCENE:
 #   godot --headless --path . --script res://tests/test_character_controller.gd -- res://player.tscn

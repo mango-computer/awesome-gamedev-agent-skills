@@ -7,9 +7,9 @@ Contents:
 4. First-person look
 5. Multi-target and group framing, split-screen
 6. Cinematic blends and transitions
-7. Per-engine rig summary (Godot 4.7, Cinemachine 3)
+7. Per-engine rig summary (Godot 4.8, Cinemachine 3)
 
-Snippets target Godot 4.7 and Unity 6.3 LTS with Cinemachine 3.
+Snippets target Godot 4.8 and Unity 6.3 LTS with Cinemachine 3.
 
 ## 1. Why `1 - exp(-rate*dt)` (frame-rate-independent smoothing)
 
@@ -39,7 +39,7 @@ Order of operations each frame, after the target moves:
    `[min + halfView, max - halfView]` per axis (clamp the view, not the center).
 
 ```gdscript
-# Godot 4.7: clamp the VIEW, accounting for zoom and viewport size.
+# Godot 4.8: clamp the VIEW, accounting for zoom and viewport size.
 func _clamp_to_level(center: Vector2) -> Vector2:
     var half := get_viewport_rect().size * 0.5 / zoom
     return Vector2(
@@ -54,7 +54,8 @@ Tunables: deadzone `32–64 px`, look-ahead `40–120 px` eased over `0.2–0.4 
 ## 3. 3D third-person orbit
 
 - **Rig:** an invisible pivot at the character's shoulder/head height; yaw on the pivot, pitch on
-  a child; the camera sits at `-springLength` on local Z.
+  a child; the camera sits `springLength` behind the pivot. Godot cameras look down -Z, so a
+  `SpringArm3D` casts along its +Z and places its children at `+spring_length`.
 - **Collision:** a spring arm (Godot `SpringArm3D`) or occlusion ray casts from pivot to desired
   camera position and shortens to the first hit so the camera never clips through walls.
 - **Pitch clamp:** ~`[-80°, +45°]` so the camera can't flip or bury into the floor.
@@ -85,7 +86,7 @@ Tunables: deadzone `32–64 px`, look-ahead `40–120 px` eased over `0.2–0.4 
 
 - Blend between gameplay and cutscene cameras over a short time (ease-in-out). Cinemachine blends
   automatically when you change the active camera's priority; in Godot, tween a rig between marker
-  transforms or swap `current` cameras with a fade.
+  transforms or switch cameras behind a fade (`make_current()`; `Camera3D` also has `current`).
 - Reset smoothing state on hard cuts/teleports so the camera doesn't slingshot across the map.
 
 ## 7. Per-engine rig summary
@@ -96,11 +97,11 @@ Unity column: Cinemachine 3.x, namespace `Unity.Cinemachine`. The v2 components 
 `CinemachineDeoccluder` keeps the target in line of sight; `CinemachineDecollider` only pulls the
 camera out of geometry it intersects.
 
-| Need | Godot 4.7 | Unity 6.3 LTS |
+| Need | Godot 4.8 | Unity 6.3 LTS |
 |------|-----------|---------|
 | 2D follow + smoothing + limits | `Camera2D` (`position_smoothing_*`, `limit_*`, `drag_*`) | `CinemachineCamera` + `CinemachinePositionComposer` (Damping, Dead Zone, Lookahead) + `CinemachineConfiner2D` |
 | 3D follow/orbit | pivot + `SpringArm3D` + `Camera3D` | `CinemachineCamera` + `CinemachineOrbitalFollow` + `CinemachineDeoccluder` (or `CinemachineDecollider`) |
-| Shake | additive `offset` from `game-feel` | `CinemachineBasicMultiChannelPerlin` (noise); `CinemachineImpulseSource` + `CinemachineImpulseListener` (impacts) |
+| Shake | additive `offset` from `game-feel` (`Camera2D.offset` can show past `limit_*`) | `CinemachineBasicMultiChannelPerlin` (noise); `CinemachineImpulseSource` + `CinemachineImpulseListener` (impacts) |
 | Bounds | `limit_*` / manual clamp | `CinemachineConfiner2D/3D` |
 | Group framing | manual bounding box + zoom | `CinemachineTargetGroup` + `CinemachineGroupFraming` |
 | Addon option | `PhantomCamera` (declarative 2D/3D rigs) | built-in Cinemachine |

@@ -46,7 +46,7 @@ def update_enemy(e, dt):
 ```
 
 `e.progress` is distance travelled along the path; "first"/"last" targeting reads it (§2).
-In Godot 4.7, a `Path2D` with one `PathFollow2D` per enemy does this for you: add
+In Godot 4.8, a `Path2D` with one `PathFollow2D` per enemy does this for you: add
 `speed * delta` to `PathFollow2D.progress` (set `loop = false`) and treat
 `progress_ratio >= 1.0` as a leak.
 
@@ -54,7 +54,8 @@ In Godot 4.7, a `Path2D` with one `PathFollow2D` per enemy does this for you: ad
 breadth-first search (or flow-field build) from the goal. Reject the placement if the spawn
 **or any enemy currently on the field** can no longer reach the goal; otherwise keep it and
 re-path the enemies. In Godot, `AStarGrid2D.set_point_solid()` takes effect without another
-`update()` call.
+`update()` call. An `update()` after changing `region`, `cell_size`, `offset` or `cell_shape`
+clears every solid point, so mark the towers again after it.
 
 ## 2. Tower targeting modes
 

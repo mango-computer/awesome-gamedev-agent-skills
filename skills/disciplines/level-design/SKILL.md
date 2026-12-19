@@ -12,7 +12,7 @@ description: >
 
 A level is a sequence of intended experiences delivered through space. The order that works:
 measure the character, block out with primitives, check reachability and pacing, get playtest
-reports, then dress. This skill is engine-neutral with Godot 4.7 checks. Painting the grid is
+reports, then dress. This skill is engine-neutral with Godot 4.8 checks. Painting the grid is
 `godot-tilemap` or `unity-tilemap-2d`; generating layouts is `procedural-gen`.
 
 ## When to use
@@ -34,7 +34,8 @@ movement tuning (`platformer`, the engine movement skill), enemy behaviour in th
 2. **Block out the whole level** with untextured primitives at true scale: Godot `CSGBox3D` and
    friends with `use_collision` on, Unity ProBuilder (`com.unity.probuilder`), Unreal Modeling
    Mode, or a plain grey tileset in 2D. CSG is for prototyping only; bake it with
-   `bake_static_mesh()` and `bake_collision_shape()` before shipping.
+   `bake_static_mesh()` and `bake_collision_shape()` before shipping, at least one frame after
+   the last CSG change (CSG updates are deferred, so an earlier call returns no mesh).
 3. **Write the room graph** (rooms, exits, what each exit needs, what each room grants) and the
    beat list next to the level. Both are small data files the checks below read.
 4. **Lay the critical path, then the golden path** (the route most players will take), then
@@ -73,18 +74,21 @@ func _initialize() -> void:
     Input.action_press(RUN)
     for i in 30:                                 # reach full run speed
         await physics_frame
-    var start := player.position
     Input.action_press(JUMP)
+    var start := player.position
     var apex := 0.0
-    var ticks := 0
+    var ticks := 0                               # physics ticks in the air
     var airborne := false
-    while ticks < 600:
+    for i in 600:
         await physics_frame
+        if not airborne:
+            if player.is_on_floor():
+                start = player.position          # still on the ground: measure from takeoff
+                continue
+            airborne = true
         ticks += 1
         apex = maxf(apex, start.y - player.position.y)
-        if not player.is_on_floor():
-            airborne = true
-        elif airborne:
+        if player.is_on_floor():
             break                                # landed back on the same height
     Input.action_release(JUMP)
     Input.action_release(RUN)
@@ -93,14 +97,18 @@ func _initialize() -> void:
     quit(0 if airborne else 1)
 ```
 
-Holding jump measures the full jump; release it after one tick to measure the short hop if the
-controller has variable height. The formulas `h = v² / 2g` and `d = run_speed * 2v / g` are
-only the ideal arc: a controller with `RUN_SPEED` 240, `JUMP_VELOCITY` 420 and gravity 980 gives
-90 px and 206 px on paper and measured 93.6 px apex and 212 px reach here, because the fixed
-step integrates in whole ticks. Fall gravity, air acceleration, collider width and landing
-higher all change the number again. Size required gaps at about 0.7 of the measured reach and
-keep gaps near 0.95 for optional challenges. For 3D, swap in `StaticBody3D`,
-`WorldBoundaryShape3D` and `CharacterBody3D`.
+Holding jump measures the full jump; release `JUMP` once the player is airborne to measure the
+short hop if the controller has variable height. Reach and airtime count from takeoff: a
+controller that jumps on `is_action_just_pressed()` sees `Input.action_press()` one physics
+tick later than one that polls `is_action_pressed()`, and both report the same numbers. The
+formulas `h = v² / 2g` and `d = run_speed * 2v / g` are only the ideal arc: a controller with
+`RUN_SPEED` 240, `JUMP_VELOCITY` 420 and gravity 980 gives 90 px and 206 px on paper and
+measured 93.6 px apex, 212 px reach and 0.883 s airtime at 60 physics ticks per second, because
+the fixed step integrates in whole ticks. Fall gravity, air acceleration, collider width and
+landing higher all change the number again. Size required gaps at about 0.7 of the measured
+reach and keep gaps near 0.95 for optional challenges. For 3D, swap in `StaticBody3D`,
+`WorldBoundaryShape3D` and `CharacterBody3D`, spawn the player at a `Vector3` above the floor,
+and flip the apex sign to `player.position.y - start.y` (y points up in 3D).
 
 ### 2. Pacing as data, with a check
 
@@ -231,9 +239,14 @@ the level must never trap them; a one-way drop into a dead end fails that call.
 
 ## Version notes
 
-Last verified: 2026-11-11.
+Last verified: 2026-12-19 on Godot 4.8-stable for the Godot facts below; the Unity and Unreal
+tool names date from 2026-11-11.
 
-- Godot 4.7: `CSGShape3D` docs say CSG has a significant CPU cost and is meant for prototyping;
-  `bake_static_mesh()` and `bake_collision_shape()` turn it into static resources
-  (https://github.com/godotengine/godot/blob/4.7-stable/modules/csg/doc_classes/CSGShape3D.xml).
-- The jump measurement, pacing check and reachability check were run on Godot 4.7.2 headless.
+- `CSGShape3D` docs say CSG has a significant CPU cost and is meant for prototyping;
+  `bake_static_mesh()` and `bake_collision_shape()` turn it into static resources, and CSG
+  updates are deferred by a frame
+  (https://github.com/godotengine/godot/blob/4.8-stable/modules/csg/doc_classes/CSGShape3D.xml).
+- Run headless on Godot 4.8-stable: Pattern 3 in `tests/test_godot_examples.py`; the jump
+  measurement (2D with both jump-input styles, and the 3D swap), the pacing check, the
+  one-way-drop return check and the CSG blockout (collision, bake a frame later) in
+  `tests/test_godot48_levels_rng.py`.

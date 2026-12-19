@@ -27,7 +27,7 @@ moment it is allowed.
 - Map buttons to **positions** (South, East, West, North), then pick the icon set per family.
   SDL3 names buttons this way (`SDL_GAMEPAD_BUTTON_SOUTH` and friends, with
   `SDL_GetGamepadButtonLabel` and `SDL_GetGamepadType` for the printed label and family), and
-  so does Godot 4.7, whose desktop and iOS joypad driver is SDL3: `JOY_BUTTON_A` is the bottom
+  so does Godot 4.8, whose desktop and iOS joypad driver is SDL3: `JOY_BUTTON_A` is the bottom
   button, which is Xbox A, PlayStation Cross and Nintendo B. Read the family from
   `Input.get_joy_name()` and `Input.get_joy_info()` (vendor and product IDs). On Android and
   Web `get_joy_info()` is empty, so fall back to `get_joy_name()` there.
@@ -66,5 +66,6 @@ moment it is allowed.
   `physics-tuning`).
 - Capture discrete presses as events, or with a just-pressed check in the step that uses them,
   so a press between physics ticks is not lost. Godot's `is_action_just_pressed` still returns
-  true for a press that was released again quickly, so a fast tap is not dropped.
+  true on the next physics tick for a press that was released again before it, so a fast tap is
+  not dropped.
 - Load saved bindings at startup before the first gameplay frame.

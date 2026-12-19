@@ -80,8 +80,9 @@ The Godot skills follow the same cycle they teach (`godot-dev-cycle`):
    C# twin too. [`docs/CSHARP-EXAMPLES.md`](docs/CSHARP-EXAMPLES.md) is the contract;
    `godot-state-machines` is the reference implementation.
 2. **Every example is tested.** GDScript examples run in `tests/test_godot_examples.py` (or the
-   skill's own module) on Godot 4.8 and 4.7.2; C# examples run in `tests/test_csharp_<group>.py`
-   on the Godot 4.8 .NET editor. A test checks behaviour, not only that the code compiles.
+   skill's own module) on Godot 4.8, the baseline every Godot fact is verified on; CI also runs
+   `tests/test_godot_examples.py` on 4.7.2. C# examples run in `tests/test_csharp_<group>.py` on
+   the Godot 4.8 .NET editor. A skill's own GDScript module must be listed in the CI `godot` job. A test checks behaviour, not only that the code compiles.
 3. **Each new test is seen failing once.** Break the example on purpose, watch its test fail,
    restore it. A test that cannot fail does not count.
 4. **One green step at a time.** Change one example or one skill per commit. A commit is done

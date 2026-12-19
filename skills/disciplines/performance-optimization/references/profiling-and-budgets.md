@@ -1,6 +1,7 @@
 # Profiling and budgets
 
-Targets Godot 4.8, Unity 6.3 LTS and Unreal 5.9.
+Targets Godot 4.8, Unity 6.3 LTS and Unreal 5.9. The Godot names here (monitors, editor menus,
+`scons profiler=` values, `MultiMesh` nodes) were checked against 4.8-stable on 2026-12-19.
 
 Contents:
 1. CPU-vs-GPU triage

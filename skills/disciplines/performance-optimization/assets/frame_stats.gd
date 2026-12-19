@@ -1,4 +1,4 @@
-# Godot 4.7–4.8. Run from a test project with a representative scene.
+# Godot 4.8. Run from a test project with a representative scene.
 # godot --headless --fixed-fps 60 --path . --script res://frame_stats.gd -- res://main.tscn 600 16.67
 extends SceneTree
 

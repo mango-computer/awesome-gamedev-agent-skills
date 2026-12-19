@@ -93,7 +93,7 @@ names still expose authoring mistakes.
 ### 2. Runner step (a state machine over the graph)
 
 ```gdscript
-# Godot 4.7. The runner holds the current node and a variable store. Every line
+# Godot 4.8. The runner holds the current node and a variable store. Every line
 # waits for the player: the UI calls choose() or the continue callback.
 func goto(id: String) -> void:
     current = graph.nodes[id]
@@ -198,7 +198,7 @@ Yarn Spinner 2.x.
 
 ## Version notes
 
-Last verified: 2026-11-30.
+Last verified: 2026-12-19 (Godot runner); 2026-11-30 (Ink, Yarn Spinner).
 
 - Ink 1.2.1 (May 2026) with ink-unity-integration 2.0.0 (July 2026); `inklecate` exits with code
   1 on compile errors and defaults its output to `<name>.ink.json`
@@ -211,6 +211,9 @@ Last verified: 2026-11-30.
   methods they need (https://github.com/YarnSpinnerTool/YarnSpinner/releases,
   https://github.com/YarnSpinnerTool/YarnSpinner-Console,
   https://www.nuget.org/packages/YarnSpinner.Console).
+- Godot 4.8-stable, verified 2026-12-19: the Pattern 2 runner step drives the Pattern 1 graph
+  headless in `tests/test_godot48_audio_text.py` (the `if` gate hides the bribe without gold, the
+  choice charges 50 gold once even when `bribe` is revisited, and continue reaches `end`).
 - Yarn Spinner engine status: Unity stable; Godot GDScript edition 3.3.3, labelled Early Access
   3.3 (Godot 4.6 or later, standard or .NET build); Godot C# edition marked work-in-progress
   without official support; Unreal listed as a pre-release for UE 5.7 or later

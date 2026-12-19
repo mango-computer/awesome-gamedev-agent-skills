@@ -5,7 +5,8 @@ Contents:
 2. Sight and hearing sensor
 3. Priority-truncated steering
 
-Snippets are Godot 4.7 GDScript; the structure ports directly to C# or any engine.
+Snippets are Godot 4.8 GDScript, run headless in `tests/test_godot48_save_physics_ai.py`; the
+structure ports directly to C# or any engine.
 
 ## 1. State machine with queued transitions and shared exits
 
@@ -174,5 +175,8 @@ func arrive(pos: Vector2, vel: Vector2, target: Vector2, max_speed: float, slow_
     return offset / dist * speed - vel
 ```
 
-Call it as `steer(pos, vel, [avoid, separate, arrive_to_waypoint], max_force)`. Separation reads
-only neighbors from a spatial hash (cells about the neighbor radius, often 2× the agent radius).
+Call it as `steer(pos, vel, [avoid, separate, arrive_to_waypoint], max_force)` from the same
+script or through a typed reference. Through an untyped variable the literal stays an untyped
+`Array` and the call fails with "Invalid type in function 'steer'"; pass an `Array[Vector2]`
+variable there. Separation reads only neighbors from a spatial hash (cells about the neighbor
+radius, often 2× the agent radius).

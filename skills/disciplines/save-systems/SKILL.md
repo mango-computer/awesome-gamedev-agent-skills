@@ -60,12 +60,13 @@ func apply_state(data: Dictionary) -> void:        # rebuild from data; no live 
     player.position = Vector2(data["player"]["pos"][0], data["player"]["pos"][1])
     player.inventory.from_array(data["inventory"])
     world.flags = data["flags"]
+    world.seed = int(data["seed"])                 # seeds above 2^53: store as a string
 ```
 
 ### 2. Atomic, crash-safe write (temp + rename)
 
 ```gdscript
-# Godot 4.7. Write a temp file, keep the previous save as .bak, then rename.
+# Godot 4.8. Write a temp file, keep the previous save as .bak, then rename.
 func save_atomic(path: String, data: Dictionary) -> Error:
     var tmp := path + ".tmp"
     var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -198,9 +199,10 @@ Point `res://save.gd` at the game's own save script. The truncated file makes Go
   as strings, or wrap the state with `JSON.from_native()` / `JSON.to_native()`.
 - **`JSON.parse_string` on a corrupt file** logs an engine error and returns `null`. Use a
   `JSON` instance and `parse()` when you need the error line and message for the player or log.
-- **Loading objects from save files.** Godot `str_to_var` or `get_var` with objects allowed, a
-  `ConfigFile` holding objects, or `ResourceLoader` on a `.tres` the player can swap will create
-  an object whose script runs during the load. Saves get shared online; keep them plain data.
+- **Loading objects from save files.** Godot `str_to_var` (it decodes `Object(...)` with no
+  opt-in), `get_var` with objects allowed, a `ConfigFile` holding objects, or `ResourceLoader` on
+  a `.tres` the player can swap will create an object whose script runs during the load. Saves
+  get shared online; keep them plain data.
 - **Floats and locale.** Hand-built text formats can write comma decimals in some locales. Use
   the engine's JSON or another locale-invariant serializer.
 - **Autosave clobbering a manual save**, or firing mid-combat and saving an inconsistent state.
@@ -228,9 +230,17 @@ Point `res://save.gd` at the game's own save script. The truncated file makes Go
 
 Last verified: 2026-11-11.
 
-- Godot 4.7: `FileAccess.store_string` returns `bool`; `JSON.from_native`/`to_native` exist;
-  Windows `DirAccess.rename` deletes the target before moving
-  (`drivers/windows/dir_access_windows.cpp`). The round-trip test above ran on 4.7.2 headless.
+- Godot 4.8-stable, verified 2026-12-19: patterns 1, 2, 4 and 5 ran headless in
+  `tests/test_godot48_save_physics_ai.py` (round trip, `.bak` replaced on the third save and
+  loaded after a crash between renames, throttled autosave). The same run confirmed
+  `FileAccess.store_string` returns `bool`, JSON numbers load as floats and lose digits above
+  2^53 while `JSON.from_native`/`to_native` keep them, and `str_to_var` and `ConfigFile.load`
+  run a setter of an embedded script. Read in the 4.8-stable source, not run here: Windows
+  `DirAccess.rename` deletes the target before `MoveFileW`
+  (`drivers/windows/dir_access_windows.cpp`), Unix uses `rename()`, and neither
+  `file_access_unix.cpp` nor `file_access_windows.cpp` calls `fsync`. The `user://` folders in
+  the reference match https://docs.godotengine.org/en/4.8/tutorials/io/data_paths.html; a 4.8
+  run on Linux printed the default, custom-dir and custom-name paths listed there.
 - Steam Cloud: files sync after the game exits and before the next launch; byte and file quotas
   must be set before it works; Cross-Platform is the recommended OS setting for Auto-Cloud roots;
   Dynamic Cloud Sync can change files mid-session

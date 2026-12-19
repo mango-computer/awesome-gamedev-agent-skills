@@ -11,7 +11,7 @@ description: >
 
 Gameplay reads named **actions** (`jump`, `attack`, `move`); bindings from keys, buttons and
 touch to those actions are data. Rebinding, multi-device support and most input accessibility
-fall out of that one indirection. This skill is the engine-neutral architecture with Godot 4.7
+fall out of that one indirection. This skill is the engine-neutral architecture with Godot 4.8
 code. For the engine's own input assets use `unity-input-system` or `unreal-enhanced-input`;
 Godot's `InputMap` is covered here.
 
@@ -84,7 +84,8 @@ func apply_deadzone(stick: Vector2, dead := 0.2, curve := 1.0) -> Vector2:
 Keep the response curve (exponent) separate from sensitivity (a gain on the result, usually a
 camera turn rate) and expose both in settings. Invalid settings report an error and return zero
 movement. Godot's `get_vector` already does this deadzone and rescale, using the average of the
-four actions' deadzones (0.2 per action by default) unless you pass one.
+four actions' deadzones (0.2 for a new action, 0.5 for the built-in `ui_*` actions) unless you
+pass one.
 
 ### 3. Action buffer for discrete presses
 
@@ -118,7 +119,7 @@ priority, not by dictionary order. Jump buffering and coyote time use the same i
 ### 4. Rebinding with conflict detection
 
 ```gdscript
-# Godot 4.7. Capture the next physical input, reject conflicts, then persist.
+# Godot 4.8. Capture the next physical input, reject conflicts, then persist.
 var _waiting_for: StringName = &""               # set by the "press a key for Jump" button
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -160,10 +161,11 @@ func _to_binding(e: InputEvent) -> InputEvent:
 
 Keyboard bindings use `physical_keycode` with `keycode` left at 0, which makes Godot match by key
 position, so WASD stays in place on AZERTY or Dvorak. Show the player's own label with
-`DisplayServer.keyboard_get_label_from_physical`. Reset to defaults with
-`InputMap.load_from_project_settings()`. Unity: `PerformInteractiveRebinding()` and
-`SaveBindingOverridesAsJson()`/`LoadBindingOverridesFromJson()`. Unreal: Enhanced Input User
-Settings with player-mappable keys.
+`OS.get_keycode_string(DisplayServer.keyboard_get_label_from_physical(binding.physical_keycode))`
+on Windows, macOS and Linux; other display servers log an error and return the key unchanged.
+Reset to defaults with `InputMap.load_from_project_settings()`. Unity:
+`PerformInteractiveRebinding()` and `SaveBindingOverridesAsJson()`/`LoadBindingOverridesFromJson()`.
+Unreal: Enhanced Input User Settings with player-mappable keys.
 
 ### 5. Binding audit (headless, exits 1 on problems)
 
@@ -195,8 +197,10 @@ func _initialize() -> void:
     quit(1 if problems.size() > 0 else 0)
 ```
 
-It reads the project's `[input]` section. Exact matching matters: with the default loose match,
-`move_left` and `move_right` on the two directions of one stick axis would count as a conflict.
+It reads the project's `[input]` section. Exact matching matters: `is_match` is exact by default
+(the `true` only makes it visible), while a loose match (`false`, the default of `is_action` and
+`InputMap.event_is_action`) ignores the stick direction, so `move_left` and `move_right` on one
+stick axis would count as a conflict.
 Two actions that are never active at the same time (a menu action and a gameplay action) may
 share a key; list such pairs instead of deleting the check.
 
@@ -251,12 +255,16 @@ share a key; list such pairs instead of deleting the check.
 
 ## Version notes
 
-Last verified: 2026-11-11.
+Last verified: 2026-11-11 for the Unity, Unreal and Steam names; 2026-12-19 for Godot.
 
-- Godot 4.7: `Input.is_action_just_pressed` is true on the frame or physics tick of the press
-  (a press a test makes with `Input.action_press()` between ticks is read on the next physics
-  tick, so hold it for two, as `godot-dev-cycle` does);
-  `InputEvent.is_match(event, exact_match = true)`; `get_joy_info()` fills `raw_name`,
-  `vendor_id` and `product_id` on Windows, Linux, macOS and iOS, and `steam_input_index` on
-  desktop only (https://github.com/godotengine/godot/blob/4.7-stable/doc/classes/Input.xml).
-- The binding audit and action buffer above were run on Godot 4.7.2 headless.
+- Godot 4.8-stable, verified 2026-12-19: `Input.is_action_just_pressed` is true on the frame or
+  physics tick of the press, even if the press was released before that tick (a press a test
+  makes with `Input.action_press()` between ticks is read on the next physics tick, while
+  `is_action_pressed()` misses a press already released by then, so tests hold it for two
+  physics frames, as `godot-dev-cycle` does); `InputEvent.is_match(event, exact_match = true)`;
+  `get_joy_info()` fills `raw_name`, `vendor_id` and `product_id` on Windows, Linux, macOS and
+  iOS, and `steam_input_index` on desktop only
+  (https://github.com/godotengine/godot/blob/4.8-stable/doc/classes/Input.xml).
+- Every snippet above runs headless on Godot 4.8-stable: the deadzone in
+  `tests/test_godot_examples.py`; the edge read, `get_vector`, action buffer, rebinding and
+  binding audit in `tests/test_godot48_input_feel.py`.

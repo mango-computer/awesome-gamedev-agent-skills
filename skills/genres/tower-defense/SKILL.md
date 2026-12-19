@@ -111,9 +111,11 @@ wave data), `game-ui-ux` (build menu, wave preview, HUD), `game-feel` and `audio
 
 Last verified: 2026-11-30.
 
-- Godot 4.7 `Path2D` and `PathFollow2D` (`progress`, `progress_ratio`, `loop`) and
-  `AStarGrid2D.set_point_solid()` (no `update()` needed afterwards) used in the reference were
-  checked against the 4.7.2 class reference (doc/classes/*.xml); `PathFollow2D.loop` defaults
-  to true, so set it to false for leak detection.
+- Godot 4.8-stable, verified 2026-12-19: `Path2D` and `PathFollow2D` (`progress`,
+  `progress_ratio`, `loop`) and `AStarGrid2D.set_point_solid()` (no `update()` needed
+  afterwards) used in the reference match the 4.8-stable class reference (doc/classes/*.xml)
+  and run headless in `tests/test_godot48_levels_rng.py`. `PathFollow2D.loop` defaults to true,
+  which wraps `progress` so `progress_ratio` never reaches 1.0; with `loop = false` an enemy at
+  10x speed on a path with sharp corners leaks on the tick `path_length / speed` predicts.
 - Curve figures (1.15 holds, 1.25 walls) come from running the bundled checker on its `--help`
   example (the same spec the tests use), not from a shipped game.

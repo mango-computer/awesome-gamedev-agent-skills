@@ -158,4 +158,9 @@ Last verified: 2026-11-11.
 - Hearthstone hand cap and overdraw: https://hearthstone.wiki.gg/wiki/Hand.
 - Magic deck limits: Comprehensive Rules section 100.2 (https://magic.wizards.com/en/rules).
 - Hypergeometric figures computed with `math.comb` (60 cards, 4 copies: 39.9% in 7, 52.8% in 10).
-- Per-engine RNG calls in the reference were checked for Godot 4.7, Unity 6.3 and Phaser 4.
+- Per-engine RNG calls in the reference were checked for Unity 6.3 and Phaser 4 (2026-11-11).
+  The Godot row was verified 2026-12-19 on Godot 4.8-stable in
+  `tests/test_godot48_levels_rng.py`: a seed replays its shuffles, `randi_range(0, i)` includes
+  both ends, Fisher-Yates with it passes the 24,000-shuffle chi-square check above, and
+  `Array.shuffle()` follows `seed()`, ignores a `RandomNumberGenerator` and consumes the global
+  stream.

@@ -207,7 +207,7 @@ technical checks plus an in-engine or native-scale visual inspection.
 
 ## Version notes
 
-Last verified: 2026-11-30.
+Last verified: 2026-11-30 for Pillow, Steam and Unity; 2026-12-19 for Godot.
 
 - Scripts: Python 3.10+ with Pillow 10 to 13 (`scripts/requirements.txt` pins `Pillow>=10,<14`).
   Pillow 13.0.0 is the latest release and requires Python 3.11+
@@ -216,4 +216,7 @@ Last verified: 2026-11-30.
   development and shipped) from live-generated content (made while the game runs, which also
   needs a description of guardrails); AI tools used only for efficiency are not its focus
   (https://partner.steamgames.com/doc/gettingstarted/contentsurvey).
-- Engine import settings in `references/raster-pipeline.md` target Godot 4.7 and Unity 6.3 LTS.
+- Engine import settings in `references/raster-pipeline.md` target Godot 4.8 and Unity 6.3 LTS.
+  The Godot part was verified on 2026-12-19 on Godot 4.8-stable: a PNG imported headless has no
+  filter or repeat option and `mipmaps/generate=false`, and the project settings and
+  `CanvasItem`/`BaseMaterial3D` defaults behave as described (`tests/test_godot48_camera_ui.py`).

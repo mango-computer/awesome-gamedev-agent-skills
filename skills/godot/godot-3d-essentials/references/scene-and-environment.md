@@ -62,7 +62,7 @@ A `CameraAttributes` resource (Practical/Physical) adds DOF, auto-exposure and e
 controls. Assign it to `Camera3D.attributes` or to the `WorldEnvironment` node's
 `camera_attributes`, not to the `Environment` resource.
 
-Renderer support (4.7 docs, "Overview of renderers"):
+Renderer support (4.8 docs, "Overview of renderers"):
 
 | Feature | Compatibility | Mobile | Forward+ |
 |---|---|---|---|
