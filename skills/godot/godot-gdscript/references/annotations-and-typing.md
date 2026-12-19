@@ -23,7 +23,7 @@ previews with @tool · static typing details · lifecycle callbacks · idioms
 @export_color_no_alpha var tint: Color
 @export_node_path("Camera2D") var cam_path: NodePath
 @export_group("Movement")                                 # groups Inspector fields
-@export var speed := 200.0
+@export var walk_speed := 200.0
 @export_subgroup("Air")
 @export var air_control := 0.4
 ```

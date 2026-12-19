@@ -134,6 +134,9 @@ func flash() -> void:
   `@warning_ignore`, `@export_tool_button`, `@export_storage`, `@abstract`), a `@tool`
   preview that draws a jump arc in the editor, typed collections, and the full lifecycle
   order.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the annotations reference as C# idioms, `dotnet build` as the
+  compile check, and the C# traps.
 - `assets/check_scripts_compile.gd` is the compile check used in step 5.
 
 ## Related skills
@@ -158,6 +161,8 @@ with errors only for names your project supplies, and the migration note above m
 - Typed dictionaries exist since 4.4; `@abstract` classes and methods since 4.5.
 - 4.7 behaviour changes: override return-type inheritance, and packed-array element writes
   no longer calling the property setter.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_core.py`.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [Upgrading to Godot 4.7](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.7.html),
   [Static typing in GDScript](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/static_typing.html),

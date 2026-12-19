@@ -76,6 +76,30 @@ func _ready() -> void:
     var scene = load("res://levels/level_%d.tscn" % 1)
 """
 
+CS_SPAWNER = """\
+using Godot;
+
+// GD.Load("res://comment_line.tscn") is ignored
+/* ResourceLoader.Load("res://comment_block.tscn")
+   spans lines */
+public partial class Spawner : Node2D
+{
+    private const string IconPath = "res://icon.svg";
+    private static readonly string Model = @"res://model.glb";
+    private readonly string _note = "// res://not_a_comment.tscn";
+    private readonly PackedScene _player = GD.Load<PackedScene>("res://player/player.tscn");
+
+    public void Go(int n)
+    {
+        GD.Load($"res://levels/level_{n}.tscn");
+        GetTree().ChangeSceneToFile("res://main.tscn");
+        ResourceLoader.LoadThreadedRequest("res://main.tscn");
+        var tex = ResourceLoader.Load<Texture2D>("res://icon.svg", "", ResourceLoader.CacheMode.Ignore);
+        GD.Load("res://levels/" + n);
+    }
+}
+"""
+
 IMPORT_TEMPLATE = """\
 [remap]
 
@@ -486,6 +510,36 @@ script = SubResource("GDScript_1")
         self.assertEqual(code, 0)
         issue = self.assert_only(payload, "warnings", "script-path-missing")
         self.assertEqual((issue["file"], issue["line"]), ("main.gd", 3))
+
+    def test_csharp_literal_paths(self) -> None:
+        self.write("Spawner.cs", CS_SPAWNER)
+        self.write("Spawner.cs.uid", "uid://spawner00001\n")
+        code, payload = self.report()
+        self.assertEqual(code, 0, payload)
+        self.assertEqual(payload["warning_count"], 0, payload)
+        self.edit("Spawner.cs", 'const string IconPath = "res://icon.svg"', 'const string IconPath = "res://icons/icon.svg"')
+        self.edit("Spawner.cs", 'static readonly string Model = @"res://model.glb"',
+                  'static readonly string Model = @"res://gone.glb"')
+        self.edit("Spawner.cs", 'GD.Load<PackedScene>("res://player/player.tscn")',
+                  'GD.Load<PackedScene>("res://player/hero.tscn")')
+        self.edit("Spawner.cs", 'ChangeSceneToFile("res://main.tscn")', 'ChangeSceneToFile("res://levels/two.tscn")')
+        self.edit("Spawner.cs", 'LoadThreadedRequest("res://main.tscn")', 'LoadThreadedRequest("uid://nothing0001")')
+        code, payload = self.report()
+        self.assertEqual(code, 0, payload)
+        warnings = sorted(payload["warnings"], key=lambda issue: issue["line"])
+        self.assertEqual([(i["file"], i["line"], i["code"]) for i in warnings],
+                         [("Spawner.cs", line, "script-path-missing") for line in (8, 9, 11, 16, 17)], payload)
+        for issue, what in zip(warnings, ("const string", "static readonly string", "GD.Load()",
+                                          "ChangeSceneToFile()", "ResourceLoader.LoadThreadedRequest()")):
+            self.assertIn(what, issue["message"])
+
+    def test_csharp_case_mismatch_is_error_and_comments_are_ignored(self) -> None:
+        self.write("Spawner.cs", CS_SPAWNER.replace('"res://player/player.tscn"', '"res://Player/player.tscn"'))
+        code, payload = self.report()
+        self.assertEqual(code, 1)
+        issue = self.assert_only(payload, "errors", "path-case-mismatch")
+        self.assertEqual((issue["file"], issue["line"]), ("Spawner.cs", 11))
+        self.assertEqual(payload["warning_count"], 0, payload)
 
     # -- folders Godot skips, encodings
 

@@ -178,6 +178,8 @@ func _initialize() -> void:
 - Read `references/resource-patterns.md` when you need threaded loading with progress,
   `resource_local_to_scene`, `@tool` resources, a custom `ResourceFormatLoader`/`Saver`
   for a new file type, uid handling, or a registry layout for many data files.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above in C#, `.tres` files with C# property names, and the C# traps.
 
 ## Related skills
 
@@ -203,6 +205,8 @@ reference).
 - `.uid` sidecar files for scripts and shaders exist since 4.4; commit them.
 - The text format writes `script_class` in the `[gd_resource]` header; since 4.6 it no
   longer writes or reads `load_steps`, so older files that carry it still load.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_core.py`.
 
 Sources: [Resource @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/doc/classes/Resource.xml),
 [resource_format_text.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/scene/resources/resource_format_text.cpp),
