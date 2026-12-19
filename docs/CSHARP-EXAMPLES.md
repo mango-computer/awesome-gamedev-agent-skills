@@ -23,6 +23,9 @@ is the contract for the C# half. The reference implementation is
 - C#-only traps go in a `## C# gotchas` section at the end of `csharp.md`, in the same
   symptom → cause → fix shape as `## Gotchas`.
 - Add one line to the skill's `## Version notes` naming the C# test module.
+- `scripts/validate-skills.py` enforces the first point: a skill in `skills/godot/` with GDScript
+  examples fails validation without a `references/csharp.md` that holds C# and is linked from
+  its `SKILL.md`.
 
 ## How the C# is written
 

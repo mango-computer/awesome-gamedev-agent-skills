@@ -95,16 +95,18 @@ func observe() -> Dictionary:
 	}
 
 
-## The game calls this for what a playtest should count: death, checkpoint, level_end, near_miss.
+## The game calls this for what a playtest should count: level_start, checkpoint, death, level_end.
 func report(event_name: String, data := {}) -> void:
 	game_event.emit(event_name, data)
 ```
 
 The game then calls, for example, `probe.report("death", {"cause": "spikes"})` when the player
 dies and `probe.report("checkpoint", {"id": "cave"})` at a checkpoint. The bot adds the
-player's position to every event. Use the names in `references/run-events.md` (`death`,
-`checkpoint`, `level_end`, `near_miss`) so the report can read them. Nothing listens in normal
-play, so the probe can ship; remove it from release builds if you prefer.
+player's position to every event, and to `level_start`, `checkpoint`, `death` and `level_end`
+the attempt and level times that `godot-telemetry`'s event contract requires, so the log reads
+like a player session. Use the names in `references/run-events.md` (those four and
+`playtest_near_miss`) so the report can read them. Nothing listens in normal play, so the probe
+can ship; remove it from release builds if you prefer.
 
 ### 2. Run the bots
 
@@ -117,21 +119,22 @@ godot --headless --path . --fixed-fps 60 --script res://playtest/playtest_run.gd
 
 `--fixed-fps 60` runs game time as fast as the CPU allows (45 s of play on the sample maze took
 0.3 s, 0.6 s with engine start-up) and makes every frame the same length, so runs repeat. Each run ends
-with `PLAYTEST_END result=...`; the result is `complete`, `fail`, `time_limit`, `softlock`,
-`unreachable`, `route_end` or `no_goal`. The run script exits 0 once the log is complete and 2
-when it cannot start (unknown option, missing scene). `playtest_run.gd`'s header lists every
+with `PLAYTEST_END result=... reason=...`: the result is `godot-telemetry`'s `win`, `lose` or
+`abandon`, and the reason says what ended the run: the probe's status `won` or `lost`, or
+`time_limit`, `softlock`, `unreachable`, `route_end` or `no_goal`. The run script exits 0 once
+the log is complete and 2 when it cannot start (unknown option, missing scene). `playtest_run.gd`'s header lists every
 option: `--seed`, `--time-limit`, `--actions` for other movement action names, `--extra` for
 actions the random bot may press, `--input event`, `--stuck-seconds` and more.
 
 ### 3. A route, and replaying a run
 
-A route is a JSONL file whose `input` lines say what to hold from which physics frame. A step
-holds until the next one; a final empty step ends the route a second later.
+A route is a JSONL file whose `playtest_input` lines say what to hold from which physics
+frame. A step holds until the next one; a final empty step ends the route a second later.
 
 ```jsonl
-{"event": "input", "frame": 0, "data": {"actions": ["move_down"]}}
-{"event": "input", "frame": 70, "data": {"actions": ["move_right"]}}
-{"event": "input", "frame": 600, "data": {"actions": []}}
+{"event": "playtest_input", "frame": 0, "data": {"actions": ["move_down"]}}
+{"event": "playtest_input", "frame": 70, "data": {"actions": ["move_right"]}}
+{"event": "playtest_input", "frame": 600, "data": {"actions": []}}
 ```
 
 Every run logs its own inputs in the same shape, so a run log is also a route: replay the
@@ -149,7 +152,7 @@ Real output on a sample maze with spikes on the route and a trap that walls the 
 (`scripts/` is relative to this skill; notes trimmed):
 
 ```
-Playtest report: 3 run(s) (route-1 time_limit, seek-1 complete, random-7 softlock), 31.1 s of game time
+Playtest report: 3 run(s) (route-1 abandon (time_limit), seek-1 win, random-7 abandon (softlock)), 31.1 s of game time
 Performance:   PASS  1687 frames, p50 0.13 ms, p95 0.45 ms, p99 0.67 ms, max 1.45 ms (budget 16.7 ms)
 Functionality: FAIL  1 error(s), 0 warning(s)
 Experience:    WARN  proxies from bot play, not measured moods; confirm with people
@@ -185,7 +188,9 @@ explains every threshold and how to read each line.
 - **Frame times of a few hundredths of a millisecond** → with `--fixed-fps` and `--headless`
   the number is the CPU cost of a frame with no rendering. Measure rendering and GPU cost in a
   windowed run or on the device. `Performance.TIME_PROCESS` reads 0.0 during the first real
-  second and then averages per second, so the harness times each frame itself.
+  second and then holds the slowest frame of the previous second, refreshed once a second
+  (measured on 4.8: 40 ms while the average frame took 2.6 ms), so the harness times each frame
+  itself.
 - **Speeding runs up with `Engine.time_scale` changes the results** → it stretches every physics
   tick. Use `--fixed-fps`, which only stops waiting for the clock.
 - **The seeker snags on corners** → the navigation mesh's `agent_radius` is smaller than the
@@ -218,7 +223,8 @@ explains every threshold and how to read each line.
 - Read `references/metrics.md` when reading a report line or tuning a threshold: frame-time
   percentiles, hitches, leaks, softlocks, and each experience proxy with its ambiguity.
 - Read `references/run-events.md` when writing a tool that reads the logs, adding a game event,
-  or merging with `godot-telemetry`: the line format and every event.
+  or merging with `godot-telemetry`: the line format, every event, and how the log follows the
+  telemetry event contract (core names keep their fields, bot-only events start with `playtest_`).
 - Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
   the probe and the harness in C#, and the C# traps.
 - `scripts/playtest_report.py --help` lists every option; `assets/` holds the harness to copy.
@@ -227,7 +233,8 @@ explains every threshold and how to read each line.
 
 - `godot-dev-cycle`: the gate and tests each change must pass; run the bots after the gate.
 - `godot-navigation`: baking the navigation mesh the seeker follows.
-- `godot-telemetry`: the same kind of events recorded from real players.
+- `godot-telemetry`: the same kind of events recorded from real players; its event contract
+  defines the names and fields of this log.
 - `game-loop`: autonomous build-and-playtest rounds; use this skill for its Godot playtests.
 - `web-game-playtest`: the browser counterpart.
 

@@ -271,12 +271,16 @@ public class TelemetryInternalsTests
         await t.Seconds(0.45);
         Input.ParseInputEvent(new InputEventKey { Keycode = Key.Space, Pressed = true });
         await t.ProcessFrames(2);
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Space, Pressed = false });
         T.ExpectInput = false;                      // a cutscene
         await t.Seconds(0.45);
         T.ExpectInput = true;
+        Input.ActionPress("ui_right");              // running down a long corridor
+        await t.Seconds(0.45);
+        Input.ActionRelease("ui_right");
         T.EndLevel("complete");
         List<JsonElement> pauses = Named("hesitation", "lv_think");
-        t.Equal(1, pauses.Count, "one hesitation, none during the cutscene");
+        t.Equal(1, pauses.Count, "one hesitation, none during the cutscene or while a key is held");
         t.Check(pauses[0].GetProperty("data").GetProperty("idle_ms").GetInt32() >= 400, "idle time measured");
     }
 

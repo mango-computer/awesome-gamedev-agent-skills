@@ -27,7 +27,7 @@ step. Targets **Godot 4.8** in GDScript and C# (.NET 10); the autoload needs 4.5
 
 **Not this skill:** finding the cause of one slow scene → `performance-optimization`; phones →
 `godot-android-performance`; save games → `save-systems`; bots that play and log their own runs →
-`godot-agent-playtest` (its run log shares this envelope); level layout fixes → `level-design`.
+`godot-agent-playtest` (its run log follows this event contract); level layout fixes → `level-design`.
 
 ## Workflow
 
@@ -246,7 +246,8 @@ them. With fewer than `--min-sessions` (3) sessions a level gets no rate finding
 - **A file grows to megabytes** → an event fires every frame. Aggregate it (count per window)
   or lower its detail; `max_session_bytes` stops the file and `session_end.dropped` says so.
 - **Hesitation is reported in cutscenes and menus** → set `Telemetry.expect_input = false`
-  while no input is expected; pause menus are excluded already.
+  while no input is expected; pause menus are excluded already, and a held key, button or stick
+  counts as play.
 - **`game_ms` disagrees with a stopwatch** → it follows `Engine.time_scale` and stops while the
   tree is paused, which is play time. Use `real_ms` and `t_ms` for wall time.
 - **Timestamps go backwards** → player clocks change. Order by `seq`, measure with `*_ms`
@@ -273,7 +274,11 @@ them. With fewer than `--min-sessions` (3) sessions a level gets no rate finding
   `hitches` finding.
 - `level-design`, `platformer`: what to do with death, hotspot and hesitation findings.
 - `game-loop`: the build, play and improve loop these logs feed.
-- `godot-agent-playtest`: bots whose run logs use the same envelope.
+- `godot-agent-playtest`: bots whose run logs follow this event contract, with `playtest_` events.
+- `player-experience`: turns these logs into experience metrics (`PxMetrics.from_telemetry`) and
+  adds `experience_` events such as hints and survey answers.
+- `adaptive-difficulty`: sends its `difficulty_` events through `Telemetry.track`.
+- `interactive-drama`: logs choices and endings as `drama_` events.
 
 ## Version notes
 

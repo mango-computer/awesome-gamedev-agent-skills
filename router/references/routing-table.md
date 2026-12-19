@@ -48,6 +48,8 @@ part of the work comes up.
 | `godot-navigation` | "pathfinding in Godot", `NavigationAgent2D/3D`, `NavigationRegion`, bake navmesh, enemy will not move or gets stuck on corners, `get_next_path_position()`, avoidance, `AStarGrid2D` grid paths |
 | `godot-particles` | "particles in Godot", `GPUParticles2D/3D`, `CPUParticles`, `ParticleProcessMaterial`, explosion, sparks, rain, smoke, one-shot burst, particles vanish off-screen, colour ramp ignored, trails, sub-emitter |
 | `godot-dev-cycle` | "build my Godot game step by step", test-first or TDD in Godot, set up tests and CI for a Godot project, "add a feature without breaking others", which test proves a scene/resource/UI, iteration gate, `run_gate.py`, GDScript or C# test runner setup |
+| `godot-telemetry` | "add analytics/telemetry to my Godot game", event logging, "where do players die, quit or get stuck", level funnel, death hotspots, playtest data for an agent, JSONL events in user://, analytics consent/opt-out, frame-time percentiles and hitches per level, `analyze_telemetry.py`, GameAnalytics/Talo/Sentry in Godot |
+| `godot-agent-playtest` | "bots that play my Godot game", automated or overnight playtest, soak or regression runs, softlock or stuck detection, unreachable goal, replay a run's inputs, frame-time percentiles from a bot run, `playtest_report.py`, read playtest JSONL logs, experience proxies such as deaths per spot |
 | `godot-state-machines` | "state machine in Godot", FSM, idle/run/jump/dash states, too many `is_jumping` flags, adding a dash broke the wall jump, enter/exit, `transition_to`, pushdown or hierarchical states, game states (menu, playing, paused, game over) |
 | `godot-localization` | "translate my Godot game", `tr()`, `tr_n()`, `TranslationServer`, CSV or `.po` translations, language menu, raw keys on screen, pseudolocalization, CJK font boxes, right-to-left; `*.csv` + `*.translation`, `*.po` |
 
@@ -117,7 +119,7 @@ part of the work comes up.
 |---------------|------------------|-------------------------------|
 | `create-game-assets` | art direction, style guide, sprite/sprite sheet, pixel art, tileset art, texture, icon, AI-generated art, fake transparency, Steam AI disclosure | engine importer/rendering skill; installed `imagegen` for raster generation when available |
 | `game-visuals` | lighting, “make it sparkle”, wet streets, color bleeding between surfaces, ray tracing, soft shadows, atmospheric depth, realistic vs stylized rendering | `godot-3d-essentials` / `threejs-materials-lighting` / `unreal-niagara` for a relevant API. For a known technical bug start with the matching specialist. |
-| `game-ai` | enemy/NPC AI, FSM/state machine, patrol and chase, steering, A* pathfinding, perception ("sees through walls"), stuck on corners, FSM vs BT vs utility vs GOAP choice | `unity-navmesh` / `unreal-behavior-trees` / Godot nav (`godot-nodes-scenes` + `godot-physics`) |
+| `game-ai` | enemy/NPC AI, FSM/state machine, patrol and chase, steering, A* pathfinding, perception ("sees through walls"), stuck on corners, FSM vs BT vs utility vs GOAP choice | `unity-navmesh` / `unreal-behavior-trees` / `godot-navigation` (Godot agents, navmesh, `AStarGrid2D`) + `godot-state-machines` |
 | `ai-behavior-trees-utility-ai` | behavior tree code (engine-neutral), blackboard, reactive composites, selector/sequence/parallel, decorator, utility AI, response curve, consideration, AI restarts its action every frame or flip-flops | `game-ai` (model choice) / `unreal-behavior-trees` (UE BT, EQS, StateTree assets) |
 | `procedural-gen` | procedural generation, seeded RNG, dungeon generator, rooms and corridors, BSP, cellular caves, wave function collapse (WFC), Perlin/simplex noise terrain, loot tables, same seed gives different maps | engine tilemap/grid: `godot-tilemap` / `unity-tilemap-2d` / `godot-3d-essentials` |
 | `dialogue-systems` | dialogue system, branching dialogue, Yarn Spinner, Ink, conversation tree, bark triggers, dialogue dead-ends; `*.yarn`/`*.ink` | engine UI: `godot-ui-control` / Unity UI |
@@ -131,6 +133,8 @@ part of the work comes up.
 | `camera-systems` | camera follow, deadzone, look-ahead, camera bounds, third-person orbit, first-person look, split-screen, Cinemachine 3, camera lag/jitter, clips through walls | `godot-2d-movement`/`godot-3d-essentials` / Unity Cinemachine 3 / Godot `Camera2D`/`Camera3D` |
 | `game-ui-ux` | HUD, health bar, main/pause/settings menu, inventory screen layout, anchors, UI scaling, ultrawide/phone breakage, safe area, gamepad focus, event-driven HUD, accessibility minimums | `godot-ui-control` / `roblox-ui` / Unity UI (UGUI/UI Toolkit). For a single widget API fix, start with the engine guide. |
 | `performance-optimization` | low FPS, stutter on first use, phone slows after minutes, CPU or GPU limits, draw calls, pooling, GC spikes, profiling | Profile in the target engine. Add `game-visuals` to preserve a look, `physics-tuning` for a simulation issue. |
+| `player-experience` | player experience, PX, why players quit, rage quit, too hard or unfair, what to log in a playtest, time to first success, death heatmap, retries, hint use, micro-survey, PENS/GEQ/PXI/BANGS questionnaire, flow, dark patterns, loot box ethics | `game-feel` + `level-design` + `godot-telemetry` (logger) + `adaptive-difficulty` |
+| `adaptive-difficulty` | adaptive/dynamic difficulty (DDA), rubber-banding, assist mode, "too hard"/"too easy", players quit at one spot, mercy rule, AI director pacing, difficulty director with hysteresis | `godot-resources` + `godot-state-machines` (pacing cycle) + `level-design` + `game-ai` + `save-systems` |
 
 ## Genres (`skills/genres/`) — whole-game templates
 
@@ -143,6 +147,7 @@ part of the work comes up.
 | `tower-defense` | tower defense, Bloons- or Kingdom Rush-like, lane/maze pathing, wave pacing, targeting priority, armoured/flying counters, gold economy, late waves impossible or trivial | `game-ai` + `godot-2d-movement`/engine movement + `level-design` + `game-ui-ux` |
 | `card-game` | card game, deckbuilder, **roguelike deckbuilder** (owner), Slay the Spire- or Balatro-like, TCG, effect interpreter, trigger stack, seeded shuffle, cards duplicate | `godot-resources`/`unity-scriptableobjects` + `game-ui-ux` + `godot-ui-control` (engine UI) |
 | `visual-novel` | visual novel, VN, dating sim, routes and endings, save-anywhere, backlog, skip read-only, typewriter text, Ren'Py; `*.rpy` | `dialogue-systems` + `save-systems` + `game-ui-ux` |
+| `interactive-drama` | interactive drama, cinematic narrative game, choice-driven thriller, Telltale-style, timed choices, QTE that fails forward, trust meter, multiple protagonists, delayed consequences, branch flowchart, beat graph; `*.beats.json` | `dialogue-systems` + `save-systems` + `godot-ui-control` |
 | `survival-crafting` | survival game, Minecraft-, Valheim- or Don't Starve-like, gathering, crafting recipes, tech tree, carry weight, spoilage, hunger, temperature, base building | `save-systems` + `godot-resources`/`unity-scriptableobjects` + `procedural-gen` + `game-ui-ux` |
 | `puzzle` | puzzle game, match-3 cascades, Sokoban, nonogram/Picross, Sudoku, unique solution, exact undo, solver-checked levels, unsolvable level | `godot-tilemap`/`unity-tilemap-2d` + `level-design` + `game-feel` |
 
@@ -200,8 +205,6 @@ the detected engine lacks, load the closest skill(s) and **state the gap** plain
   and the engine's rendering skill for drawing; note the missing engine tilemap skill.
 - **No engine-specific save skill except Roblox.** `save-systems` owns the concept and cites
   Godot IO; `roblox-datastores` is the one engine-specific persistence skill.
-- **No Godot particles skill.** `GPUParticles2D/3D` node setup is not covered; `godot-shaders`
-  covers particle shaders only.
 - **No Roblox profiling skill.** Roblox Studio's built-in `rbx-perf-profiling` and
   `rbx-scene-analysis` skills (through Studio MCP) supply the data; `performance-optimization`
   supplies the method.

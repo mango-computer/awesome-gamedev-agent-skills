@@ -115,7 +115,8 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
   `godot-ui-control`, `godot-animation`, `godot-shaders`, `godot-resources`, `godot-audio`,
   `godot-multiplayer`, `godot-gdscript-headless-testing`, `godot-csharp-headless-testing`,
   `godot-export`, `godot-android-performance`, `godot-navigation`, `godot-particles`,
-  `godot-localization`, `godot-state-machines`, `godot-dev-cycle`
+  `godot-localization`, `godot-state-machines`, `godot-dev-cycle`, `godot-telemetry`,
+  `godot-agent-playtest`
 - **Unity:** `unity-csharp-scripting`, `unity-input-system`, `unity-physics`,
   `unity-animation`, `unity-scriptableobjects`, `unity-tilemap-2d`, `unity-navmesh`,
   `unity-build-pipeline`, `unity-build-size`
@@ -129,9 +130,10 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
 - **Disciplines:** `game-visuals`, `create-game-assets`, `game-feel`, `camera-systems`,
   `input-systems`, `physics-tuning`, `level-design`, `game-ui-ux`, `audio-design`,
   `shader-programming`, `game-ai`, `ai-behavior-trees-utility-ai`, `procedural-gen`,
-  `dialogue-systems`, `save-systems`, `performance-optimization`
+  `dialogue-systems`, `save-systems`, `performance-optimization`, `player-experience`,
+  `adaptive-difficulty`
 - **Genres:** `platformer`, `roguelike`, `rpg`, `fps-shooter`, `tower-defense`, `card-game`,
-  `visual-novel`, `survival-crafting`, `puzzle`
+  `visual-novel`, `survival-crafting`, `puzzle`, `interactive-drama`
 - **Workflows:** `game-loop`, `prototype-fast`, `game-jam`, `game-docs`, `steam-publish`,
   `itch-publish`
 

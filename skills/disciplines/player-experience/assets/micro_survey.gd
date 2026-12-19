@@ -7,7 +7,8 @@
 class_name MicroSurvey
 extends PanelContainer
 
-## An event for the logger: survey_shown, survey_answer, survey_skipped or survey_opt_out.
+## An event for the logger (Px.record or Telemetry.track): experience_survey_shown,
+## experience_survey_answer, experience_survey_skipped or experience_survey_opt_out.
 signal observed(event: String, fields: Dictionary)
 ## The prompt closed. value is 1..scale_points, or 0 when skipped or opted out.
 signal closed(item_id: String, value: int)
@@ -49,16 +50,16 @@ func _ready() -> void:
 		var button := Button.new()
 		button.name = "Value%d" % value
 		button.text = str(value)
-		button.pressed.connect(_finish.bind("survey_answer", value))
+		button.pressed.connect(_finish.bind("experience_survey_answer", value))
 		_values.append(button)
 		row.add_child(button)
 	row.add_child(_high)
 	_skip.name = "Skip"
 	_skip.text = "Skip"
-	_skip.pressed.connect(_finish.bind("survey_skipped", 0))
+	_skip.pressed.connect(_finish.bind("experience_survey_skipped", 0))
 	_stop.name = "Stop"
 	_stop.text = "Don't ask again"
-	_stop.pressed.connect(_finish.bind("survey_opt_out", 0))
+	_stop.pressed.connect(_finish.bind("experience_survey_opt_out", 0))
 	var actions := HBoxContainer.new()
 	actions.add_child(_skip)
 	actions.add_child(_stop)
@@ -92,7 +93,7 @@ func ask(item: Dictionary, context := {}) -> bool:
 	_high.text = item.get("high", "")
 	_set_armed(false)
 	show()
-	_emit("survey_shown", {})
+	_emit("experience_survey_shown", {})
 	# Real time, and running while paused or in hit-stop.
 	get_tree().create_timer(arm_delay_s, true, false, true).timeout.connect(_arm.bind(_opens))
 	return true
@@ -114,7 +115,7 @@ func _set_armed(armed: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and not _skip.disabled and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_finish("survey_skipped", 0)
+		_finish("experience_survey_skipped", 0)
 
 
 func _finish(event: String, value: int) -> void:
@@ -123,7 +124,7 @@ func _finish(event: String, value: int) -> void:
 	var fields := {}
 	if value > 0:
 		fields = {"value": value, "scale": scale_points, "latency_s": (Time.get_ticks_msec() - _opened_ms) / 1000.0}
-	if event == "survey_opt_out":
+	if event == "experience_survey_opt_out":
 		opted_out = true
 	_emit(event, fields)
 	hide()

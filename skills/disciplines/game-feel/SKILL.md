@@ -22,7 +22,8 @@ off collision bodies. Hit-stop changes simulation time, so test input and timers
 **Not this skill:** jump controller math (`platformer`), generic input buffering and rebinding
 (`input-systems`), camera follow, deadzones and look-ahead (`camera-systems`, which exposes the
 offset this skill writes), mixing and ducking (`audio-design`), shader dissolves
-(`shader-programming`), tween and particle node APIs (`godot-animation`, `unity-animation`).
+(`shader-programming`), tween node APIs (`godot-animation`, `unity-animation`), Godot particle
+nodes (`godot-particles`).
 
 ## Workflow
 
@@ -232,7 +233,8 @@ func _exit_tree() -> void:
 - In Phaser, use `phaser-core` for scene restarts. Cancel pending pickup tweens and reset
   the sound streak so a previous run cannot play a chime over the next one.
 - `camera-systems`: owns follow and framing; this skill only writes the shake offset.
-- `godot-animation`, `unity-animation`: the tween, AnimationPlayer and particle APIs.
+- `godot-animation`, `unity-animation`: the tween and AnimationPlayer APIs.
+- `godot-particles`: one-shot bursts, sparks and dust in Godot (`GPUParticles2D/3D`).
 - `audio-design`: the sound layer of each feedback bundle.
 - `physics-tuning`: knockback forces and a stable timestep.
 - `platformer`: jump feel controls that juice sits on top of.

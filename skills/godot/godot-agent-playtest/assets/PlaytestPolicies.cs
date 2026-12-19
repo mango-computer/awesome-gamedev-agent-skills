@@ -129,7 +129,7 @@ public abstract class PlaytestPolicy
     }
 }
 
-/// <summary>Replays the "input" lines of a JSONL file: a hand-written route or the log of an earlier
+/// <summary>Replays the "playtest_input" lines of a JSONL file: a hand-written route or the log of an earlier
 /// run. A step holds its actions from its frame until the next step.</summary>
 public sealed class RoutePolicy : PlaytestPolicy
 {
@@ -144,7 +144,7 @@ public sealed class RoutePolicy : PlaytestPolicy
             if (entry.VariantType != Variant.Type.Dictionary)
                 continue;
             GodotDictionary step = entry.AsGodotDictionary();
-            if (!step.TryGetValue("event", out Variant name) || name.AsString() != "input")
+            if (!step.TryGetValue("event", out Variant name) || name.AsString() != "playtest_input")
                 continue;
             string[] actions = step["data"].AsGodotDictionary()["actions"].AsGodotArray().Select(a => a.AsString()).ToArray();
             _steps.Add(((int)step["frame"].AsDouble(), actions));

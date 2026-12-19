@@ -74,13 +74,13 @@ Each event has a detail level. The game records events at or below `telemetry/de
 | `app_foreground` | 0 | R `background_ms` |
 | `run_start` | 0 | O anything the game passes (`mode`, `seed`, `difficulty`) |
 | `run_end` | 0 | R `result` (`win`, `lose`, `abandon`, or the game's own), `run_ms` |
-| `level_start` | 0 | R `attempt` (1 for the first start of this level in the session) |
+| `level_start` | 0 | R `attempt` (1 for the first start of this level in the session); O `retry` (true when the player chose to play it again) |
 | `level_end` | 0 | R `result`, `attempt`, `level_ms` (game time in the level), `real_ms`, `deaths` (in this attempt); O `score` |
 | `checkpoint` | 0 | R `id`, `level_ms` |
 | `death` | 0 | R `cause`, `attempt`, `level_ms`, `since_checkpoint_ms` (game time since the last checkpoint or the level start), `checkpoint` (id or null); O `pos` |
 | `progress` | 0 | R `step` (a funnel step id: `tutorial_jump`, `quest_2_accepted`) |
 | `economy` | 1 | R `currency`, `delta` (positive = source, negative = sink), `balance` (after the change), `reason` (`pickup`, `shop:sword`) |
-| `hesitation` | 1 | R `idle_ms` (no input for this long during play), `level_ms` (when the silence began), `checkpoint` (id or null) |
+| `hesitation` | 1 | R `idle_ms` (nothing pressed, held or moved for this long during play), `level_ms` (when the silence began), `checkpoint` (id or null) |
 | `setting` | 1 | R `key`, `value` |
 
 `level_end.result` is one of:
@@ -131,9 +131,11 @@ most, and 50 error lines at most; `session_end.errors` counts every error. In re
 ## Adding events from other skills
 
 - Use the envelope unchanged and put everything in `data`.
-- Name new events with the owning skill's prefix: `playtest_`, `difficulty_`, `experience_`.
+- Name new events with the owning skill's prefix: `playtest_` (`godot-agent-playtest`),
+  `difficulty_` (`adaptive-difficulty`), `experience_` (`player-experience`), `drama_`
+  (`interactive-drama`).
   Core names (the tables above) are reserved.
-- Record them through the same autoload (`Telemetry.track("difficulty_changed", {...})`), so
+- Record them through the same autoload (`Telemetry.track("difficulty_adjusted", {...})`), so
   they share session, seq, clocks, consent, sampling and flushing.
 - Prefer fields that already exist (`level_ms`, `attempt`, `cause`, `pos`) over new names for
   the same idea. Document the event's fields with its skill; propose it here when several

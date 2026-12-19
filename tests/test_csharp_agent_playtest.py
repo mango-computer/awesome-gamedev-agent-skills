@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 from tests.csharp_harness import ROOT, DotnetExampleCase, csharp_snippet
+from tests.test_godot_agent_playtest import contract_problems, ms   # functions only: no test class runs twice
 
 SKILL = ROOT / "skills/godot/godot-agent-playtest"
 CS = "skills/godot/godot-agent-playtest/references/csharp.md"
@@ -194,9 +195,10 @@ def events(path):
 def comparable(path):
     out = []
     for entry in events(path):
-        if entry["event"] in ("perf", "hitch"):
+        if entry["event"] in ("playtest_frames", "hitch"):
             continue
-        out.append((entry["event"], entry["frame"], {k: v for k, v in entry["data"].items() if k not in ("wall_ms", "ts")}))
+        out.append((entry["event"], entry["frame"],
+                    {k: v for k, v in entry["data"].items() if k not in ("wall_ms", "real_ms", "ts")}))
     return out
 
 
@@ -230,14 +232,24 @@ class AgentPlaytestCSharp(DotnetExampleCase):
             with self.subTest("route reaches the goal and the report passes"):
                 code, log, out = play("open", "route", "--policy", "route", "--route", "res://route.jsonl")
                 self.assertEqual(code, 0, log)
-                self.assertIn("PLAYTEST_END result=complete", log)
+                self.assertIn("PLAYTEST_END result=win reason=won", log)
                 run = events(out)
                 self.assertEqual((run[0]["event"], run[0]["data"]["schema"], run[0]["data"]["probe"]),
                                  ("run_start", "godot-agent-playtest", True))
                 self.assertEqual([e["seq"] for e in run], list(range(len(run))))
                 kinds = [e["event"] for e in run]
-                for kind in ("level_start", "input", "sample", "perf", "checkpoint", "level_end", "run_end"):
+                for kind in ("level_start", "playtest_input", "playtest_sample", "playtest_frames", "checkpoint",
+                             "level_end", "run_end"):
                     self.assertIn(kind, kinds)
+                self.assertEqual(contract_problems(run), [])
+                self.assertEqual((run[-1]["data"]["result"], run[-1]["data"]["reason"]), ("win", "won"))
+                self.assertEqual(run[-1]["data"]["run_ms"], run[-1]["game_ms"])
+                start, checkpoint, end = (next(e for e in run if e["event"] == kind)
+                                          for kind in ("level_start", "checkpoint", "level_end"))
+                self.assertEqual(start["data"]["attempt"], 1)
+                self.assertEqual(checkpoint["data"]["level_ms"], ms(checkpoint["frame"] - start["frame"]))
+                self.assertEqual((end["data"]["attempt"], end["data"]["deaths"]), (1, 0))
+                self.assertEqual(end["data"]["level_ms"], ms(end["frame"] - start["frame"]))
                 code, text = report(out, "--log", runs / "route.log")
                 self.assertEqual(code, 0, text)
                 self.assertIn("Functionality: PASS", text)
@@ -252,7 +264,7 @@ class AgentPlaytestCSharp(DotnetExampleCase):
                 self.assertNotEqual(first, comparable(runs / "random-c.jsonl"))
                 for seed in ("3", "10"):
                     code, log, out = play("open", f"walls-{seed}", "--policy", "random", "--seed", seed, "--time-limit", "15")
-                    self.assertNotIn("stuck", [e["event"] for e in events(out)], f"seed {seed}: turns away from walls")
+                    self.assertNotIn("playtest_stuck", [e["event"] for e in events(out)], f"seed {seed}: turns away from walls")
                 code, log, out = play("open", "replay", "--policy", "route", "--route", str(runs / "random-a.jsonl"),
                                       "--seed", "7", "--time-limit", "15")
                 original = [e for e in first if e[0] not in ("run_start", "run_end")]
@@ -261,10 +273,11 @@ class AgentPlaytestCSharp(DotnetExampleCase):
 
             with self.subTest("goal seeker completes and flags an unreachable goal"):
                 code, log, out = play("open", "seek", "--policy", "seek", "--time-limit", "20")
-                self.assertIn("PLAYTEST_END result=complete", log)
-                self.assertNotIn("stuck", [e["event"] for e in events(out)])
+                self.assertIn("PLAYTEST_END result=win reason=won", log)
+                self.assertNotIn("playtest_stuck", [e["event"] for e in events(out)])
                 code, log, out = play("blocked", "seek-blocked", "--policy", "seek", "--time-limit", "20")
-                unreachable = next(e for e in events(out) if e["event"] == "unreachable")
+                unreachable = next(e for e in events(out) if e["event"] == "playtest_unreachable")
+                self.assertEqual(contract_problems(events(out)), [])
                 self.assertEqual(unreachable["data"]["to"], [336.0, 176.0])
                 code, text = report(out)
                 self.assertEqual(code, 1, text)
@@ -273,13 +286,17 @@ class AgentPlaytestCSharp(DotnetExampleCase):
             with self.subTest("softlock and an exception fail the report"):
                 code, log, trap = play("trap", "trap", "--policy", "route", "--route", "res://route.jsonl")
                 kinds = [e["event"] for e in events(trap)]
-                self.assertLess(kinds.index("stuck"), kinds.index("softlock"))
+                self.assertLess(kinds.index("playtest_stuck"), kinds.index("playtest_softlock"))
                 code, log, out = play("trap", "trap-random", "--policy", "random", "--seed", "1", "--time-limit", "120")
-                self.assertEqual(events(out)[-1]["data"]["result"], "softlock", "the explorer finds the trap on its own")
+                self.assertEqual((events(out)[-1]["data"]["result"], events(out)[-1]["data"]["reason"]),
+                                 ("abandon", "softlock"), "the explorer finds the trap on its own")
                 code, log, bug = play("bug", "bug", "--policy", "route", "--route", "res://route.jsonl")
                 error = next(e for e in events(bug) if e["event"] == "error")
                 self.assertIn("NullReferenceException", error["data"]["message"], error)
-                self.assertEqual(events(bug)[-1]["data"]["result"], "complete")
+                self.assertRegex(error["data"]["source"], r"ExceptionUtils\.cs:\d+$", "telemetry's source field")
+                self.assertIn("Main.cs:line", error["data"]["message"], "the game's line is in the stack trace")
+                self.assertEqual(contract_problems(events(bug)), [])
+                self.assertEqual(events(bug)[-1]["data"]["result"], "win")
                 code, text = report(trap, bug)
                 self.assertEqual(code, 1, text)
                 self.assertRegex(text, r"\[functionality\] softlock at \(\d+")
@@ -288,19 +305,24 @@ class AgentPlaytestCSharp(DotnetExampleCase):
             with self.subTest("repeated deaths are an experience proxy warning"):
                 code, log, out = play("spikes", "spikes", "--policy", "route", "--route", "res://route.jsonl",
                                       "--time-limit", "8")
-                self.assertGreaterEqual(sum(e["event"] == "death" for e in events(out)), 3)
+                deaths = [e for e in events(out) if e["event"] == "death"]
+                self.assertGreaterEqual(len(deaths), 3)
+                self.assertEqual(contract_problems(events(out)), [])
+                checkpoint = next(e for e in events(out) if e["event"] == "checkpoint")
+                self.assertEqual((deaths[0]["data"]["attempt"], deaths[0]["data"]["checkpoint"]), (1, "144,176"))
+                self.assertEqual(deaths[0]["data"]["since_checkpoint_ms"], ms(deaths[0]["frame"] - checkpoint["frame"]))
                 code, text = report(out)
                 self.assertEqual(code, 0, text)
                 self.assertRegex(text, r"WARNING .*\[experience\] \d+ deaths near \(218, 1\d\d(\.\d+)?\) \(spikes\).*proxy")
 
             with self.subTest("a snag is escaped"):
                 route = runs / "down.jsonl"
-                route.write_text('{"event": "input", "frame": 0, "data": {"actions": ["move_down"]}}\n'
-                                 '{"event": "input", "frame": 400, "data": {"actions": []}}\n', encoding="utf-8")
+                route.write_text('{"event": "playtest_input", "frame": 0, "data": {"actions": ["move_down"]}}\n'
+                                 '{"event": "playtest_input", "frame": 400, "data": {"actions": []}}\n', encoding="utf-8")
                 code, log, out = play("open", "snag", "--policy", "route", "--route", str(route), "--time-limit", "10")
                 kinds = [e["event"] for e in events(out)]
-                self.assertLess(kinds.index("stuck"), kinds.index("unstuck"))
-                self.assertEqual(events(out)[-1]["data"]["result"], "route_end")
+                self.assertLess(kinds.index("playtest_stuck"), kinds.index("playtest_unstuck"))
+                self.assertEqual(events(out)[-1]["data"]["reason"], "route_end")
 
             with self.subTest("a crash keeps the log and the report finds it"):
                 code, log, out = play("crash", "crash", "--policy", "route", "--route", "res://route.jsonl")
@@ -321,14 +343,14 @@ class AgentPlaytestCSharp(DotnetExampleCase):
                 scene.write_text(original, encoding="utf-8")
                 run = events(out)
                 self.assertFalse(run[0]["data"]["probe"])
-                self.assertEqual(run[-1]["data"]["result"], "time_limit")
+                self.assertEqual((run[-1]["data"]["result"], run[-1]["data"]["reason"]), ("abandon", "time_limit"))
                 self.assertIn("Experience:    N/A", report(out)[1])
 
             with self.subTest("event input mode also plays"):
                 code, log, out = play("open", "events", "--policy", "route", "--route", "res://route.jsonl",
                                       "--input", "event")
                 self.assertEqual(events(out)[0]["data"]["input"], "event")
-                self.assertIn("PLAYTEST_END result=complete", log)
+                self.assertIn("PLAYTEST_END result=win reason=won", log)
 
             with self.subTest("bad options exit 2"):
                 code, log, out = play("open", "bad", "--policy", "random", "--time-limt", "5")
@@ -340,5 +362,5 @@ class AgentPlaytestCSharp(DotnetExampleCase):
             with self.subTest("the GDScript harness plays the C# game"):
                 code, log, out = play("open", "gd-route", "--policy", "route", "--route", "res://route.jsonl",
                                       script="res://playtest/playtest_run.gd")
-                self.assertIn("PLAYTEST_END result=complete", log)
+                self.assertIn("PLAYTEST_END result=win reason=won", log)
                 self.assertIn("checkpoint", [e["event"] for e in events(out)], "GameEvent reached the GDScript harness")

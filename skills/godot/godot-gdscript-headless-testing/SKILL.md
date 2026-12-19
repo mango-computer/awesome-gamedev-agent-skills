@@ -2,8 +2,9 @@
 name: godot-gdscript-headless-testing
 description: >
   Runs Godot 4 GDScript tests with godot --headless and a SceneTree runner that exits non-zero
-  on failure, so CI can gate merges. Owns GDScript tests in CI. Use for GitHub Actions jobs or
-  a headless run that hangs or exits 0 despite SCRIPT ERROR lines. Not for C# tests
+  on failure, so CI can gate merges. Owns how a GDScript runner counts failures and its CI step.
+  Use for GitHub Actions jobs or a headless run that hangs or exits 0 despite SCRIPT ERROR lines.
+  Not for the project's test-first cycle and full gate (`godot-dev-cycle`), C# tests
   (`godot-csharp-headless-testing`), export in CI (`godot-export`), GDScript language
   (`godot-gdscript`) or Unity tests (`unity-csharp-scripting`).
 ---
@@ -39,6 +40,11 @@ it non-zero, so the runner counts failures itself.
    and confirm the exit code becomes 1, then put it back. A runner that always exits 0
    passes CI forever.
 
+A project that follows `godot-dev-cycle` already has a runner at `res://tests/test_runner.gd`
+that finds `test_*` methods by itself, fails a test on any error it logs (through
+`OS.add_logger()`, Godot 4.5+), and runs standalone checks like Pattern 1 in their own process.
+This skill explains what such a runner must do; that one owns the project's gate.
+
 For quick smoke checks without a test file, run a scene for a few hundred frames and scan
 the log, since the exit code stays 0 after runtime errors:
 `godot --headless --path <project> --quit-after 300 res://main.tscn > run.log 2>&1`, then
@@ -64,7 +70,7 @@ func _initialize() -> void:
     print("Results: %d passed, %d failed" % [passed, failed])
     quit(1 if failed > 0 else 0)
 
-func assert_eq(actual, expected, label: String) -> void:
+func assert_eq(expected, actual, label: String) -> void:   # expected first, as in t.equal()
     if actual == expected:
         passed += 1
     else:
@@ -72,11 +78,11 @@ func assert_eq(actual, expected, label: String) -> void:
         push_error("FAIL %s: expected %s, got %s" % [label, expected, actual])
 
 func test_add() -> bool:
-    assert_eq(2 + 2, 4, "add")
+    assert_eq(4, 2 + 2, "add")
     return true
 
 func test_load() -> bool:
-    assert_eq(load("res://icon.svg") != null, true, "icon loads")
+    assert_eq(true, load("res://icon.svg") != null, "icon loads")
     return true
 ```
 
@@ -90,11 +96,12 @@ that `await`, use `await call(t)` in the loop.
 ```gdscript
 extends SceneTree
 
+var passed := 0
 var failed := 0
 
 func _initialize() -> void:
     await run_tests()
-    print("Results: %d failed" % failed)
+    print("Results: %d passed, %d failed" % [passed, failed])
     quit(1 if failed > 0 else 0)
 
 func run_tests() -> void:
@@ -104,7 +111,9 @@ func run_tests() -> void:
     root.add_child(timer)
     timer.start(0.1)
     await timer.timeout
-    if not timer.is_stopped():
+    if timer.is_stopped():
+        passed += 1
+    else:
         failed += 1
         push_error("FAIL timer_fires_once")
     timer.queue_free()
@@ -171,6 +180,8 @@ keeps a stalled `await` from blocking the job.
 
 ## Related skills
 
+- `godot-dev-cycle`: the test-first iteration cycle, a runner that discovers tests and catches
+  logged errors, and the gate that runs it with the C# tests, the compile check and a smoke run.
 - `godot-gdscript`: language rules, plus a compile check for every script in the project.
 - `godot-2d-movement`, `godot-animation`: ready-made headless tests for controllers and
   animation states that plug into this runner.

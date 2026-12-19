@@ -62,8 +62,10 @@ playtest of a whole game → `game-loop`; a throwaway prototype → `prototype-f
 3. **Prove the gate can fail.** Add one trivial test, run
    `python3 scripts/run_gate.py <project> --marker GAME_READY` and see `Gate: PASS`; break
    the test, see `Gate: FAIL`, restore it.
-4. **Wire CI.** Copy `assets/godot-ci.yml` to `.github/workflows/godot.yml` and this skill's
-   `scripts/run_gate.py` to `tools/run_gate.py`, then fill in the Godot version and checksum.
+4. **Wire CI.** Copy `assets/godot-ci.yml` to `.github/workflows/godot.yml`. Copy into `tools/`
+   this skill's `scripts/run_gate.py` and the two checkers it runs: `check_godot_project.py`
+   from `godot-nodes-scenes` and `check_scripts_compile.gd` from `godot-gdscript` (the gate looks
+   next to itself first). Fill in the Godot version and checksum.
 
 **Every iteration after that:**
 
@@ -123,6 +125,12 @@ The context `t` has the same members as the C# runner's `TestContext`: `check()`
 `scratch`. An engine or script error logged during a test fails it unless
 `t.expect_error("text")` announced it; a test that never finishes fails after `--timeout`
 seconds (default 10).
+
+The standalone checks other Godot skills ship (`godot-physics`' `test_physics.gd`,
+`godot-2d-movement`'s `test_character_controller.gd`...) are `test_*.gd` files that extend
+`SceneTree` and quit with an exit code. Drop them into `res://tests/` as they are: the runner
+starts each in its own engine process and counts it as one test, which passes on exit code 0
+with no error lines in its output.
 
 ### 2. Input and physics in a test
 
@@ -188,6 +196,9 @@ binary, or C# without `dotnet` or a .NET editor.
   the end of the test.
 - **A test that expects an error fails** → the runner treats every logged error as a failure.
   Call `t.expect_error("part of the message")` before the line that logs it.
+- **A C# test passes in the runner but `cs-tests` fails on an `ERROR:` line** → the C# runner
+  does not watch the engine log, so the gate scans its output, as the C# CI step does. Fix the
+  error, or pass `--allow-error "part of the line"` when the test triggers it on purpose.
 - **The `import` stage fails on `EditorSettings not instantiated yet when getting setting
   "export/android/..."`** → a harmless line the headless import prints for projects with an
   Android export preset; the gate ignores it. For another harmless line in your project, pass
@@ -217,8 +228,9 @@ binary, or C# without `dotnet` or a .NET editor.
 
 ## Related skills
 
-- `godot-gdscript-headless-testing` and `godot-csharp-headless-testing`: runner internals and CI
-  for one language.
+- `godot-gdscript-headless-testing` and `godot-csharp-headless-testing`: why Godot exits 0 on
+  errors, how a runner counts failures, `await` traps and the CI step for one language. This
+  skill owns the project's runners and gate; those two explain what the runners do.
 - `godot-nodes-scenes`, `godot-signals-groups`, `godot-state-machines`, `godot-ui-control`,
   `godot-physics`: the patterns each iteration builds with.
 - `game-loop`: autonomous build-and-playtest rounds; in a Godot project each round can end with
@@ -233,6 +245,8 @@ the runner and every pattern and recipe run in `tests/test_run_gate.py` and
 - The runner catches script errors with `OS.add_logger()` and a `Logger` subclass, which exist
   since Godot 4.5. On 4.4 and older, remove `ErrorCatcher` and rely on the timeout.
 - `Array.find_custom()` (used by `t.expect_error()`) exists since 4.4.
+- Standalone checks run through `OS.execute_with_pipe()` with `blocking = false`, which exists
+  since 4.4, and `OS.get_process_exit_code()`.
 - `--scene`, `--fixed-fps`, `--quit-after` and `--import` are in the 4.8 command line.
 
 Sources: [Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html),

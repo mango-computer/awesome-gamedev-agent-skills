@@ -113,22 +113,26 @@ whole story in ink, then its state JSON replaces `to_save()`. Integration code b
 
 ## 5. Choice telemetry
 
-No standard event list was found in public sources; this one is advice. Log, with a run id
-and the story `version`:
+No standard event list for choices was found in public sources; this one is advice. Record it
+through `godot-telemetry`'s `Telemetry` autoload, which already handles consent, sessions, run
+ids, clocks and flushing. Its core events cover runs and chapters; the story's own events take
+the `drama_` prefix and keep durations in integer milliseconds, as its event contract asks:
 
-| Event | Fields |
-|---|---|
-| `run_started` | run id, story version, new game or chapter replay |
-| `choice_made` | beat, edge, seconds to choose, timed out, first visit of this beat in the run |
-| `qte_resolved` | beat, success, presses, assist on |
-| `chapter_completed` | chapter, the folded chapter variables |
-| `ending_reached` | ending id, play time |
+| Moment | Call | Fields |
+|---|---|---|
+| New game or chapter replay | `Telemetry.start_run({...})` (core `run_start`) | `story_version`, `replay` |
+| Chapter starts and ends | `Telemetry.start_level("ch2")`, `Telemetry.end_level("complete")` | core `level_start`, `level_end` |
+| A choice | `Telemetry.track("drama_choice", {...})` | `beat`, `edge`, `choose_ms`, `timed_out`, `first_visit` (of this beat in the run) |
+| A quick-time event | `Telemetry.track("drama_qte", {...})` | `beat`, `success`, `presses`, `assist` |
+| End of a chapter | `Telemetry.track("drama_chapter_state", {...})` | `chapter`, the folded chapter variables |
+| An ending | `Telemetry.track("drama_ending", {"ending": id})`, then `Telemetry.end_run("complete")` | `ending`; play time is `run_end`'s `run_ms` |
 
 Compute global percentages from the first pick per run, excluding replays and reloads, or the
 numbers drift toward what curious players try second. Collect only after consent and honour
 deletion requests; Unity's analytics SDK, for example, stays dormant until the game starts
-collection and offers a data-deletion call [20]. Godot has no analytics client: post events to
-your own endpoint with `HTTPRequest`.
+collection and offers a data-deletion call [20]. Godot ships no analytics client:
+`godot-telemetry` records on the device only after consent, and its backends reference covers
+uploading the files or sending them to a service.
 
 ## 6. Localising branching text
 

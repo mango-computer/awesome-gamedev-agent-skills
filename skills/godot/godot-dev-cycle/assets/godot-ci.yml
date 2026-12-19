@@ -1,6 +1,8 @@
 # GitHub Actions job that runs the iteration gate on every push and pull request.
-# Copy to .github/workflows/godot.yml in the game repository, copy godot-dev-cycle's
-# scripts/run_gate.py to tools/run_gate.py, then set the two values marked FILL IN.
+# Copy to .github/workflows/godot.yml in the game repository. Copy into tools/ the gate and the two
+# checkers it runs: godot-dev-cycle's scripts/run_gate.py, godot-nodes-scenes'
+# scripts/check_godot_project.py and godot-gdscript's assets/check_scripts_compile.gd (without
+# them the static and compile stages are SKIP). Then set the two values marked FILL IN.
 #
 # It uses the .NET (mono) editor, which runs GDScript and C# projects alike; the .NET SDK step
 # is needed even for GDScript, because that editor starts the .NET host.

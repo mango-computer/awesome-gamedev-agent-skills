@@ -10,7 +10,8 @@ using GDict = Godot.Collections.Dictionary;
 
 public partial class MicroSurvey : PanelContainer
 {
-    /// <summary>An event for the logger: survey_shown, survey_answer, survey_skipped or survey_opt_out.</summary>
+    /// <summary>An event for the logger (PxLog.Record or Telemetry.Track): experience_survey_shown,
+    /// experience_survey_answer, experience_survey_skipped or experience_survey_opt_out.</summary>
     [Signal] public delegate void ObservedEventHandler(string eventName, GDict fields);
     /// <summary>The prompt closed. value is 1..ScalePoints, or 0 when skipped or opted out.</summary>
     [Signal] public delegate void ClosedEventHandler(string itemId, int value);
@@ -52,13 +53,13 @@ public partial class MicroSurvey : PanelContainer
         {
             int value = i;                      // the lambda must capture this copy, not the loop variable
             var button = new Button { Name = $"Value{value}", Text = value.ToString() };
-            button.Pressed += () => Finish("survey_answer", value);
+            button.Pressed += () => Finish("experience_survey_answer", value);
             _values.Add(button);
             row.AddChild(button);
         }
         row.AddChild(_high);
-        _skip.Pressed += () => Finish("survey_skipped", 0);
-        _stop.Pressed += () => Finish("survey_opt_out", 0);
+        _skip.Pressed += () => Finish("experience_survey_skipped", 0);
+        _stop.Pressed += () => Finish("experience_survey_opt_out", 0);
         var actions = new HBoxContainer();
         actions.AddChild(_skip);
         actions.AddChild(_stop);
@@ -94,7 +95,7 @@ public partial class MicroSurvey : PanelContainer
         _high.Text = Text(item, "high");
         SetArmed(false);
         Show();
-        Emit("survey_shown", new GDict());
+        Emit("experience_survey_shown", new GDict());
         // Real time, and running while paused or in hit-stop.
         GetTree().CreateTimer(ArmDelayS, true, false, true).Timeout += () => Arm(openId);
         return true;
@@ -121,7 +122,7 @@ public partial class MicroSurvey : PanelContainer
         if (Visible && !_skip.Disabled && @event.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
-            Finish("survey_skipped", 0);
+            Finish("experience_survey_skipped", 0);
         }
     }
 
@@ -136,7 +137,7 @@ public partial class MicroSurvey : PanelContainer
             fields["scale"] = ScalePoints;
             fields["latency_s"] = (Time.GetTicksMsec() - _openedMs) / 1000.0;
         }
-        if (eventName == "survey_opt_out")
+        if (eventName == "experience_survey_opt_out")
             OptedOut = true;
         Emit(eventName, fields);
         Hide();

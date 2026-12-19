@@ -8,7 +8,7 @@
     {
       "name": "gamedev",
       "source": "./",
-      "description": "Everything: the master router plus all 89 game-dev skills across every engine, discipline, genre, and workflow.",
+      "description": "Everything: the master router plus all 94 game-dev skills across every engine, discipline, genre, and workflow.",
       "strict": false,
       "skills": [
         "./router",
@@ -35,6 +35,8 @@
         "./skills/godot/godot-localization",
         "./skills/godot/godot-state-machines",
         "./skills/godot/godot-dev-cycle",
+        "./skills/godot/godot-telemetry",
+        "./skills/godot/godot-agent-playtest",
         "./skills/unity/unity-csharp-scripting",
         "./skills/unity/unity-input-system",
         "./skills/unity/unity-physics",
@@ -86,6 +88,8 @@
         "./skills/disciplines/camera-systems",
         "./skills/disciplines/performance-optimization",
         "./skills/disciplines/ai-behavior-trees-utility-ai",
+        "./skills/disciplines/player-experience",
+        "./skills/disciplines/adaptive-difficulty",
         "./skills/genres/platformer",
         "./skills/genres/roguelike",
         "./skills/genres/rpg",
@@ -95,6 +99,7 @@
         "./skills/genres/visual-novel",
         "./skills/genres/survival-crafting",
         "./skills/genres/puzzle",
+        "./skills/genres/interactive-drama",
         "./skills/workflows/game-loop",
         "./skills/workflows/game-jam",
         "./skills/workflows/prototype-fast",
@@ -127,7 +132,7 @@
       "name": "godot",
       "source": "./",
       "strict": false,
-      "description": "Godot 4.8 engine skills (GDScript, C#, a test-first development cycle, scenes, signals, state machines, 2D and 3D, physics, navigation, particles, UI, localization, shaders, multiplayer, export, headless tests).",
+      "description": "Godot 4.8 engine skills (GDScript, C#, a test-first development cycle, telemetry, agent playtests, scenes, signals, state machines, 2D and 3D, physics, navigation, particles, UI, localization, shaders, multiplayer, export, headless tests).",
       "skills": [
         "./skills/godot/godot-gdscript",
         "./skills/godot/godot-nodes-scenes",
@@ -151,7 +156,9 @@
         "./skills/godot/godot-particles",
         "./skills/godot/godot-localization",
         "./skills/godot/godot-state-machines",
-        "./skills/godot/godot-dev-cycle"
+        "./skills/godot/godot-dev-cycle",
+        "./skills/godot/godot-telemetry",
+        "./skills/godot/godot-agent-playtest"
       ]
     },
     {
@@ -250,7 +257,9 @@
         "./skills/disciplines/game-ui-ux",
         "./skills/disciplines/camera-systems",
         "./skills/disciplines/performance-optimization",
-        "./skills/disciplines/ai-behavior-trees-utility-ai"
+        "./skills/disciplines/ai-behavior-trees-utility-ai",
+        "./skills/disciplines/player-experience",
+        "./skills/disciplines/adaptive-difficulty"
       ]
     },
     {
@@ -267,7 +276,8 @@
         "./skills/genres/card-game",
         "./skills/genres/visual-novel",
         "./skills/genres/survival-crafting",
-        "./skills/genres/puzzle"
+        "./skills/genres/puzzle",
+        "./skills/genres/interactive-drama"
       ]
     },
     {

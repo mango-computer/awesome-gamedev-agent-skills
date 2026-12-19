@@ -6,7 +6,7 @@ Read this when the project has a `.csproj` next to `project.godot`. Targets Godo
 assembly. Event names, fields and tuning numbers are the same as in GDScript.
 
 Contents: assets · 1. log the events · 2. read the proxies in a test · 3. ask one question at a
-natural break · 4. pause and idle · C# gotchas
+natural break · 4. pause and idle · 5. read a telemetry log · C# gotchas
 
 ## Assets
 
@@ -18,13 +18,15 @@ to this skill) into the project. They mirror the GDScript assets:
 | `PxMetrics.session(events, par_s, quit_window_s)` → Dictionary | `PxMetrics.Session(events, parS, quitWindowS)` → `PxMetrics.SessionReport` |
 | `PxMetrics.death_clusters(events, cell_size, min_deaths, axes)` | `PxMetrics.DeathClusters(events, cellSize, minDeaths, axisX, axisY)` → `List<DeathCluster>` |
 | `PxMetrics.survey(events)` | `PxMetrics.Survey(events)` → `Dictionary<string, SurveyItem>` |
+| `PxMetrics.from_telemetry(lines, problems)` | `PxMetrics.FromTelemetry(lines, problems)` → `List<GDict>` |
 | `-1` for "not reached" | `null` (`int?`, `double?`) |
 | `MicroSurvey.ask(item, context)`, `can_ask()`, `opted_out` | `Ask(item, context)`, `CanAsk()`, `OptedOut` |
 | `observed(event, fields)`, `closed(item_id, value)` | `Observed(eventName, fields)`, `Closed(itemId, value)` |
 | `IdleWatch.idle_after_s`, `stick_deadzone`, `suspended`, `idle` | `IdleAfterS`, `StickDeadzone`, `Suspended`, `Idle` |
 
-Events are `Godot.Collections.Dictionary` values, so a JSONL line from the telemetry logger
-feeds `PxMetrics` directly: `Json.ParseString(line).AsGodotDictionary()`.
+Events are `Godot.Collections.Dictionary` values. Lines from godot-telemetry's JSONL files go
+through `PxMetrics.FromTelemetry` first (Pattern 5); the names, the hooks and the mapping are in
+`references/signals.md`.
 
 ## 1. Log the events
 
@@ -51,11 +53,9 @@ public partial class PxLog : Node
         Events.Add(entry);
     }
 
-    public override void _Notification(int what)
-    {
-        if (what == NotificationWMCloseRequest)
-            Record("session_end", new GDict { ["reason"] = "quit" });
-    }
+    // On leaving the tree, never on NotificationWMCloseRequest: the game may still cancel the quit.
+    public override void _ExitTree() =>
+        Record("session_end", new GDict { ["reason"] = "quit" });
 }
 ```
 
@@ -90,7 +90,7 @@ public partial class Level : Node2D
     }
 
     public void HintOpened(string kind) =>
-        Px.Record("hint_used", new GDict { ["segment"] = SegmentId, ["kind"] = kind });
+        Px.Record("experience_hint", new GDict { ["segment"] = SegmentId, ["kind"] = kind });
 }
 ```
 
@@ -185,7 +185,36 @@ public partial class Game : Node
         if (paused == GetTree().Paused)
             return;
         GetTree().Paused = paused;
-        Px.Record(paused ? "pause" : "resume");
+        Px.Record(paused ? "experience_pause" : "experience_resume");
+    }
+}
+```
+
+## 5. Read a telemetry log
+
+```csharp
+// PxReport.cs: the proxies of one godot-telemetry session file (schema v1).
+using System;
+using System.Collections.Generic;
+using Godot;
+using GDict = Godot.Collections.Dictionary;
+
+public static class PxReport
+{
+    public static PxMetrics.SessionReport FromFile(string path, IReadOnlyDictionary<string, double> parS = null)
+    {
+        var lines = new List<GDict>();
+        foreach (string text in FileAccess.GetFileAsString(path).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var json = new Json();
+            // A line that does not parse is passed as null; FromTelemetry reports it.
+            bool parsed = json.Parse(text) == Error.Ok && json.Data.VariantType == Variant.Type.Dictionary;
+            lines.Add(parsed ? json.Data.AsGodotDictionary() : null);
+        }
+        var problems = new List<string>();
+        PxMetrics.SessionReport report = PxMetrics.Session(PxMetrics.FromTelemetry(lines, problems), parS);
+        report.Problems.AddRange(problems);
+        return report;
     }
 }
 ```
@@ -203,3 +232,8 @@ public partial class Game : Node
   Alias the Godot one (`using GDict = Godot.Collections.Dictionary;`) as these files do.
 - **A stale assembly**: edits to `PxMetrics.cs` do nothing in a headless run until
   `dotnet build` has run.
+- **`Observed += Telemetry.Instance.Track` does not compile**: `Track` returns `bool` and takes an
+  optional detail level, so it does not match the signal's delegate. Connect a lambda:
+  `survey.Observed += (name, fields) => Telemetry.Instance.Track(name, fields);`.
+- **`Json.ParseString` on a torn line**: it reports an engine error. Parse each line with a
+  `Json` instance and check `Parse(...) == Error.Ok`, as `PxReport` does.

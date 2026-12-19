@@ -313,7 +313,8 @@ func test_a_failed_jump_after_a_lie_is_lost(t) -> void:
 Related: `visual-novel` (reading conveniences: backlog, skip, auto), `dialogue-systems` (Ink and
 Yarn inside a beat), `save-systems` (slots, versioning), `godot-ui-control` and `game-ui-ux`
 (choice menus, countdown bars, QTE prompts), `godot-localization` (string tables),
-`camera-systems` (cinematic framing), `godot-dev-cycle` (the test runner and gate).
+`camera-systems` (cinematic framing), `godot-dev-cycle` (the test runner and gate),
+`godot-telemetry` (the event log that choice telemetry writes to).
 
 ## Version notes
 

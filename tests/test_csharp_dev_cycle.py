@@ -249,6 +249,18 @@ class DevCycleCSharpExamples(DotnetExampleCase):
             self.assertRegex(out, r"PASS\s+build")
             self.assertRegex(out, rf"PASS\s+cs-tests\s+\S+\s+Results: {TEST_COUNT} passed, 0 failed")
             self.assertRegex(out, r"PASS\s+smoke")
+            # The C# runner passes a test that logs an engine error; the gate reads the log and fails it.
+            noisy = project.path / "tests/NoisyTests.cs"
+            noisy.write_text("using Godot;\n\npublic class NoisyTests\n{\n    [GodotTest]\n"
+                             "    public static void LogsAnError(TestContext t)\n    {\n"
+                             "        GD.PushError(\"inventory slot out of range\");\n"
+                             "        t.Check(true, \"still checks\");\n    }\n}\n", encoding="utf-8")
+            code, out = gate(project.path)
+            self.assertEqual(code, 1, out)
+            self.assertRegex(out, r"FAIL\s+cs-tests\s+\S+\s+ERROR: inventory slot out of range")
+            code, out = gate(project.path, "--allow-error", "inventory slot out of range")
+            self.assertEqual(code, 0, out)
+            noisy.unlink()
             combat = project.path / "rules/Combat.cs"
             combat.write_text(combat.read_text(encoding="utf-8").replace("attack - defense, 1)", "attack - defense, 0)"),
                               encoding="utf-8")

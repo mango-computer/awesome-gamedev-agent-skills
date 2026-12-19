@@ -12,6 +12,9 @@ Runs the checks every iteration must pass, in order, and stops at the first fail
   unit      dotnet test, for each xUnit project (a .csproj that references Microsoft.NET.Test.Sdk)
   smoke     the main scene (or --scene) for --frames frames, with the log scanned for errors
 
+The two checkers are looked up next to this script first (tools/ in a game repository, as the
+CI template copies them), then in the sibling skills of the Godot bundle.
+
 A stage whose input is missing is SKIP, not FAIL. Exit 0 when nothing failed, 1 when a stage
 failed, 2 for bad arguments, a folder without project.godot, or a missing Godot or dotnet.
 Python 3.10+ standard library. Read-only apart from what Godot and dotnet write to .godot/
@@ -120,20 +123,28 @@ def first_errors(log: str, allowed: list[str] | tuple[str, ...] = (), limit: int
     return " | ".join(lines[:limit])
 
 
+def helper(name: str, skill_folder: str) -> Path | None:
+    """A checker copied next to this script, else the one in its Godot skill."""
+    for candidate in (Path(__file__).resolve().parent / name, SKILLS_DIR / skill_folder / name):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def plan(root: Path, args) -> list[tuple[str, str]]:
     """Each stage with what it will run, or 'skip: reason'."""
     has_gd = bool(project_files(root, ".gd"))
     csprojs = [p for p in project_files(root, ".csproj")]
     unit = [p for p in csprojs if "Microsoft.NET.Test.Sdk" in p.read_text(encoding="utf-8", errors="replace")]
     game_csproj = [p for p in csprojs if p not in unit]
-    checker = SKILLS_DIR / "godot-nodes-scenes/scripts/check_godot_project.py"
-    compile_check = SKILLS_DIR / "godot-gdscript/assets/check_scripts_compile.gd"
+    checker = helper("check_godot_project.py", "godot-nodes-scenes/scripts")
+    compile_check = helper("check_scripts_compile.gd", "godot-gdscript/assets")
     scene = args.scene or main_scene(root)
     steps = {
-        "static": str(checker) if checker.is_file() else "skip: godot-nodes-scenes is not installed next to this skill",
+        "static": str(checker) if checker else "skip: no check_godot_project.py next to this script or in godot-nodes-scenes",
         "build": str(game_csproj[0]) if game_csproj else "skip: no .csproj",
         "import": "godot --import",
-        "compile": (str(compile_check) if compile_check.is_file() else "skip: godot-gdscript is not installed next to this skill")
+        "compile": (str(compile_check) if compile_check else "skip: no check_scripts_compile.gd next to this script or in godot-gdscript")
                    if has_gd else "skip: no .gd files",
         "gd-tests": "res://tests/test_runner.gd" if (root / "tests/test_runner.gd").is_file() else "skip: no res://tests/test_runner.gd",
         "cs-tests": "res://tests/GodotTestRunner.cs" if (root / "tests/GodotTestRunner.cs").is_file() else "skip: no res://tests/GodotTestRunner.cs",
@@ -189,8 +200,9 @@ def execute(root: Path, args, godot: str | None) -> list[Stage]:
                 log += f"\n(the marker {args.marker!r} never appeared in the log)"
         stage.seconds = time.monotonic() - start
         stage.command = [str(part) for part in command]
-        # Test runners count expected errors themselves, so only their exit code and Results line count.
-        errors = first_errors(log, args.allow_error) if name in ("import", "compile", "smoke") else ""
+        # The GDScript runner fails tests on logged errors itself and lets t.expect_error() ones through,
+        # so only its exit code and Results line count. The C# runner does not watch the engine log.
+        errors = first_errors(log, args.allow_error) if name in ("import", "compile", "cs-tests", "smoke") else ""
         if code != 0 or errors:
             stage.status = "fail"
             tail = " | ".join(line.strip() for line in log.strip().splitlines()[-5:])

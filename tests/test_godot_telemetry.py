@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import tests.godot_env  # noqa: F401  (sets DOTNET_ROOT for the .NET editor)
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/godot/godot-telemetry"
@@ -249,12 +250,18 @@ func test_hesitation_needs_silence_during_play(t) -> void:
 	press.pressed = true
 	Input.parse_input_event(press)
 	await t.process_frames(2)
+	var release := press.duplicate()
+	release.pressed = false
+	Input.parse_input_event(release)
 	Telemetry.expect_input = false              # a cutscene
 	await t.seconds(0.45)
 	Telemetry.expect_input = true
+	Input.action_press("ui_right")              # running down a long corridor
+	await t.seconds(0.45)
+	Input.action_release("ui_right")
 	Telemetry.end_level("complete")
 	var pauses := read_events().filter(func(e: Dictionary) -> bool: return e.event == "hesitation" and e.level == "lv_think")
-	t.equal(1, pauses.size(), "one hesitation, none during the cutscene")
+	t.equal(1, pauses.size(), "one hesitation, none during the cutscene or while a key is held")
 	t.check(int(pauses[0].data.idle_ms) >= 400, "idle time measured")
 
 

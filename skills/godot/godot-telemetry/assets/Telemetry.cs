@@ -42,7 +42,7 @@ public partial class Telemetry : Node
     public int KeepFiles { get; set; } = 30;               // newest session files kept; older ones are deleted
     public double PerfWindowS { get; set; } = 10.0;        // one perf event per window; 0 turns the sampler off
     public double HitchMs { get; set; } = 50.0;            // a frame at least this long is a hitch (3 frames at 60 Hz)
-    public double HesitationS { get; set; } = 5.0;         // no input this long during play is a hesitation; 0 = off
+    public double HesitationS { get; set; } = 5.0;         // nothing pressed, held or moved this long during play; 0 = off
     public int MaxErrorEvents { get; set; } = 50;
     public bool ExpectInput { get; set; } = true;          // set false in cutscenes so silence is not hesitation
 
@@ -77,6 +77,7 @@ public partial class Telemetry : Node
     private string _checkpointId = "";
     private double _checkpointMs;
     private ulong _lastInputUsec;
+    private readonly HashSet<(int Device, JoyAxis Axis)> _heldAxes = new();   // sticks pushed past 0.5
     private double _idleSinceMs = -1.0;
     private ulong _backgroundUsec;
     private ulong _lastFrameUsec;
@@ -168,9 +169,15 @@ public partial class Telemetry : Node
             return;
         ulong now = Time.GetTicksUsec();
         if (GetTree().Paused)
+        {
             _lastInputUsec = now;                   // time in a pause menu is not hesitation
+        }
         else
+        {
             _gameMs += delta * 1000.0;              // delta already follows Engine.TimeScale
+            if (Input.IsAnythingPressed() || _heldAxes.Count > 0)
+                _lastInputUsec = now;               // holding a key, button or stick is play, not hesitation
+        }
         DrainErrors();
         SampleFrame(now);
         WatchHesitation(now);
@@ -181,6 +188,13 @@ public partial class Telemetry : Node
 
     public override void _Input(InputEvent @event)
     {
+        if (@event is InputEventJoypadMotion stick)
+        {
+            if (Mathf.Abs(stick.AxisValue) > 0.5f)
+                _heldAxes.Add((stick.Device, stick.Axis));
+            else
+                _heldAxes.Remove((stick.Device, stick.Axis));
+        }
         bool active = @event switch
         {
             InputEventJoypadMotion motion => Mathf.Abs(motion.AxisValue) > 0.5f,

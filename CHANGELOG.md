@@ -44,8 +44,28 @@ and releases use [semantic versioning](https://semver.org/).
   rules, resources, UI, animation, autoloads and save data in both languages, and a GitHub
   Actions template.
 
+- `godot-telemetry`: gameplay telemetry for Godot 4.8 in GDScript and C#. A `Telemetry` autoload
+  writes versioned JSON Lines to `user://` with opt-in consent, an opt-out that deletes the logs,
+  per-session sampling and flush on quit or mobile suspend. `analyze_telemetry.py` turns the logs
+  into per-level funnel, death, quit, frame-time and hitch findings, and
+  `references/event-schema.md` is the contract the other skills log against.
+- `godot-agent-playtest`: bots play a Godot 4.8 game headless in GDScript or C# (route replay, a
+  seeded explorer, a navigation goal seeker) with stuck and softlock detection and a JSONL run
+  log; `playtest_report.py` judges performance, functionality and experience proxies.
+- `player-experience`: how a game feels to play, measured. Behavioural proxies from an event
+  stream (time to first success, chosen retries, quit points, death clusters, hint use, idle,
+  pace), a skippable in-game micro-survey and the ethical limits, with GDScript and C# code.
+- `adaptive-difficulty`: when and how a game should adapt to the player, with sourced examples
+  and the evidence on player perception, plus a skill estimator and a bounded director with
+  hysteresis, cooldowns, per-level Resources and logged changes, in GDScript and C#.
+- `interactive-drama`: cinematic choice-driven dramas in Godot: a beat graph in JSON, timed
+  choices, fail-forward quick-time events, a flowchart record, mid-branch saves, and
+  `check_beat_graph.py`, which walks every branch for dead ends and unreachable endings.
+
 ### Changed
 
+- **Every Godot skill now has a tested C# version** in its `references/csharp.md`, with C#
+  twins of the copy-ready templates, and the checkers that read scripts also read `.cs` files.
 - `procedural-gen` covers block (voxel) worlds in Godot: chunk data, face-culled meshes that
   Godot draws the right way round, and loading chunks around the player on worker threads,
   in GDScript and C#. Measured on Godot 4.8: culling removed 94 % of the faces, and C# built
@@ -82,6 +102,18 @@ and releases use [semantic versioning](https://semver.org/).
   `prototype-fast`, `game-feel` and `performance-optimization` get their concrete checks back.
 - Clearer README and site text, a 3.0 share image for the site, and documented Codex plugin
   installs.
+- **The new Godot skills log to one event contract.** `godot-agent-playtest`,
+  `player-experience`, `adaptive-difficulty` and `interactive-drama` follow
+  `godot-telemetry`'s schema: core events keep their meaning, and each skill's own events carry
+  its prefix (`playtest_`, `experience_`, `difficulty_`, `drama_`). Durations are integer
+  milliseconds. `player-experience` reads telemetry logs directly, and the difficulty director
+  sends its changes through `Telemetry.track`.
+- `godot-dev-cycle`'s runner also runs the standalone `extends SceneTree` checks other Godot
+  skills ship, each in its own engine process. Its gate reads the C# test log for engine
+  errors, and finds its two checkers when copied into a game's `tools/` folder.
+  `godot-gdscript-headless-testing` explains runners; `godot-dev-cycle` owns the project's
+  runner and gate.
+- `godot-telemetry` no longer reports a held key, button or stick as hesitation.
 
 ## [3.0.1] - 2026-12-14 — One project download
 

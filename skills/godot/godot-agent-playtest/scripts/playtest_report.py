@@ -2,7 +2,9 @@
 """Judge bot playtest runs of a Godot game: performance, functionality and experience proxies.
 
 Reads the JSONL logs that assets/playtest_run.gd (or PlaytestRun.cs) writes, plus optionally the
-Godot output log, and prints one verdict per area followed by the evidence:
+Godot output log, and prints one verdict per area followed by the evidence. The logs use
+godot-telemetry's event names and fields; bot-only events start with playtest_
+(references/run-events.md).
 
   ERROR    something is broken: a script error, a crash, a softlock, an unreachable goal,
            frames over budget most of the time, a frozen frame
@@ -29,8 +31,10 @@ from pathlib import Path
 TOOL = "playtest_report"
 SCHEMA = 1
 LOG_VERSION = 1
-HARNESS_EVENTS = {"run_start", "run_end", "input", "sample", "perf", "hitch", "error", "stuck",
-                  "unstuck", "softlock", "unreachable", "no_goal"}
+HARNESS_EVENTS = {"run_start", "run_end", "hitch", "error", "playtest_input", "playtest_sample", "playtest_frames",
+                  "playtest_stuck", "playtest_unstuck", "playtest_softlock", "playtest_unreachable",
+                  "playtest_no_goal"}
+MESSAGE_CHARS = 200                     # error.data.message is cut to this length, as in godot-telemetry
 LOG_ERROR = re.compile(r"^\s*(SCRIPT ERROR|USER SCRIPT ERROR|USER ERROR|ERROR):\s*(.*)$")
 CRASH = re.compile(r"handle_crash: Program crashed|Unhandled exception|CrashHandlerException")
 
@@ -131,7 +135,7 @@ def judge_performance(report: Report, runs: list[dict]) -> None:
         headless |= bool(run["start"].get("headless"))
         if run["end"] and run["end"]["data"].get("wall_ms", 0) * 1.5 < run["end"].get("game_ms", 0):
             fast_forward = True
-        windows = [e for e in run["events"] if e["event"] == "perf"]
+        windows = [e for e in run["events"] if e["event"] == "playtest_frames"]
         startup = [w for w in windows if w.get("game_ms", 0) <= args.warmup * 1000]
         for window in startup:
             startup_peak = max([startup_peak, *(float(v) for v in window["data"].get("frame_ms") or [])])
@@ -207,31 +211,31 @@ def judge_functionality(report: Report, runs: list[dict], logs: list[Path]) -> N
     counts = defaultdict(int)
     for run in runs:
         seen: dict[str, list] = {}
-        escapes = [e for e in run["events"] if e["event"] in ("unstuck", "softlock")]
+        escapes = [e for e in run["events"] if e["event"] in ("playtest_unstuck", "playtest_softlock")]
         for event in run["events"]:
             kind, data = event["event"], event.get("data", {})
             if kind == "error":
-                key = f"{data.get('message')} ({data.get('file')}:{data.get('line')})"
-                logged.add(str(data.get("message")))
+                key = f"{data.get('message')} ({data.get('source')})"
+                logged.add(str(data.get("message"))[:MESSAGE_CHARS])
                 seen.setdefault(key, []).append(event)
-            elif kind == "softlock":
+            elif kind == "playtest_softlock":
                 counts["softlocks"] += 1
                 report.add("error", "functionality", run, event,
                            f"softlock at {fmt_pos(data.get('pos'))}: no direction got the player out in "
                            f"{data.get('seconds')} s", "check what closed around the player there; replay this run's log "
                            "with --policy route to reproduce it")
-            elif kind == "unreachable":
+            elif kind == "playtest_unreachable":
                 counts["unreachable"] += 1
                 report.add("error", "functionality", run, event,
                            f"goal at {fmt_pos(data.get('to'))} is unreachable from {fmt_pos(data.get('from'))}; "
                            f"the closest the navigation gets is {fmt_pos(data.get('path_end'))}",
                            "open the path in the level or fix the navigation mesh around the goal")
-            elif kind == "no_goal":
+            elif kind == "playtest_no_goal":
                 report.add("error", "functionality", run, event, str(data.get("message")),
                            "return 'player' and 'goal' positions from the probe's observe()")
-            elif kind == "stuck":
+            elif kind == "playtest_stuck":
                 outcome = next((e["event"] for e in escapes if e["seq"] > event["seq"]), "")
-                if outcome == "softlock":
+                if outcome == "playtest_softlock":
                     continue                    # reported with the softlock it led to
                 counts["snags"] += 1
                 report.add("warning", "functionality", run, event,
@@ -250,13 +254,13 @@ def judge_functionality(report: Report, runs: list[dict], logs: list[Path]) -> N
                        + (" (last line cut short)" if run["truncated"] else ""),
                        "read the Godot log (--log) for the crash; the last events show where it happened")
             continue
-        result = run["end"]["data"].get("result")
+        reason = run["end"]["data"].get("reason")
         policy = run["start"].get("policy")
-        if result == "time_limit" and policy == "seek":
+        if reason == "time_limit" and policy == "seek":
             report.add("warning", "functionality", run, run["end"],
                        "the goal seeker did not reach the goal before the time limit",
                        "raise --time-limit or look for doors, keys or enemies the bot cannot handle")
-        elif result == "route_end":
+        elif reason == "route_end":
             report.add("note", "functionality", run, run["end"], "the route ended before the level did")
     for log in logs:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -267,8 +271,8 @@ def judge_functionality(report: Report, runs: list[dict], logs: list[Path]) -> N
                 counts["crashes"] += 1
                 report.add("error", "functionality", fake, {"_line": number}, f"crash: {text.strip()}",
                            "the lines above it in the log name the call that crashed")
-            elif match and match.group(2).strip() and match.group(2).strip() not in logged:
-                logged.add(match.group(2).strip())
+            elif match and match.group(2).strip() and match.group(2).strip()[:MESSAGE_CHARS] not in logged:
+                logged.add(match.group(2).strip()[:MESSAGE_CHARS])
                 where = lines[number].strip() if number < len(lines) else ""
                 report.add("error", "functionality", fake, {"_line": number},
                            f"{match.group(1).lower()} in the log: {match.group(2).strip()} {where}".strip(),
@@ -294,11 +298,11 @@ def judge_experience(report: Report, runs: list[dict]) -> None:
                 pos = event["data"].get("pos")
                 key = tuple(math.floor(v / cell) for v in pos) if isinstance(pos, list) else ("?",)
                 deaths_by_cell[key].append((run, event))
-            elif event["event"] == "near_miss":
+            elif event["event"] == "playtest_near_miss":
                 near_misses += 1
         judge_quiet(report, run, game_events)
         judge_segments(report, run, game_events)
-        if run["end"] and run["end"]["data"].get("result") == "complete" and args.expect_seconds:
+        if run["end"] and run["end"]["data"].get("result") == "win" and args.expect_seconds:
             seconds = run["end"].get("game_ms", 0) / 1000
             if seconds > 1.5 * args.expect_seconds:
                 report.add("warning", "experience", run, run["end"],
@@ -309,7 +313,7 @@ def judge_experience(report: Report, runs: list[dict]) -> None:
                 report.add("note", "experience", run, run["end"],
                            f"completed in {seconds:.1f} s against {args.expect_seconds:g} s expected "
                            "(proxy: too easy, or a shortcut)")
-        if run["end"] and run["end"]["data"].get("result") == "fail":
+        if run["end"] and run["end"]["data"].get("result") == "lose":
             report.add("note", "experience", run, run["end"], "the bot lost the game")
     for key, items in sorted(deaths_by_cell.items(), key=lambda kv: -len(kv[1])):
         if len(items) < args.death_cluster:
@@ -334,7 +338,7 @@ def judge_quiet(report: Report, run: dict, game_events: list[dict]) -> None:
     """Longest stretch with no game event and no newly visited cell."""
     moments = [e.get("game_ms", 0) for e in game_events]
     cells = 0
-    samples = [e for e in run["events"] if e["event"] == "sample"]
+    samples = [e for e in run["events"] if e["event"] == "playtest_sample"]
     for sample in samples:
         if sample["data"].get("cells", 0) > cells:
             cells = sample["data"]["cells"]
@@ -363,9 +367,17 @@ def judge_segments(report: Report, run: dict, game_events: list[dict]) -> None:
     report.add("note", "experience", run, None, "segments between checkpoints: " + "; ".join(parts))
 
 
+def outcome(run: dict) -> str:
+    """win, lose, or abandon with the reason the bot stopped: "abandon (softlock)"."""
+    if run["end"] is None:
+        return "no run_end"
+    data = run["end"]["data"]
+    return f"{data.get('result')} ({data.get('reason')})" if data.get("result") == "abandon" else str(data.get("result"))
+
+
 def render_text(report: Report, runs: list[dict], issues: list[tuple[str, dict]], truncated: bool) -> str:
     game_s = sum((r["end"] or r["events"][-1]).get("game_ms", 0) for r in runs) / 1000
-    summary = ", ".join(f"{r['id']} {r['end']['data'].get('result') if r['end'] else 'no run_end'}" for r in runs)
+    summary = ", ".join(f"{r['id']} {outcome(r)}" for r in runs)
     perf, func, exp = (report.verdicts[k] for k in ("performance", "functionality", "experience"))
     out = [f"Playtest report: {len(runs)} run(s) ({summary}), {game_s:.1f} s of game time"]
     if perf.get("frames"):
@@ -373,7 +385,7 @@ def render_text(report: Report, runs: list[dict], issues: list[tuple[str, dict]]
                    f"p95 {perf['p95_ms']:.2f} ms, p99 {perf['p99_ms']:.2f} ms, max {perf['max_ms']:.2f} ms "
                    f"(budget {perf['budget_ms']:.1f} ms)")
     else:
-        out.append("Performance:   N/A   no perf windows after the warm-up")
+        out.append("Performance:   N/A   no frame times after the warm-up")
     out.append(f"Functionality: {func['status'].upper():5} {report.count('functionality', 'error')} error(s), "
                f"{report.count('functionality', 'warning')} warning(s)")
     out.append(f"Experience:    {exp['status'].upper():5} proxies from bot play, not measured moods; "
@@ -434,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
             "tool": TOOL, "schema": SCHEMA, "root": args.runs[0], "files_checked": len(runs) + len(args.log),
             "runs": [{"id": r["id"], "file": str(r["path"]), "policy": r["start"].get("policy"),
                       "seed": r["start"].get("seed"), "result": r["end"]["data"].get("result") if r["end"] else None,
+                      "reason": r["end"]["data"].get("reason") if r["end"] else None,
                       "game_s": ((r["end"] or r["events"][-1]).get("game_ms", 0)) / 1000,
                       "deaths": sum(1 for e in r["events"] if e["event"] == "death"),
                       "cells": r["end"]["data"].get("cells") if r["end"] else None} for r in runs],

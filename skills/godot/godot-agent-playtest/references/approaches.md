@@ -55,7 +55,7 @@ An LLM agent (such as the coding agent running this skill) works best one level 
 - **Read, decide, write.** Read the report and the JSONL around a finding, decide what to try,
   and write a route file or a probe change; the bots do the fast, repeatable playing.
 - **Write routes from the observation.** The probe's `observe()` is a structured state, the
-  form TITAN played from; a route is a few `input` lines the agent can write and replay.
+  form TITAN played from; a route is a few `playtest_input` lines the agent can write and replay.
 - **Do not judge from pixels alone.** Screenshot judges miss small details and invent bugs
   (GlitchBench, VideoGameQA-Bench); confirm a visual finding in the running game.
 - **Keep the run reproducible.** An LLM in the loop is not deterministic; record its inputs

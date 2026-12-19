@@ -106,7 +106,7 @@ workflow and collect them in a dated section near the end so they are easy to re
 
 Last verified 2026-11-11.
 
-- Godot 4.7 baseline; `area_mask` starts at 0 since 4.7.
+- Godot 4.8 baseline; `area_mask` starts at 0 since 4.7.
 ```
 
 ## Version-aware guidance

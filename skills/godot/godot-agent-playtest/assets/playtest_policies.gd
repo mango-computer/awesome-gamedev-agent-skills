@@ -54,7 +54,7 @@ class Policy extends RefCounted:
 		return held
 
 
-## Replays the "input" lines of a JSONL file: a hand-written route or the log of an earlier run.
+## Replays the "playtest_input" lines of a JSONL file: a hand-written route or the log of an earlier run.
 ## A step holds its actions from its frame until the next step.
 class RoutePolicy extends Policy:
 	var _steps: Array[Dictionary] = []
@@ -63,7 +63,7 @@ class RoutePolicy extends Policy:
 		var text := FileAccess.get_file_as_string(options.route)
 		for line in text.split("\n", false):
 			var entry: Variant = JSON.parse_string(line)
-			if entry is Dictionary and entry.get("event") == "input":
+			if entry is Dictionary and entry.get("event") == "playtest_input":
 				_steps.append({"frame": int(entry.frame), "actions": PackedStringArray(entry.data.actions)})
 		_steps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.frame < b.frame)
 		return not _steps.is_empty()

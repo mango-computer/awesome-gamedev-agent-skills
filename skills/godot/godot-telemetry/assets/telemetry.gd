@@ -33,7 +33,7 @@ var max_session_bytes := 4 * 1024 * 1024
 var keep_files := 30                # newest session files kept; older ones are deleted
 var perf_window_s := 10.0           # one perf event per window; 0 turns the sampler off
 var hitch_ms := 50.0                # a frame at least this long is a hitch (3 frames at 60 Hz)
-var hesitation_s := 5.0             # no input this long during play is a hesitation; 0 = off
+var hesitation_s := 5.0             # nothing pressed, held or moved this long during play; 0 = off
 var max_error_events := 50
 var expect_input := true            # set false in cutscenes so silence is not hesitation
 
@@ -61,6 +61,7 @@ var _level_deaths := 0
 var _checkpoint_id := ""
 var _checkpoint_ms := 0.0
 var _last_input_usec := 0
+var _held_axes := {}                # Vector2i(device, axis) of sticks pushed past 0.5
 var _idle_since_ms := -1.0
 var _background_usec := 0
 var _last_frame_usec := 0
@@ -130,6 +131,8 @@ func _process(delta: float) -> void:
 		_last_input_usec = now          # time in a pause menu is not hesitation
 	else:
 		_game_ms += delta * 1000.0      # delta already follows Engine.time_scale
+		if Input.is_anything_pressed() or not _held_axes.is_empty():
+			_last_input_usec = now      # holding a key, button or stick is play, not hesitation
 	_drain_errors()
 	_sample_frame(now)
 	_watch_hesitation(now)
@@ -142,6 +145,10 @@ func _input(event: InputEvent) -> void:
 	var active := true
 	if event is InputEventJoypadMotion:
 		active = absf(event.axis_value) > 0.5
+		if active:
+			_held_axes[Vector2i(event.device, event.axis)] = true
+		else:
+			_held_axes.erase(Vector2i(event.device, event.axis))
 	elif not (event is InputEventMouseMotion or event is InputEventScreenDrag):
 		active = event.is_pressed() and not event.is_echo()
 	if active:

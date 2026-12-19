@@ -1,9 +1,9 @@
 // Player-experience proxies computed from logged events (Godot 4.8 .NET). No nodes, no I/O.
 // Copy to the project. Events are Godot dictionaries in the order they were logged:
-// {"event": name, "t": seconds since the session started, ...fields}, as PxLog records them and as
-// Json.ParseString returns a JSONL line. references/signals.md lists every event, field and result.
-// If the project's telemetry names the two keys differently, change NameKey and TimeKey. Do not
-// sort events by time: two events with the same stamp (a death and its attempt_end) would swap.
+// {"event": name, "t": seconds since the session started, ...fields}, as PxLog records them.
+// references/signals.md lists every event, field and result. godot-telemetry lines (schema v1)
+// become such records with FromTelemetry. Do not sort events by time: two events with the same
+// stamp (a death and its attempt_end) would swap.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,6 +14,9 @@ public static class PxMetrics
 {
     public const string NameKey = "event";
     public const string TimeKey = "t";
+    public const int TelemetryVersion = 1;
+
+    static readonly string[] Axes = { "x", "y", "z" };
 
     public sealed class SegmentStats
     {
@@ -105,7 +108,7 @@ public static class PxMetrics
                 report.Problems.Add($"time goes backwards at {name} (t={t:0.000})");
             latest = Math.Max(latest, t);
             string id = Text(e, "segment", open);
-            if (id.Length == 0 || name is not ("attempt_start" or "attempt_end" or "death" or "hint_used"))
+            if (id.Length == 0 || name is not ("attempt_start" or "attempt_end" or "death" or "experience_hint"))
                 continue;
             if (!report.Segments.TryGetValue(id, out SegmentStats s))
                 report.Segments[id] = s = new SegmentStats();
@@ -144,7 +147,7 @@ public static class PxMetrics
                 case "death":
                     s.Deaths++;
                     break;
-                case "hint_used":
+                case "experience_hint":
                     s.Hints++;
                     s.FailsBeforeFirstHint ??= s.Fails;
                     break;
@@ -206,14 +209,14 @@ public static class PxMetrics
         foreach (GDict e in events)
         {
             string name = Name(e);
-            if (name is not ("survey_shown" or "survey_answer" or "survey_skipped"))
+            if (name is not ("experience_survey_shown" or "experience_survey_answer" or "experience_survey_skipped"))
                 continue;
             string id = Text(e, "item", "");
             if (!items.TryGetValue(id, out SurveyItem s))
                 items[id] = s = new SurveyItem();
-            if (name == "survey_shown")
+            if (name == "experience_survey_shown")
                 s.Shown++;
-            else if (name == "survey_skipped")
+            else if (name == "experience_survey_skipped")
                 s.Skipped++;
             else
             {
@@ -231,6 +234,123 @@ public static class PxMetrics
         }
         return items;
     }
+
+    /// <summary>Records for Session, DeathClusters and Survey from godot-telemetry lines (schema v1),
+    /// each parsed from one JSONL line, in file order. data is flattened, t = t_ms / 1000 and the
+    /// envelope's level becomes segment; level_start/level_end become attempt_start/attempt_end;
+    /// death pos becomes x, y (and z); a hesitation becomes an experience_idle_start/_end pair
+    /// (unless IdleWatch lines are present) and app_background/app_foreground a pause. Lines that are not schema v1 events are skipped and
+    /// described in problems.</summary>
+    public static List<GDict> FromTelemetry(IEnumerable<GDict> lines, List<string> problems = null)
+    {
+        var valid = new List<GDict>();
+        int number = 0;
+        foreach (GDict line in lines)
+        {
+            number++;
+            if (line == null || !Is(line, "event", Variant.Type.String) || !IsNumber(line, "t_ms")
+                || !IsNumber(line, "v"))
+                problems?.Add($"line {number} is not a telemetry event: skipped");
+            else if (line["v"].AsDouble() != TelemetryVersion)
+                problems?.Add($"line {number} has schema v{line["v"].AsInt32()}, not v{TelemetryVersion}: skipped");
+            else
+                valid.Add(line);
+        }
+        // With IdleWatch lines in the stream, hesitation stays a plain record: no silence counted twice.
+        bool idleWatch = valid.Any(line => line["event"].AsString() == "experience_idle_start");
+        var records = new List<GDict>();
+        string session = null;
+        var holds = new HashSet<string>();         // what keeps the game paused: "game" (pause menu), "app"
+        var restarted = new HashSet<string>();     // levels whose last attempt ended in "restart"
+        foreach (GDict line in valid)
+        {
+            string current = Text(line, "session", "");
+            if (current != session)                // a new session starts with nothing paused
+            {
+                session = current;
+                holds.Clear();
+                restarted.Clear();
+            }
+            string name = line["event"].AsString();
+            double t = line["t_ms"].AsDouble() / 1000.0;
+            GDict record = Is(line, "data", Variant.Type.Dictionary)
+                ? line["data"].AsGodotDictionary().Duplicate() : new GDict();
+            if (Is(line, "level", Variant.Type.String))
+                record["segment"] = line["level"];  // outside a level, data.segment (survey context) stays
+            string segment = Text(record, "segment", "");
+            switch (name)
+            {
+                case "session_start":
+                    record["build"] = Text(line, "build", "");
+                    break;
+                case "level_start":
+                    name = "attempt_start";
+                    // The schema has no "player chose this" flag: data.retry when the game passed it,
+                    // else a start right after the player restarted the same level.
+                    if (!record.ContainsKey("retry"))
+                        record["retry"] = restarted.Contains(segment);
+                    restarted.Remove(segment);
+                    break;
+                case "level_end":
+                    name = "attempt_end";
+                    string result = Text(record, "result", "");
+                    record["outcome"] = result switch      // Session reports any other value
+                    {
+                        "complete" => "success",
+                        "fail" => "fail",
+                        "quit" or "restart" => "abandon",
+                        _ => result,
+                    };
+                    if (result == "restart")
+                        restarted.Add(segment);
+                    break;
+                case "death":
+                    if (Is(record, "pos", Variant.Type.Array))
+                    {
+                        Godot.Collections.Array pos = record["pos"].AsGodotArray();
+                        for (int axis = 0; axis < Math.Min(pos.Count, 3); axis++)
+                        {
+                            if (pos[axis].VariantType is Variant.Type.Int or Variant.Type.Float)   // null when not finite
+                                record[Axes[axis]] = pos[axis];
+                        }
+                    }
+                    record.Remove("pos");
+                    break;
+                case "hesitation" when !idleWatch:
+                    // Written when the silence ends: the start is backdated by the whole silence.
+                    GDict start = record.Duplicate();
+                    start["after_s"] = (IsNumber(record, "idle_ms") ? record["idle_ms"].AsDouble() : 0.0) / 1000.0;
+                    records.Add(Record("experience_idle_start", t, start));
+                    name = "experience_idle_end";
+                    break;
+                case "app_background" or "app_foreground" or "experience_pause" or "experience_resume":
+                    bool wasPaused = holds.Count > 0;
+                    string source = name.StartsWith("app_") ? "app" : "game";
+                    if (name is "app_background" or "experience_pause")
+                        holds.Add(source);
+                    else
+                        holds.Remove(source);
+                    if (wasPaused == holds.Count > 0)
+                        continue;                  // no change: still held, or nothing was paused
+                    name = wasPaused ? "experience_resume" : "experience_pause";
+                    break;
+            }
+            records.Add(Record(name, t, record));
+        }
+        return records;
+    }
+
+    static GDict Record(string name, double t, GDict fields)
+    {
+        fields[NameKey] = name;
+        fields[TimeKey] = t;
+        return fields;
+    }
+
+    static bool Is(GDict d, string key, Variant.Type type) =>
+        d.TryGetValue(key, out Variant value) && value.VariantType == type;
+
+    static bool IsNumber(GDict d, string key) => Is(d, key, Variant.Type.Int) || Is(d, key, Variant.Type.Float);
 
     static string Name(GDict e) => e[NameKey].AsString();
 
@@ -271,11 +391,11 @@ public static class PxMetrics
         {
             string name = Name(e);
             double t = Time(e);
-            string starts = name switch { "pause" => "paused", "idle_start" => "idle", _ => null };
-            string ends = name switch { "resume" => "paused", "idle_end" => "idle", _ => null };
+            string starts = name switch { "experience_pause" => "paused", "experience_idle_start" => "idle", _ => null };
+            string ends = name switch { "experience_resume" => "paused", "experience_idle_end" => "idle", _ => null };
             if (starts != null && !open.ContainsKey(starts))
             {
-                // idle_start is logged after_s seconds into the quiet stretch, so it starts earlier
+                // experience_idle_start is logged after_s seconds into the quiet stretch, so it starts earlier
                 double afterS = e.TryGetValue("after_s", out Variant after) ? after.AsDouble() : 0.0;
                 open[starts] = Math.Max(start, t - afterS);
             }

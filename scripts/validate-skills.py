@@ -402,6 +402,30 @@ def validate_router_and_catalog(files: list[Path]) -> list[str]:
     return errors
 
 
+def validate_godot_csharp(files: list[Path]) -> list[str]:
+    """Every Godot skill with GDScript examples ships their C# version (docs/CSHARP-EXAMPLES.md)."""
+    errors: list[str] = []
+    for path in files:
+        skill_dir = path.parent
+        if skill_dir.parent.name != "godot" or skill_dir.parent.parent.name != "skills":
+            continue
+        sources = [path, *sorted((skill_dir / "references").glob("*.md"))]
+        has_gdscript = any("```gdscript" in source.read_text(encoding="utf-8")
+                           for source in sources if source.name != "csharp.md")
+        if not has_gdscript:
+            continue
+        csharp = skill_dir / "references" / "csharp.md"
+        if not csharp.is_file():
+            errors.append(f"{_display(path)}: has GDScript examples but no references/csharp.md "
+                          "with their C# version (docs/CSHARP-EXAMPLES.md)")
+            continue
+        if "```csharp" not in csharp.read_text(encoding="utf-8"):
+            errors.append(f"{_display(csharp)}: holds no ```csharp example")
+        if "references/csharp.md" not in path.read_text(encoding="utf-8"):
+            errors.append(f"{_display(path)}: does not link references/csharp.md")
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate skills, resources, routing, catalogs and plugin manifests.")
     parser.add_argument("--strict", action="store_true", help="fail when there are warnings too")
@@ -423,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     errors.extend(validate_markdown_links())
     errors.extend(validate_marketplace(files))
     errors.extend(validate_router_and_catalog(files))
+    errors.extend(validate_godot_csharp(files))
 
     print(f"Validated {len(files)} skill file(s) and repository wiring.")
     if warnings:

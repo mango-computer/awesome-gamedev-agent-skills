@@ -253,7 +253,9 @@ share a key; list such pairs instead of deleting the check.
 
 Last verified: 2026-11-11.
 
-- Godot 4.7: `Input.is_action_just_pressed` is true on the frame or physics tick of the press;
+- Godot 4.7: `Input.is_action_just_pressed` is true on the frame or physics tick of the press
+  (a press a test makes with `Input.action_press()` between ticks is read on the next physics
+  tick, so hold it for two, as `godot-dev-cycle` does);
   `InputEvent.is_match(event, exact_match = true)`; `get_joy_info()` fills `raw_name`,
   `vendor_id` and `product_id` on Windows, Linux, macOS and iOS, and `steam_input_index` on
   desktop only (https://github.com/godotengine/godot/blob/4.7-stable/doc/classes/Input.xml).

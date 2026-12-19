@@ -8,10 +8,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import tests.godot_env  # noqa: F401  (sets DOTNET_ROOT for the .NET editor)
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/godot/godot-agent-playtest"
 REPORT = SKILL / "scripts/playtest_report.py"
+CONTRACT = ROOT / "skills/godot/godot-telemetry/assets/event-schema.json"
 ENGINE = os.environ.get("GODOT_BIN") or os.environ.get("GODOT_MONO_BIN") or shutil.which("godot") or shutil.which("godot4")
 
 
@@ -198,6 +200,40 @@ func _physics_process(_delta: float) -> void:
 """,
 }
 
+# A node that busy-waits 2 ms per frame and 40 ms on every 20th frame, then reads the engine's
+# Performance.TIME_PROCESS (what the harness does not rely on, SKILL.md gotchas).
+TIME_PROCESS = {
+    "time_process.gd": """extends SceneTree
+
+func _initialize() -> void:
+\tvar worker := Node.new()
+\tworker.set_script(load("res://time_worker.gd"))
+\troot.add_child.call_deferred(worker)
+""",
+    "time_worker.gd": """extends Node
+
+var _frame := 0
+var _start := 0
+var _busy_ms := 0.0
+
+
+func _ready() -> void:
+\t_start = Time.get_ticks_usec()
+\tprint("first=%.4f" % Performance.get_monitor(Performance.TIME_PROCESS))
+
+
+func _process(_delta: float) -> void:
+\tvar begin := Time.get_ticks_usec()
+\twhile Time.get_ticks_usec() - begin < (40000 if _frame % 20 == 19 else 2000):
+\t\tpass
+\t_busy_ms += (Time.get_ticks_usec() - begin) / 1000.0
+\t_frame += 1
+\tif Time.get_ticks_usec() - _start > 2200000:
+\t\tprint("monitor=%.2f mean=%.2f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, _busy_ms / _frame])
+\t\tget_tree().quit()
+""",
+}
+
 
 def report(*args):
     done = subprocess.run([sys.executable, str(REPORT), *map(str, args)], capture_output=True,
@@ -210,14 +246,51 @@ def events(path):
 
 
 def comparable(path):
-    """The run without wall-clock values: perf timings, hitches, wall_ms and the start time."""
+    """The run without wall-clock values: frame times, hitches, wall_ms, real_ms and the start time."""
     out = []
     for entry in events(path):
-        if entry["event"] in ("perf", "hitch"):
+        if entry["event"] in ("playtest_frames", "hitch"):
             continue
-        data = {k: v for k, v in entry["data"].items() if k not in ("wall_ms", "ts")}
+        data = {k: v for k, v in entry["data"].items() if k not in ("wall_ms", "real_ms", "ts")}
         out.append((entry["event"], entry["frame"], data))
     return out
+
+
+def contract_problems(run):
+    """Lines that break godot-telemetry's event contract (its event-schema.json): a core event
+    without a required data field or with the wrong type, or a bot-only event without playtest_."""
+    schema = json.loads(CONTRACT.read_text(encoding="utf-8"))
+    rules = {r["if"]["properties"]["event"]["const"]: r["then"]["properties"]["data"] for r in schema["allOf"]}
+    types = {"integer": int, "number": (int, float), "string": str, "null": type(None), "boolean": bool,
+             "array": list}
+    problems = []
+    for entry in run:
+        name, data, rule = entry["event"], entry["data"], rules.get(entry["event"])
+        if rule is None:
+            if name != "run_start" and not name.startswith("playtest_"):
+                problems.append(f"{name}: not a core event and no playtest_ prefix")
+            continue
+        for key in rule.get("required", []):
+            spec = rule["properties"].get(key, {})
+            allowed = spec.get("type", [])
+            allowed = [allowed] if isinstance(allowed, str) else allowed
+            value = data.get(key)
+            if key not in data:
+                problems.append(f"{name} seq {entry['seq']}: no {key}")
+            elif "enum" in spec and value not in spec["enum"]:
+                problems.append(f"{name} seq {entry['seq']}: {key}={value!r} not in {spec['enum']}")
+            elif allowed and (not isinstance(value, tuple(types[t] for t in allowed)) or
+                              (isinstance(value, bool) and "boolean" not in allowed)):
+                problems.append(f"{name} seq {entry['seq']}: {key}={value!r} is not {allowed}")
+            elif isinstance(value, (int, float)) and value < spec.get("minimum", value):
+                problems.append(f"{name} seq {entry['seq']}: {key}={value!r} under {spec['minimum']}")
+            elif isinstance(value, str) and len(value) > spec.get("maxLength", len(value)):
+                problems.append(f"{name} seq {entry['seq']}: {key} longer than {spec['maxLength']}")
+    return problems
+
+
+def ms(frames):
+    return int(frames * 1000 / 60)
 
 
 @unittest.skipUnless(ENGINE, "Godot required; set GODOT_BIN to run the bots")
@@ -234,6 +307,7 @@ class AgentPlaytestGdscript(unittest.TestCase):
         files["playtest_probe.gd"] = block("### 1. Expose an observation API")
         files["route.jsonl"] = block("### 3. A route, and replaying a run", "jsonl")
         files.update(JUST_PRESSED)
+        files.update(TIME_PROCESS)
         files["level.txt"] = OPEN
         for name in ("playtest_run.gd", "playtest_policies.gd"):
             files["playtest/" + name] = (SKILL / "assets" / name).read_text(encoding="utf-8")
@@ -263,16 +337,26 @@ class AgentPlaytestGdscript(unittest.TestCase):
     def test_route_reaches_the_goal_and_the_report_passes(self):
         code, log, out = self.play("open", "route", "--policy", "route", "--route", "res://route.jsonl")
         self.assertEqual(code, 0, log)
-        self.assertIn("PLAYTEST_END result=complete", log)
+        self.assertIn("PLAYTEST_END result=win reason=won", log)
         run = events(out)
         self.assertEqual(run[0]["event"], "run_start")
         self.assertEqual(run[0]["data"]["schema"], "godot-agent-playtest")
         self.assertTrue(run[0]["data"]["probe"])
         self.assertEqual([e["seq"] for e in run], list(range(len(run))))
-        for kind in ("input", "sample", "perf", "checkpoint", "level_end", "run_end"):
+        for kind in ("playtest_input", "playtest_sample", "playtest_frames", "level_start", "checkpoint",
+                     "level_end", "run_end"):
             self.assertIn(kind, self.kinds(out))
-        self.assertEqual(run[-1]["data"]["result"], "complete")
-        self.assertIsInstance(next(e for e in run if e["event"] == "perf")["data"]["frame_ms"][0], float)
+        self.assertEqual(contract_problems(run), [])
+        self.assertEqual((run[-1]["data"]["result"], run[-1]["data"]["reason"]), ("win", "won"), "telemetry's run results")
+        self.assertEqual(run[-1]["data"]["run_ms"], run[-1]["game_ms"])
+        self.assertIsInstance(next(e for e in run if e["event"] == "playtest_frames")["data"]["frame_ms"][0], float)
+        start, checkpoint, end = (next(e for e in run if e["event"] == kind)
+                                  for kind in ("level_start", "checkpoint", "level_end"))
+        self.assertEqual(start["data"]["attempt"], 1)
+        self.assertEqual(checkpoint["data"]["level_ms"], ms(checkpoint["frame"] - start["frame"]))
+        self.assertEqual((end["data"]["result"], end["data"]["attempt"], end["data"]["deaths"]), ("complete", 1, 0))
+        self.assertEqual(end["data"]["level_ms"], ms(end["frame"] - start["frame"]))
+        self.assertIsInstance(end["data"]["real_ms"], int)
         code, text = report(out, "--log", self.runs / "route.log")
         self.assertEqual(code, 0, text)
         self.assertIn("Functionality: PASS", text)
@@ -289,7 +373,7 @@ class AgentPlaytestGdscript(unittest.TestCase):
         self.assertGreater(events(self.runs / "random-a.jsonl")[-1]["data"]["cells"], 5, "the explorer moved around")
         for seed in ("3", "10"):                  # without turning away from walls, these pushed into one for 3 s
             code, log, out = self.play("open", f"walls-{seed}", "--policy", "random", "--seed", seed, "--time-limit", "15")
-            self.assertNotIn("stuck", self.kinds(out), f"seed {seed}: the explorer turns away from walls")
+            self.assertNotIn("playtest_stuck", self.kinds(out), f"seed {seed}: the explorer turns away from walls")
         code, log, out = self.play("open", "replay", "--policy", "route", "--route", str(self.runs / "random-a.jsonl"),
                                    "--seed", "7", "--time-limit", "15")
         self.assertEqual(code, 0, log)
@@ -299,13 +383,14 @@ class AgentPlaytestGdscript(unittest.TestCase):
 
     def test_goal_seeker_completes_and_flags_an_unreachable_goal(self):
         code, log, out = self.play("open", "seek", "--policy", "seek", "--time-limit", "20")
-        self.assertIn("PLAYTEST_END result=complete", log)
-        self.assertNotIn("stuck", self.kinds(out), "radius 14 keeps the seeker off wall corners")
+        self.assertIn("PLAYTEST_END result=win reason=won", log)
+        self.assertNotIn("playtest_stuck", self.kinds(out), "radius 14 keeps the seeker off wall corners")
         code, log, out = self.play("blocked", "seek-blocked", "--policy", "seek", "--time-limit", "20")
         self.assertEqual(code, 0, log)
-        unreachable = next(e for e in events(out) if e["event"] == "unreachable")
+        unreachable = next(e for e in events(out) if e["event"] == "playtest_unreachable")
         self.assertEqual(unreachable["data"]["to"], [336.0, 176.0])
-        self.assertEqual(events(out)[-1]["data"]["result"], "unreachable")
+        self.assertEqual((events(out)[-1]["data"]["result"], events(out)[-1]["data"]["reason"]), ("abandon", "unreachable"))
+        self.assertEqual(contract_problems(events(out)), [])
         code, text = report(out)
         self.assertEqual(code, 1, text)
         self.assertIn("Functionality: FAIL", text)
@@ -314,29 +399,41 @@ class AgentPlaytestGdscript(unittest.TestCase):
     def test_softlock_and_script_error_fail_the_report(self):
         self.play("trap", "trap", "--policy", "route", "--route", "res://route.jsonl", "--time-limit", "20")
         trap = self.kinds(self.runs / "trap.jsonl")
-        self.assertIn("stuck", trap)
-        self.assertIn("softlock", trap)
-        self.assertEqual(events(self.runs / "trap.jsonl")[-1]["data"]["result"], "softlock")
+        self.assertIn("playtest_stuck", trap)
+        self.assertIn("playtest_softlock", trap)
+        self.assertEqual(events(self.runs / "trap.jsonl")[-1]["data"]["reason"], "softlock")
         code, log, out = self.play("trap", "trap-random", "--policy", "random", "--seed", "1", "--time-limit", "120")
-        self.assertEqual(events(out)[-1]["data"]["result"], "softlock", "the explorer finds the trap on its own")
+        self.assertEqual(events(out)[-1]["data"]["reason"], "softlock", "the explorer finds the trap on its own")
         code, log, out = self.play("bug", "bug", "--policy", "route", "--route", "res://route.jsonl")
         error = next(e for e in events(out) if e["event"] == "error")
         self.assertEqual(error["data"]["kind"], "script")
         self.assertIn("queue_free", error["data"]["message"])
-        self.assertEqual(events(out)[-1]["data"]["result"], "complete", "the game kept running after the error")
+        bug_line = GAME["main.gd"].splitlines().index("\tmissing.queue_free()") + 1
+        self.assertEqual(error["data"]["source"], f"res://main.gd:{bug_line}", "telemetry's source field")
+        self.assertEqual(error["data"]["function"], "_on_bug")
+        self.assertEqual(contract_problems(events(out)), [])
+        self.assertEqual(events(out)[-1]["data"]["result"], "win", "the game kept running after the error")
         code, text = report(self.runs / "trap.jsonl", out, "--log", self.runs / "bug.log")
         self.assertEqual(code, 1, text)
         self.assertRegex(text, r"\[functionality\] softlock at \(\d+")
-        self.assertRegex(text, r"\[functionality\] script error x1: Cannot call method 'queue_free'")
+        self.assertRegex(text, r"\[functionality\] script error x1: Cannot call method 'queue_free'.* \(res://main\.gd:\d+\)")
         self.assertNotIn("error in the log", text, "the log error is the same one the run logged")
 
     def test_repeated_deaths_are_an_experience_proxy_warning(self):
         code, log, out = self.play("spikes", "spikes", "--policy", "route", "--route", "res://route.jsonl",
                                    "--time-limit", "8")
-        deaths = [e for e in events(out) if e["event"] == "death"]
+        run = events(out)
+        deaths = [e for e in run if e["event"] == "death"]
         self.assertGreaterEqual(len(deaths), 3)
         self.assertEqual(deaths[0]["data"]["cause"], "spikes")
         self.assertIn("pos", deaths[0]["data"])
+        self.assertEqual(contract_problems(run), [])
+        start = next(e for e in run if e["event"] == "level_start")
+        checkpoint = next(e for e in run if e["event"] == "checkpoint")
+        self.assertEqual((deaths[0]["data"]["attempt"], deaths[0]["data"]["checkpoint"]), (1, "144,176"))
+        self.assertEqual(deaths[0]["data"]["level_ms"], ms(deaths[0]["frame"] - start["frame"]))
+        self.assertEqual(deaths[0]["data"]["since_checkpoint_ms"], ms(deaths[0]["frame"] - checkpoint["frame"]))
+        self.assertEqual(run[-1]["data"]["deaths"], len(deaths))
         code, text = report(out)
         self.assertEqual(code, 0, text)
         self.assertIn("Experience:    WARN", text)
@@ -346,14 +443,14 @@ class AgentPlaytestGdscript(unittest.TestCase):
 
     def test_a_snag_is_escaped_and_reported_as_a_warning(self):
         route = self.runs / "down.jsonl"
-        route.write_text('{"event": "input", "frame": 0, "data": {"actions": ["move_down"]}}\n'
-                         '{"event": "input", "frame": 400, "data": {"actions": []}}\n', encoding="utf-8")
+        route.write_text('{"event": "playtest_input", "frame": 0, "data": {"actions": ["move_down"]}}\n'
+                         '{"event": "playtest_input", "frame": 400, "data": {"actions": []}}\n', encoding="utf-8")
         code, log, out = self.play("open", "snag", "--policy", "route", "--route", str(route), "--time-limit", "10")
         kinds = self.kinds(out)
-        self.assertIn("stuck", kinds)
-        self.assertIn("unstuck", kinds)
-        self.assertGreater(kinds.index("unstuck"), kinds.index("stuck"))
-        self.assertEqual(events(out)[-1]["data"]["result"], "route_end")
+        self.assertIn("playtest_stuck", kinds)
+        self.assertIn("playtest_unstuck", kinds)
+        self.assertGreater(kinds.index("playtest_unstuck"), kinds.index("playtest_stuck"))
+        self.assertEqual(events(out)[-1]["data"]["reason"], "route_end")
         code, text = report(out)
         self.assertEqual(code, 0, text)
         self.assertRegex(text, r"WARNING .*\[functionality\] snag at \(48, 18\d(\.\d+)?\): held move_down for 3\.0 s")
@@ -379,8 +476,8 @@ class AgentPlaytestGdscript(unittest.TestCase):
             scene.write_text(original, encoding="utf-8")
         run = events(out)
         self.assertFalse(run[0]["data"]["probe"])
-        self.assertEqual(run[-1]["data"]["result"], "time_limit")
-        self.assertIsInstance(next(e for e in run if e["event"] == "sample")["data"]["pos"], list)
+        self.assertEqual((run[-1]["data"]["result"], run[-1]["data"]["reason"]), ("abandon", "time_limit"))
+        self.assertIsInstance(next(e for e in run if e["event"] == "playtest_sample")["data"]["pos"], list)
         code, text = report(out)
         self.assertEqual(code, 0, text)
         self.assertIn("Experience:    N/A", text)
@@ -390,13 +487,21 @@ class AgentPlaytestGdscript(unittest.TestCase):
         code, log, out = self.play("open", "events", "--policy", "route", "--route", "res://route.jsonl",
                                    "--input", "event")
         self.assertEqual(events(out)[0]["data"]["input"], "event")
-        self.assertIn("PLAYTEST_END result=complete", log)
+        self.assertIn("PLAYTEST_END result=win reason=won", log)
 
     def test_just_pressed_lands_one_tick_after_the_press(self):
         done = subprocess.run([ENGINE, "--headless", "--path", str(self.project), "--fixed-fps", "60", "--script",
                                "res://just_pressed.gd"], capture_output=True, encoding="utf-8", timeout=60)
         self.assertIn("tick 5 pressed=true just=false", done.stdout)
         self.assertIn("tick 6 pressed=true just=true", done.stdout)
+
+    def test_time_process_holds_the_slowest_frame_of_the_last_second(self):
+        done = subprocess.run([ENGINE, "--headless", "--path", str(self.project), "--script", "res://time_process.gd"],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        self.assertIn("first=0.0000", done.stdout, "0.0 before the first refresh")
+        monitor, mean = map(float, re.search(r"monitor=([\d.]+) mean=([\d.]+)", done.stdout).groups())
+        self.assertLess(mean, 5.0)
+        self.assertGreaterEqual(monitor, 39.0, "the 40 ms frame, not the mean")
 
     def test_bad_options_exit_2(self):
         code, log, out = self.play("open", "bad", "--policy", "random", "--time-limt", "5")

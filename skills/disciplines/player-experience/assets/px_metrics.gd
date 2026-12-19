@@ -1,17 +1,21 @@
 ## Player-experience proxies computed from logged events (Godot 4.8). No nodes, no I/O.
 ## Copy to the project (for example res://px/px_metrics.gd). Events are flat Dictionaries in the
 ## order they were logged: {"event": name, "t": seconds since the session started, ...fields}.
-## references/signals.md lists every event, field and result key. If the project's telemetry
-## names the two keys differently, change NAME_KEY and TIME_KEY. Do not sort events by time:
-## two events with the same stamp (a death and its attempt_end) would swap.
+## references/signals.md lists every event, field and result key. godot-telemetry lines (schema
+## v1) become such records with from_telemetry(). Do not sort events by time: two events with the
+## same stamp (a death and its attempt_end) would swap.
 class_name PxMetrics
 extends RefCounted
 
 const NAME_KEY := "event"
 const TIME_KEY := "t"
 const OUTCOMES := ["success", "fail", "abandon"]
-const GAP_START := {"pause": "paused", "idle_start": "idle"}
-const GAP_END := {"resume": "paused", "idle_end": "idle"}
+const GAP_START := {"experience_pause": "paused", "experience_idle_start": "idle"}
+const GAP_END := {"experience_resume": "paused", "experience_idle_end": "idle"}
+const TELEMETRY_VERSION := 1
+const RESULT_OUTCOME := {"complete": "success", "fail": "fail", "quit": "abandon", "restart": "abandon"}
+const PAUSE_SOURCE := {"app_background": "app", "app_foreground": "app",
+		"experience_pause": "game", "experience_resume": "game"}
 
 
 ## Proxies for one session. par_s maps a segment id to the designer's target seconds for a first
@@ -50,7 +54,7 @@ static func session(events: Array, par_s := {}, quit_window_s := 60.0) -> Dictio
 			report.problems.append("time goes backwards at %s (t=%.3f)" % [event, t])
 		latest = maxf(latest, t)
 		var id: String = e.get("segment", open)
-		if id.is_empty() or not event in ["attempt_start", "attempt_end", "death", "hint_used"]:
+		if id.is_empty() or not event in ["attempt_start", "attempt_end", "death", "experience_hint"]:
 			continue
 		var s: Dictionary = segments.get_or_add(id, _new_segment())
 		match event:
@@ -78,7 +82,7 @@ static func session(events: Array, par_s := {}, quit_window_s := 60.0) -> Dictio
 				open = ""
 			"death":
 				s.deaths += 1
-			"hint_used":
+			"experience_hint":
 				s.hints += 1
 				if s.fails_before_first_hint < 0:
 					s.fails_before_first_hint = s.fails
@@ -133,16 +137,16 @@ static func survey(events: Array) -> Dictionary:
 	var items := {}
 	for e: Dictionary in events:
 		var event: String = e[NAME_KEY]
-		if not event in ["survey_shown", "survey_answer", "survey_skipped"]:
+		if not event in ["experience_survey_shown", "experience_survey_answer", "experience_survey_skipped"]:
 			continue
 		var s: Dictionary = items.get_or_add(e.get("item", ""),
 				{"shown": 0, "answered": 0, "skipped": 0, "response_rate": 0.0, "median": -1.0, "counts": {}})
 		match event:
-			"survey_shown":
+			"experience_survey_shown":
 				s.shown += 1
-			"survey_skipped":
+			"experience_survey_skipped":
 				s.skipped += 1
-			"survey_answer":
+			"experience_survey_answer":
 				s.answered += 1
 				var value := int(e.value)
 				s.counts[value] = s.counts.get(value, 0) + 1
@@ -157,6 +161,89 @@ static func survey(events: Array) -> Dictionary:
 			var middle := values.size() / 2.0
 			s.median = (values[ceili(middle) - 1] + values[floori(middle)]) / 2.0
 	return items
+
+
+## Records for session(), death_clusters() and survey() from godot-telemetry lines (schema v1),
+## each parsed from one JSONL line, in file order. data is flattened, t = t_ms / 1000 and the
+## envelope's level becomes segment; level_start/level_end become attempt_start/attempt_end;
+## death pos becomes x, y (and z); a hesitation becomes an experience_idle_start/_end pair (unless
+## IdleWatch lines are present) and app_background/app_foreground a pause. Lines that are not schema v1 events are skipped and
+## described in problems.
+static func from_telemetry(lines: Array, problems := []) -> Array[Dictionary]:
+	var valid: Array[Dictionary] = []
+	for i in lines.size():
+		var line: Variant = lines[i]
+		if not line is Dictionary or not line.get("event") is String \
+				or not typeof(line.get("t_ms")) in [TYPE_INT, TYPE_FLOAT] \
+				or not typeof(line.get("v")) in [TYPE_INT, TYPE_FLOAT]:
+			problems.append("line %d is not a telemetry event: skipped" % (i + 1))
+		elif line.v != TELEMETRY_VERSION:
+			problems.append("line %d has schema v%d, not v%d: skipped" % [i + 1, int(line.v), TELEMETRY_VERSION])
+		else:
+			valid.append(line)
+	# With IdleWatch lines in the stream, hesitation stays a plain record: no silence counted twice.
+	var idle_watch := valid.any(func(line: Dictionary) -> bool: return line.event == "experience_idle_start")
+	var records: Array[Dictionary] = []
+	var session: Variant = null
+	var holds := {}             # what keeps the game paused: "game" (pause menu), "app" (background)
+	var restarted := {}         # levels whose last attempt ended in "restart"
+	for line: Dictionary in valid:
+		if line.get("session") != session:      # a new session starts with nothing paused
+			session = line.get("session")
+			holds.clear()
+			restarted.clear()
+		var event: String = line.event
+		var t: float = line.t_ms / 1000.0
+		var record: Dictionary = line.data.duplicate() if line.get("data") is Dictionary else {}
+		if line.get("level") is String:
+			record["segment"] = line.level      # outside a level, data.segment (survey context) stays
+		var segment := str(record.get("segment", ""))
+		match event:
+			"session_start":
+				record["build"] = line.get("build", "")
+			"level_start":
+				event = "attempt_start"
+				# The schema has no "player chose this" flag: data.retry when the game passed it,
+				# else a start right after the player restarted the same level.
+				record["retry"] = record.get("retry", restarted.has(segment))
+				restarted.erase(segment)
+			"level_end":
+				event = "attempt_end"
+				var result := str(record.get("result", ""))
+				record["outcome"] = RESULT_OUTCOME.get(result, result)  # session() reports others
+				if result == "restart":
+					restarted[segment] = true
+			"death":
+				var pos: Variant = record.get("pos")
+				record.erase("pos")
+				if pos is Array:
+					for axis in mini(pos.size(), 3):
+						if typeof(pos[axis]) in [TYPE_INT, TYPE_FLOAT]:     # null when not finite
+							record[["x", "y", "z"][axis]] = pos[axis]
+			"hesitation":
+				if not idle_watch:
+					# Written when the silence ends: the start is backdated by the whole silence.
+					var start := record.duplicate()
+					start["after_s"] = float(record.get("idle_ms", 0.0)) / 1000.0
+					records.append(_record("experience_idle_start", t, start))
+					event = "experience_idle_end"
+			"app_background", "app_foreground", "experience_pause", "experience_resume":
+				var was_paused := not holds.is_empty()
+				if event in ["app_background", "experience_pause"]:
+					holds[PAUSE_SOURCE[event]] = true
+				else:
+					holds.erase(PAUSE_SOURCE[event])
+				if was_paused != holds.is_empty():
+					continue                    # no change: still held, or nothing was paused
+				event = "experience_resume" if was_paused else "experience_pause"
+		records.append(_record(event, t, record))
+	return records
+
+
+static func _record(event: String, t: float, fields: Dictionary) -> Dictionary:
+	fields[NAME_KEY] = event
+	fields[TIME_KEY] = t
+	return fields
 
 
 static func _new_segment() -> Dictionary:
@@ -190,7 +277,7 @@ static func _gaps(events: Array, start: float, end: float) -> Array:
 		var event: String = e[NAME_KEY]
 		var t: float = e[TIME_KEY]
 		if GAP_START.has(event) and not open.has(GAP_START[event]):
-			# idle_start is logged after_s seconds into the quiet stretch, so it starts earlier
+			# experience_idle_start is logged after_s seconds into the quiet stretch, so it starts earlier
 			open[GAP_START[event]] = maxf(start, t - float(e.get("after_s", 0.0)))
 		elif GAP_END.has(event) and open.has(GAP_END[event]):
 			var kind: String = GAP_END[event]

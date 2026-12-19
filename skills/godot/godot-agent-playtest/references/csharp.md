@@ -16,7 +16,7 @@ Copy these from this skill's `assets/` to `res://playtest/` and run `dotnet buil
 |---|---|---|
 | `playtest_run.gd` | `PlaytestRun.cs` | the `SceneTree` script: options, observation, stuck and softlock watch, frame timing, JSONL log |
 | `playtest_policies.gd` | `PlaytestPolicies.cs` | `PlaytestOptions`, `PlaytestPolicy` and the route, random and seek policies (plain C# classes) |
-| `ErrorCatcher` (inner class) | `PlaytestErrorCatcher.cs` | the `Logger` that turns engine and script errors into `error` events |
+| `ErrorCatcher` (inner class) | `PlaytestErrorCatcher.cs` | the `Logger` that turns engine and script errors into `error` events (`kind`, `message`, `source`, `function`) |
 
 Policies are plain C# classes, not nodes: derive from `PlaytestPolicy`, override `Decide()`, and
 add the name to `PlaytestPolicy.Create()`. The harness finds the probe's `Observe()` or
@@ -47,7 +47,7 @@ public partial class PlaytestProbe : Node
         ["status"] = Status,
     };
 
-    /// <summary>The game calls this for what a playtest should count: death, checkpoint, level_end, near_miss.</summary>
+    /// <summary>The game calls this for what a playtest should count: level_start, checkpoint, death, level_end.</summary>
     public void Report(string eventName, Godot.Collections.Dictionary data = null) =>
         EmitSignal(SignalName.GameEvent, eventName, data ?? new Godot.Collections.Dictionary());
 }
@@ -81,7 +81,9 @@ whichever harness wrote it, replay with `--policy route --route PATH --seed N`.
 
 The same command and output as `SKILL.md`: `python3 scripts/playtest_report.py /tmp/runs --log
 /tmp/runs/random-7.log`. An unhandled C# exception in game code reaches the harness's logger
-as an `error` event, so the report lists it under Functionality.
+as an `error` event, so the report lists it under Functionality. Its `source` is the Godot
+glue that logged the exception (`ExceptionUtils.cs`), as in `godot-telemetry`, which takes only
+`res://` frames; the game's file and line are in the stack trace at the start of `message`.
 
 ## C# gotchas
 

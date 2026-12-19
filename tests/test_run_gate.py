@@ -216,6 +216,24 @@ class RunGateCliTests(unittest.TestCase):
         self.assertRegex(out, r"(?m)^cs-tests\s+skip: no res://tests/GodotTestRunner\.cs")
         self.assertRegex(out, r"(?m)^smoke\s+res://main\.tscn")
 
+    def test_a_copy_in_tools_finds_the_checkers_copied_next_to_it(self):
+        # The CI template copies the gate and both checkers into the game's tools/ folder.
+        with tempfile.TemporaryDirectory() as directory:
+            write_project(directory, game_files())
+            tools = Path(directory) / "tools"
+            tools.mkdir()
+            shutil.copy(GATE, tools / "run_gate.py")
+            done = subprocess.run([sys.executable, str(tools / "run_gate.py"), directory, "--list"],
+                                  capture_output=True, encoding="utf-8", timeout=60)
+            self.assertRegex(done.stdout, r"(?m)^static\s+skip: no check_godot_project\.py", done.stdout)
+            self.assertRegex(done.stdout, r"(?m)^compile\s+skip: no check_scripts_compile\.gd", done.stdout)
+            shutil.copy(ROOT / "skills/godot/godot-nodes-scenes/scripts/check_godot_project.py", tools)
+            shutil.copy(ROOT / "skills/godot/godot-gdscript/assets/check_scripts_compile.gd", tools)
+            done = subprocess.run([sys.executable, str(tools / "run_gate.py"), directory, "--list"],
+                                  capture_output=True, encoding="utf-8", timeout=60)
+            self.assertRegex(done.stdout, r"(?m)^static\s+\S*tools/check_godot_project\.py", done.stdout)
+            self.assertRegex(done.stdout, r"(?m)^compile\s+\S*tools/check_scripts_compile\.gd", done.stdout)
+
     def test_missing_godot_binary_is_exit_2(self):
         with tempfile.TemporaryDirectory() as directory:
             write_project(directory, {"project.godot": "config_version=5\n"})
@@ -341,7 +359,42 @@ class RunGateGdscriptTests(unittest.TestCase):
             self.assertIn("Results: 3 passed, 0 failed", log)
             code, log = runner("--filter", "nothing_matches")
             self.assertEqual(code, 1, log)
-            self.assertIn("no test_* methods", log)
+            self.assertIn("no test_* method or standalone check", log)
+
+    def test_runner_runs_standalone_scenetree_checks(self):
+        # The form other Godot skills ship: extends SceneTree, run with --script, judged by its exit code.
+        files = {
+            "project.godot": "config_version=5\n",
+            "tests/test_runner.gd": RUNNER.read_text(encoding="utf-8"),
+            "tests/test_unit.gd": "extends RefCounted\n\nfunc test_sync(t) -> void:\n\tt.equal(4, 2 + 2, \"adds\")\n",
+            "tests/test_check_ok.gd": "extends SceneTree\n\nfunc _initialize() -> void:\n\tprint(\"all good\")\n\tquit(0)\n",
+            "tests/test_check_fails.gd": ("extends SceneTree\n\nfunc _initialize() -> void:\n"
+                                          "\tpush_error(\"door stayed shut\")\n\tquit(1)\n"),
+            "tests/test_check_silent.gd": ("extends SceneTree\n\nfunc _initialize() -> void:\n\t_boom()\n\tquit(0)\n\n"
+                                           "func _boom() -> void:\n\tvar missing = null\n\tmissing.call(\"boom\")\n"),
+            "tests/test_check_hangs.gd": "extends SceneTree\n\nfunc _initialize() -> void:\n\tpass\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            write_project(directory, files)
+            subprocess.run([ENGINE, "--headless", "--path", directory, "--import"], capture_output=True, timeout=120)
+
+            def runner(*args):
+                done = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "res://tests/test_runner.gd",
+                                       "--", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=180)
+                return done.returncode, done.stdout + done.stderr
+
+            code, log = runner("--timeout", "1")
+            self.assertEqual(code, 1, log)
+            self.assertIn("Results: 2 passed, 3 failed", log)
+            self.assertIn("PASS test_check_ok (standalone)", log)
+            self.assertIn("PASS test_unit::test_sync", log)
+            self.assertRegex(log, r"FAIL test_check_fails \(standalone\): exit code 1; ERROR: door stayed shut")
+            self.assertRegex(log, r"FAIL test_check_silent \(standalone\): SCRIPT ERROR: .*Invalid call")
+            self.assertIn("FAIL test_check_hangs (standalone): timed out after 21.0 s", log)
+            self.assertNotRegex(log, r"(?m)^ERROR:", "the runner itself logged an error")
+            code, log = runner("--filter", "check_ok")
+            self.assertEqual(code, 0, log)
+            self.assertIn("Results: 1 passed, 0 failed", log)
 
 
 if __name__ == "__main__":

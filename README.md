@@ -11,7 +11,7 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[89 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[94 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
@@ -59,7 +59,7 @@ Open-source game development skills for AI coding agents. Created and maintained
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-89%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-94%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/gamedev-skills/awesome-gamedev-agent-skills)](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -268,12 +268,12 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-89 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+94 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
 
-#### Godot — 23 ([`skills/godot/`](skills/godot/)) · Godot 4.8
+#### Godot — 25 ([`skills/godot/`](skills/godot/)) · Godot 4.8
 
 | Skill | Scope |
 |-------|-------|
@@ -299,6 +299,8 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-particles`](skills/godot/godot-particles/SKILL.md) | `GPUParticles`/`CPUParticles` 2D and 3D: one-shot bursts, pools, sub-emitters, collision, trails, CPU fallback, headless setup check |
 | [`godot-localization`](skills/godot/godot-localization/SKILL.md) | `tr()`/`tr_n()`, CSV and gettext translations, language switching, pseudolocalization, fonts and right-to-left, missing-key check |
 | [`godot-dev-cycle`](skills/godot/godot-dev-cycle/SKILL.md) | Test-first iterations in GDScript or C#: one element per step, a discovering GDScript test runner, a gate script (build, import, compile, tests, smoke run), element test recipes, CI template |
+| [`godot-telemetry`](skills/godot/godot-telemetry/SKILL.md) | Gameplay telemetry in GDScript or C#: versioned JSONL events in `user://` with consent, sampling and flush on quit, a frame-time sampler, and an analyzer for per-level funnels, deaths, quits and hitches |
+| [`godot-agent-playtest`](skills/godot/godot-agent-playtest/SKILL.md) | Bots that play the game headless in GDScript or C#: route replay, seeded explorer, navigation goal seeker, stuck and softlock detection, JSONL run log, a report with performance, functionality and experience-proxy verdicts |
 | [`godot-state-machines`](skills/godot/godot-state-machines/SKILL.md) | `enum` and node-based state machines: enter/exit, queued transitions, player states, pushdown and nested states, game flow, headless checker |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
@@ -361,7 +363,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`roblox-studio-workflow`](skills/other-engines/roblox-studio-workflow/SKILL.md) | Safe edits to an existing place or Rojo project, proven with the right test mode or Studio MCP |
 | [`roblox-simulator-economy`](skills/other-engines/roblox-simulator-economy/SKILL.md) | Simulator/tycoon/idle economy: cost curves, income per second, rebirth pacing, big numbers, paid-egg odds (Lune 0.11.2 calculator) |
 
-### Disciplines — 16 ([`skills/disciplines/`](skills/disciplines/))
+### Disciplines — 18 ([`skills/disciplines/`](skills/disciplines/))
 
 Cross-engine techniques for design and implementation.
 
@@ -371,6 +373,8 @@ Cross-engine techniques for design and implementation.
 | [`game-visuals`](skills/disciplines/game-visuals/SKILL.md) | Plain-language art direction turned into lighting, reflections, particles and effects that suit the device |
 | [`game-ai`](skills/disciplines/game-ai/SKILL.md) | Enemy and NPC AI: choosing FSM, BT, utility or GOAP; perception, steering, A* pathfinding |
 | [`ai-behavior-trees-utility-ai`](skills/disciplines/ai-behavior-trees-utility-ai/SKILL.md) | Engine-neutral behavior tree and utility AI code: Blackboard, reactive composites, decorators, response curves |
+| [`player-experience`](skills/disciplines/player-experience/SKILL.md) | Player-experience checks, telemetry proxies and in-game micro-surveys, with reward ethics |
+| [`adaptive-difficulty`](skills/disciplines/adaptive-difficulty/SKILL.md) | Whether and how to adapt challenge; a bounded difficulty director with hysteresis, per-level Resources and logged changes |
 | [`procedural-gen`](skills/disciplines/procedural-gen/SKILL.md) | Seeded RNG, dungeon layouts, wave function collapse, noise terrain, loot tables |
 | [`dialogue-systems`](skills/disciplines/dialogue-systems/SKILL.md) | Branching dialogue with Ink, Yarn Spinner or a JSON graph: choices, conditions, variables, localization IDs |
 | [`save-systems`](skills/disciplines/save-systems/SKILL.md) | What to serialize, slots and autosave, atomic writes, versioned migration |
@@ -384,7 +388,7 @@ Cross-engine techniques for design and implementation.
 | [`camera-systems`](skills/disciplines/camera-systems/SKILL.md) | 2D follow with deadzone and look-ahead, third-person orbit, first-person look, split-screen |
 | [`performance-optimization`](skills/disciplines/performance-optimization/SKILL.md) | Measure first: CPU- vs GPU-bound, then the biggest fix (draw calls, pooling, GC spikes) |
 
-### Genres — 9 ([`skills/genres/`](skills/genres/))
+### Genres — 10 ([`skills/genres/`](skills/genres/))
 
 Genre guides that build on the engine and discipline skills instead of repeating them.
 
@@ -397,6 +401,7 @@ Genre guides that build on the engine and discipline skills instead of repeating
 | [`tower-defense`](skills/genres/tower-defense/SKILL.md) | Lane and maze pathing, wave pacing, targeting, armoured and flying counters, gold economy, wave-curve checker |
 | [`card-game`](skills/genres/card-game/SKILL.md) | Cards as data with one effect interpreter, deck zones, trigger stack, seeded shuffles, roguelike deckbuilders |
 | [`visual-novel`](skills/genres/visual-novel/SKILL.md) | Routes and endings, save-anywhere, backlog, skip-read-only, typewriter text (Ren'Py or any engine) |
+| [`interactive-drama`](skills/genres/interactive-drama/SKILL.md) | Cinematic choice-driven dramas in Godot (GDScript and C#): beat graph in JSON, timed choices, fail-forward QTEs, flowchart, mid-branch saves and a path-coverage checker |
 | [`survival-crafting`](skills/genres/survival-crafting/SKILL.md) | Gathering, recipes and tech trees, carry weight, spoilage, needs, base building |
 | [`puzzle`](skills/genres/puzzle/SKILL.md) | Match-3 cascades, Sokoban, unique-solution grids, exact undo, solver-checked levels |
 
@@ -464,7 +469,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        89 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        94 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results

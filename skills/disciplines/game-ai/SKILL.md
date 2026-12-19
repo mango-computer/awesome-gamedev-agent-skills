@@ -4,8 +4,9 @@ description: >
   Designs engine-neutral enemy and NPC AI: picks FSM, behavior tree, utility or GOAP, and builds
   perception, steering and A* pathfinding. Use for patrol and chase, "find a path to the player",
   agents stuck on corners or AI that sees through walls. Not for BT or utility code
-  (`ai-behavior-trees-utility-ai`), Godot state machine nodes (`godot-state-machines`), Unreal AI
-  (`unreal-behavior-trees`) or Unity NavMesh (`unity-navmesh`).
+  (`ai-behavior-trees-utility-ai`), Godot state machine nodes (`godot-state-machines`), Godot
+  navigation nodes (`godot-navigation`), Unreal AI (`unreal-behavior-trees`) or Unity NavMesh
+  (`unity-navmesh`).
 ---
 
 # Game AI architecture
@@ -121,6 +122,7 @@ the `RefCounted` machine in this skill's reference suits many agents without a n
 
 - `ai-behavior-trees-utility-ai`: BT and utility runtimes once the model is chosen.
 - `godot-state-machines`: the chosen FSM as Godot `StateMachine`/`State` nodes, with a checker.
+- `godot-navigation`: `NavigationAgent2D/3D`, baked navmeshes and `AStarGrid2D` paths in Godot.
 - `unity-navmesh`, `unreal-behavior-trees`: engine navigation and AI assets.
 - `physics-tuning`: agent radius, movement and collision response.
 - `procedural-gen`: the level graph the AI navigates.

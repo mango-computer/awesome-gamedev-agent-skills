@@ -44,7 +44,7 @@ replacing a file. Never experiment on the player's only copy.
 | Project | Useful first check | Evidence beyond boot |
 |---|---|---|
 | Browser, Phaser, PixiJS, three.js | Browser driver against the local project server, or the `web-game-playtest` runner with `--file` for standalone HTML. | Drive keys, taps or a continuous drag. Match a score or state change to a screenshot. Try `--video` for a silent replay of a tricky transition. |
-| Godot | `godot --headless --path . --import` and the project's test runner. | Read stderr even on exit 0. Drive actions through physics ticks. Capture the real renderer for visuals. |
+| Godot | `godot-dev-cycle`'s `run_gate.py` (build, import, compile, tests, smoke run), or `godot --headless --path . --import` and the project's test runner. | Read stderr even on exit 0. Drive actions through physics ticks, or let `godot-agent-playtest` bots play whole runs and report softlocks and frame times. Capture the real renderer for visuals. |
 | Unity | Run the project's PlayMode tests or use its connected editor. | Check frame count advances before sampling movement. Inspect fresh test XML and console errors. |
 | Unreal | Run the project's automation test filter with the matching Editor. | Verify a nonzero test count. Use a rendered Play In Editor or packaged run for camera and materials. |
 | Roblox | Use Studio Test or an existing Studio connection. | Exercise the client UI and inspect server state. Use Server & Clients for shared results. |

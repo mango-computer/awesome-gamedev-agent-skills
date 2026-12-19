@@ -1,11 +1,12 @@
 # adaptive-difficulty in C# (Godot 4.8 .NET)
 
-Every pattern from `SKILL.md` in C#, under the same headings. Read this when the project has a
-`.csproj` next to `project.godot`. Targets Godot 4.8 .NET with .NET 10; run `dotnet build`
-before every headless run, because Godot loads the last compiled assembly.
+Every pattern from `SKILL.md` in C#, under the same headings, plus the telemetry sink from
+`references/signals-and-events.md`. Read this when the project has a `.csproj` next to
+`project.godot`. Targets Godot 4.8 .NET with .NET 10; run `dotnet build` before every headless
+run, because Godot loads the last compiled assembly.
 
 Contents: templates · 1. a level's profile as a Resource · 2. one encounter is one attempt ·
-3. prove it with simulated players · C# gotchas
+3. prove it with simulated players · the telemetry sink · C# gotchas
 
 ## Templates
 
@@ -25,7 +26,9 @@ templates member for member:
 | signals `event_logged`, `difficulty_changed`, `assist_suggested` | `EventLogged`, `DifficultyChanged`, `AssistSuggested` (`[Signal]`) |
 
 Events are `Godot.Collections.Dictionary` objects with the same snake_case keys and string
-values as the GDScript ones, so one telemetry sink reads both.
+values as the GDScript ones, so one telemetry reader reads both. `Level` is logged as
+`difficulty` (and `from`, `to`), because `level` in the telemetry envelope is the level id, and
+`PlayTime` (seconds) as `play_ms`, a `long` of milliseconds like every telemetry `*_ms` field.
 
 ## 1. A level's profile as a Resource
 
@@ -116,7 +119,7 @@ public partial class Encounter : Node
     {
         Difficulty.RecordAttempt(cleared, _damageTaken / PlayerMaxHealth, new Godot.Collections.Dictionary
         {
-            ["duration_s"] = Difficulty.PlayTime - _startedAt,
+            ["duration_ms"] = Mathf.RoundToInt((Difficulty.PlayTime - _startedAt) * 1000.0),
             ["enemy_count"] = EnemyCount,
         });
     }
@@ -195,9 +198,9 @@ public class DifficultyDirectorTests
         {
             foreach (GodotDictionary e in Play(t, trueSkill, 120, 4).Events)
             {
-                double level = (double)(e.ContainsKey("to") ? e["to"] : e["level"]);
-                t.Check(level >= profile.MinLevel && level <= profile.MaxLevel,
-                    $"skill {trueSkill:F2}: level {level:F3} out of bounds");
+                double difficulty = (double)(e.ContainsKey("to") ? e["to"] : e["difficulty"]);
+                t.Check(difficulty >= profile.MinLevel && difficulty <= profile.MaxLevel,
+                    $"skill {trueSkill:F2}: difficulty {difficulty:F3} out of bounds");
                 if (!e.ContainsKey("knobs"))
                     continue;
                 foreach (var (id, value) in e["knobs"].AsGodotDictionary())
@@ -220,7 +223,7 @@ public class DifficultyDirectorTests
             foreach (ulong seed in new ulong[] { 1, 2, 3 })
             {
                 List<GodotDictionary> changes = OfType(Play(t, trueSkill, 160, seed), "difficulty_adjusted");
-                int late = changes.Count(e => (double)e["play_time"] > 80 * AttemptSeconds);
+                int late = changes.Count(e => (long)e["play_ms"] > 80 * AttemptSeconds * 1000);
                 int reversals = 0;
                 for (int i = 1; i < changes.Count; i++)
                 {
@@ -237,6 +240,36 @@ public class DifficultyDirectorTests
 }
 ```
 
+## The telemetry sink
+
+One `Telemetry.Track()` line per director event, as in `references/signals-and-events.md`: the
+`event` key, with its `difficulty_` prefix, becomes the envelope's event name and the other keys
+become `data`. Register it as an autoload after `Telemetry` (`godot-telemetry`'s `Telemetry.cs`)
+and `Difficulty`.
+
+```csharp
+// DifficultyTelemetry.cs: one telemetry line per director event.
+using Godot;
+using GodotDictionary = Godot.Collections.Dictionary;
+
+public partial class DifficultyTelemetry : Node
+{
+    public override void _Ready() =>
+        GetNode<DifficultyDirector>("/root/Difficulty").EventLogged += OnEventLogged;
+
+    private void OnEventLogged(GodotDictionary loggedEvent)
+    {
+        GodotDictionary fields = loggedEvent.Duplicate();   // the director keeps the original in Events
+        fields.Remove("event");                             // the name goes in the envelope, not in data
+        Telemetry.Instance.Track((string)loggedEvent["event"], fields);
+    }
+}
+```
+
+The game records the player's answer to an offer itself, with
+`Telemetry.Instance.Track("difficulty_assist_answered", ...)` and the fields `accepted` (bool)
+and `assist` (string).
+
 ## C# gotchas
 
 - **A profile `.tres` loads but every value is the default** → the file uses the GDScript
@@ -251,3 +284,5 @@ public class DifficultyDirectorTests
   `AsGodotDictionary()` for `signals` and `knobs`.
 - **A change to the director does nothing in a headless run** → the run loaded the previous
   assembly. Run `dotnet build` first; Godot never compiles C# by itself in `--headless`.
+- **The director's `Events` lose their `"event"` key** → the sink removed it from the
+  dictionary it received, which is the one stored in `Events`. Remove it from a `Duplicate()`.

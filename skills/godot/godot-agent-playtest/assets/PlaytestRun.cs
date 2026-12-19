@@ -13,7 +13,9 @@
 //
 // The game exposes a node in group "playtest_probe" with Observe() (or observe()) returning a
 // Dictionary and a GameEvent (or game_event) signal. Without one, the bot reads the position of
-// the first node in group "player". Exit code: 0 once run_end is written; 2 when the run cannot start.
+// the first node in group "player". Events follow godot-telemetry's event contract: core names carry
+// its fields, bot-only events start with playtest_ (references/run-events.md).
+// Exit code: 0 once run_end is written; 2 when the run cannot start.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,15 +33,19 @@ public partial class PlaytestRun : SceneTree
     private readonly PlaytestErrorCatcher _catcher = new();
     private readonly List<double> _frameMs = new();
     private readonly Dictionary<string, int> _visited = new();
+    private readonly Dictionary<string, int> _attempts = new();  // the game's level_start events per level id
     private PlaytestPolicy _policy;
     private FileAccess _file;
     private int _seq, _frame, _deaths, _errors, _anchorFrame, _escapeFrame;
-    private ulong _startUsec, _lastUsec;
+    private int _attempt = 1;                                // until the game's first level_start, the run is attempt 1
+    private int _levelFrame, _levelDeaths, _checkpointFrame;
+    private ulong _startUsec, _lastUsec, _levelUsec;
     private string[] _held = Array.Empty<string>();
     private Node _probe;
     private Variant _pos;                                    // Nil when the player's position is unknown
     private Variant _anchor;                                 // where the player was when it last moved
     private Variant _escapeFrom;                             // set while trying every direction to get unstuck
+    private Variant _checkpoint;                             // id of the last checkpoint since the level started
     private bool _ended;
 
     private int Ticks => Engine.PhysicsTicksPerSecond;
@@ -83,7 +89,7 @@ public partial class PlaytestRun : SceneTree
         Node scene = packed.Instantiate();
         Root.AddChild(scene);
         CurrentScene = scene;
-        _startUsec = _lastUsec = Time.GetTicksUsec();
+        _startUsec = _lastUsec = _levelUsec = Time.GetTicksUsec();
         PhysicsFrame += Tick;                                 // raised before any node's _PhysicsProcess()
         ProcessFrame += MeasureFrame;
         Log("run_start", new GodotDictionary
@@ -110,12 +116,12 @@ public partial class PlaytestRun : SceneTree
         }
         string status = obs.TryGetValue("status", out Variant s) ? s.AsString() : "playing";
         if (_frame % 30 == 0)
-            Log("sample", new GodotDictionary { ["pos"] = _pos, ["status"] = status, ["cells"] = _visited.Count });
+            Log("playtest_sample", new GodotDictionary { ["pos"] = _pos, ["status"] = status, ["cells"] = _visited.Count });
         if (_frame > 0 && _frame % Ticks == 0)
             LogPerf();
         if (status == "won" || status == "lost")
         {
-            End(status == "won" ? "complete" : "fail");
+            End(status);
             return;
         }
         if (_frame >= (int)(_options.TimeLimit * Ticks))
@@ -129,7 +135,7 @@ public partial class PlaytestRun : SceneTree
         if (_policy.Problem.Count > 0)
         {
             string kind = _policy.Problem["kind"].AsString();
-            Log(kind, _policy.Problem);
+            Log("playtest_" + kind, _policy.Problem);
             End(kind);
             return;
         }
@@ -170,13 +176,47 @@ public partial class PlaytestRun : SceneTree
         return _probe;
     }
 
+    /// <summary>Logs a game event. For the telemetry core events it adds the contract's fields the game did
+    /// not send, counted from the game's own level_start and checkpoint events.</summary>
     private void OnGameEvent(string eventName, GodotDictionary data)
     {
         GodotDictionary payload = data.Duplicate();
         if (!payload.ContainsKey("pos") && _pos.VariantType != Variant.Type.Nil)
             payload["pos"] = _pos;
-        if (eventName == "death")
-            _deaths++;
+        switch (eventName)
+        {
+            case "level_start":
+                string level = data.TryGetValue("level", out Variant id) ? id.AsString() : "";
+                _attempts[level] = _attempts.GetValueOrDefault(level) + 1;
+                payload.Merge(new GodotDictionary { ["attempt"] = _attempts[level] });   // Merge() keeps what the game sent
+                _attempt = payload["attempt"].AsInt32();
+                _levelFrame = _checkpointFrame = _frame;
+                _levelUsec = Time.GetTicksUsec();
+                _levelDeaths = 0;
+                _checkpoint = default;
+                break;
+            case "checkpoint":
+                _checkpoint = data.TryGetValue("id", out Variant checkpoint) ? checkpoint : default;
+                _checkpointFrame = _frame;
+                payload.Merge(new GodotDictionary { ["level_ms"] = Ms(_frame - _levelFrame) });
+                break;
+            case "death":
+                _deaths++;
+                _levelDeaths++;
+                payload.Merge(new GodotDictionary
+                {
+                    ["attempt"] = _attempt, ["level_ms"] = Ms(_frame - _levelFrame),
+                    ["since_checkpoint_ms"] = Ms(_frame - _checkpointFrame), ["checkpoint"] = _checkpoint,
+                });
+                break;
+            case "level_end":
+                payload.Merge(new GodotDictionary
+                {
+                    ["attempt"] = _attempt, ["level_ms"] = Ms(_frame - _levelFrame),
+                    ["real_ms"] = (long)((Time.GetTicksUsec() - _levelUsec) / 1000), ["deaths"] = _levelDeaths,
+                });
+                break;
+        }
         Log(eventName, payload);
     }
 
@@ -192,7 +232,7 @@ public partial class PlaytestRun : SceneTree
         foreach (string action in sorted.Except(_held))
             Send(action, true);
         _held = sorted;
-        Log("input", new GodotDictionary { ["actions"] = ToArray(sorted) });
+        Log("playtest_input", new GodotDictionary { ["actions"] = ToArray(sorted) });
     }
 
     private void Send(string action, bool pressed)
@@ -219,7 +259,7 @@ public partial class PlaytestRun : SceneTree
         }
         else if (_frame - _anchorFrame >= (int)(_options.StuckSeconds * Ticks))
         {
-            Log("stuck", new GodotDictionary { ["pos"] = _pos, ["actions"] = ToArray(_held), ["seconds"] = _options.StuckSeconds });
+            Log("playtest_stuck", new GodotDictionary { ["pos"] = _pos, ["actions"] = ToArray(_held), ["seconds"] = _options.StuckSeconds });
             _escapeFrom = _pos;
             _escapeFrame = _frame;
         }
@@ -234,7 +274,7 @@ public partial class PlaytestRun : SceneTree
         if (_pos.VariantType != Variant.Type.Nil
             && Distance(_escapeFrom, _pos) > Math.Max(_options.Cell, _options.StuckRadius * 2.0))
         {
-            Log("unstuck", new GodotDictionary { ["pos"] = _pos, ["seconds"] = seconds });
+            Log("playtest_unstuck", new GodotDictionary { ["pos"] = _pos, ["seconds"] = seconds });
             _escapeFrom = default;
             _anchor = _pos;
             _anchorFrame = _frame;
@@ -243,7 +283,7 @@ public partial class PlaytestRun : SceneTree
         int attempt = elapsed / EscapeHold;
         if (attempt >= 8)
         {
-            Log("softlock", new GodotDictionary { ["pos"] = _pos, ["seconds"] = seconds });
+            Log("playtest_softlock", new GodotDictionary { ["pos"] = _pos, ["seconds"] = seconds });
             End("softlock");
             return Array.Empty<string>();
         }
@@ -270,7 +310,7 @@ public partial class PlaytestRun : SceneTree
         foreach (double ms in _frameMs)
             values.Add(Mathf.Snapped(ms, 0.001));
         _frameMs.Clear();
-        Log("perf", new GodotDictionary
+        Log("playtest_frames", new GodotDictionary
         {
             ["frame_ms"] = values,
             ["mem_static"] = (long)OS.GetStaticMemoryUsage(),   // bytes; 0 in release exports
@@ -289,7 +329,7 @@ public partial class PlaytestRun : SceneTree
             _errors++;
             Log("error", new GodotDictionary
             {
-                ["message"] = error.Message, ["file"] = error.File, ["line"] = error.Line, ["kind"] = error.Kind,
+                ["kind"] = error.Kind, ["message"] = error.Message, ["source"] = error.Source, ["function"] = error.Function,
             });
         }
     }
@@ -299,31 +339,38 @@ public partial class PlaytestRun : SceneTree
         var line = new GodotDictionary
         {
             ["v"] = LogVersion, ["event"] = eventName, ["seq"] = _seq, ["run"] = _options.Run, ["frame"] = _frame,
-            ["game_ms"] = (long)(_frame * 1000.0 / Ticks), ["data"] = Plain(data),
+            ["game_ms"] = Ms(_frame), ["data"] = Plain(data),
         };
         _file.StoreLine(Json.Stringify(line, "", false));
         _file.Flush();                                       // a crash keeps every line written so far
         _seq++;
     }
 
-    private void End(string result)
+    /// <summary>reason: the probe's status (won, lost) or why the bot stopped (time_limit, route_end, softlock,
+    /// unreachable, no_goal). result takes godot-telemetry's run results: win, lose, or abandon.</summary>
+    private void End(string reason)
     {
         if (_ended)
             return;
+        string result = reason switch { "won" => "win", "lost" => "lose", _ => "abandon" };
         Hold(Array.Empty<string>());
         DrainErrors();
         LogPerf();
         Log("run_end", new GodotDictionary
         {
-            ["result"] = result, ["frames"] = _frame, ["pos"] = _pos, ["cells"] = _visited.Count, ["deaths"] = _deaths,
-            ["errors"] = _errors, ["wall_ms"] = (long)((Time.GetTicksUsec() - _startUsec) / 1000),
+            ["result"] = result, ["run_ms"] = Ms(_frame), ["reason"] = reason, ["frames"] = _frame, ["pos"] = _pos,
+            ["cells"] = _visited.Count, ["deaths"] = _deaths, ["errors"] = _errors,
+            ["wall_ms"] = (long)((Time.GetTicksUsec() - _startUsec) / 1000),
         });
         _ended = true;
         _file.Close();
         OS.RemoveLogger(_catcher);
-        GD.Print($"PLAYTEST_END result={result} frames={_frame} log={ProjectSettings.GlobalizePath(_options.Out)}");
+        GD.Print($"PLAYTEST_END result={result} reason={reason} frames={_frame} log={ProjectSettings.GlobalizePath(_options.Out)}");
         Quit(0);
     }
+
+    /// <summary>Game milliseconds in this many physics frames.</summary>
+    private long Ms(int frames) => (long)(frames * 1000.0 / Ticks);
 
     private string CellOf(Variant pos) =>
         string.Join(",", Components(pos).Select(v => ((int)Math.Floor(v / _options.Cell)).ToString()));

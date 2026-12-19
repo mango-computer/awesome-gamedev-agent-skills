@@ -1,7 +1,8 @@
 """adaptive-difficulty: the GDScript templates, the profile Resource and the published patterns.
 
-Builds one throwaway Godot project from the skill's assets and SKILL.md blocks, runs every
-GDScript test in it with godot-dev-cycle's test_runner.gd, and reports each test separately.
+Builds one throwaway Godot project from the skill's assets, the SKILL.md blocks and the
+telemetry sink in references/signals-and-events.md, with godot-telemetry's real autoload, runs
+every GDScript test in it with godot-dev-cycle's test_runner.gd, and reports each test separately.
 Needs GODOT_BIN (or GODOT_MONO_BIN, or godot on PATH); skipped without it.
 """
 import os
@@ -12,10 +13,12 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+import tests.godot_env  # noqa: F401  (sets DOTNET_ROOT for the .NET editor)
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/disciplines/adaptive-difficulty"
 RUNNER = ROOT / "skills/godot/godot-dev-cycle/assets/test_runner.gd"
+TELEMETRY = ROOT / "skills/godot/godot-telemetry/assets/telemetry.gd"
 ENGINE = os.environ.get("GODOT_BIN") or os.environ.get("GODOT_MONO_BIN") or shutil.which("godot") or shutil.which("godot4")
 TEMPLATES = ("skill_estimator.gd", "difficulty_knob.gd", "difficulty_profile.gd", "difficulty_director.gd")
 
@@ -35,6 +38,8 @@ CONTRACT = '''\
 extends RefCounted
 
 const PROFILE := "res://difficulty/forest_1.tres"
+# Keys of godot-telemetry's envelope (references/event-schema.md), besides "event".
+const ENVELOPE := ["v", "seq", "session", "run", "build", "ts", "t_ms", "game_ms", "level", "data"]
 
 func make(t, overrides := {}) -> DifficultyDirector:
 	var profile: DifficultyProfile = load(PROFILE).duplicate()
@@ -60,17 +65,17 @@ func test_changes_wait_for_play_time_and_attempts(t) -> void:
 			director.advance(seconds)
 			director.record_attempt(i < 30)
 		var attempts_seen := 0
-		var last_time := -INF
+		var last_ms := -INF
 		var changes := 0
 		for e in director.events:
 			if e["event"] == "difficulty_attempt":
 				attempts_seen += 1
 			elif e["event"] == "difficulty_adjusted":
 				changes += 1
-				t.check(e["play_time"] - last_time >= 30.0, "%s s attempts: change %.0f s after the last" % [seconds, e["play_time"] - last_time])
+				t.check(e["play_ms"] - last_ms >= 30000, "%s s attempts: change %.0f ms after the last" % [seconds, e["play_ms"] - last_ms])
 				t.check(attempts_seen >= 2, "%s s attempts: change after %d attempts" % [seconds, attempts_seen])
 				attempts_seen = 0
-				last_time = e["play_time"]
+				last_ms = e["play_ms"]
 		t.check(changes >= 4, "%s s attempts: the level moved up and down (%d changes)" % [seconds, changes])
 
 func test_every_change_is_logged_and_signalled(t) -> void:
@@ -92,7 +97,7 @@ func test_every_change_is_logged_and_signalled(t) -> void:
 	t.equal(changes, signalled.size(), "one difficulty_changed per change")
 	t.equal(director.events.size(), logged.size(), "every event went out through event_logged")
 	for e in adjusted:
-		for key in ["event", "reason", "from", "to", "skill", "uncertainty", "expected", "knobs", "profile", "play_time"]:
+		for key in ["event", "reason", "from", "to", "skill", "uncertainty", "expected", "knobs", "profile", "play_ms"]:
 			t.check(e.has(key), "difficulty_adjusted has %s" % key)
 		t.check(e["reason"] in ["too_easy", "too_hard"], "reason %s" % e["reason"])
 		t.equal("forest_1", e["profile"], "profile id is a String")
@@ -216,8 +221,58 @@ func test_encounter_reads_knobs_at_begin_and_reports_signals(t) -> void:
 	var e: Dictionary = Difficulty.events.filter(func(x: Dictionary) -> bool: return x["event"] == "difficulty_attempt")[-1]
 	t.equal(0.25, e["signals"]["damage_taken_ratio"], "damage as a share of max health")
 	t.equal(0.875, e["outcome"], "a costly clear scores below 1")
-	t.check(absf(e["signals"]["duration_s"] - 12.0) < 0.001, "duration measured on the director's clock")
+	near(t, 0.9, e["difficulty"], "logged at the difficulty it was played at")
+	t.equal(12000, e["signals"]["duration_ms"], "duration in ms on the director's clock")
 	t.equal(4, e["signals"]["enemy_count"], "extra signals are logged")
+
+func test_events_fit_the_telemetry_contract(t) -> void:
+	var director := make(t)
+	for i in 12:
+		director.advance(15.0)
+		director.record_attempt(i >= 6)
+	var names := {}
+	for e in director.events:
+		var event_name: String = e["event"]
+		names[event_name] = true
+		t.check(event_name.begins_with("difficulty_"), "%s keeps the skill's prefix" % event_name)
+		for key in ENVELOPE:
+			t.check(not e.has(key), "%s has no envelope key %s" % [event_name, key])
+		t.check(e.get("play_ms") is int, "%s logs play_ms as integer milliseconds" % event_name)
+		if event_name != "difficulty_adjusted":
+			var value: Variant = e.get("difficulty")
+			t.check(value is float and value >= director.profile.min_level and value <= director.profile.max_level,
+					"%s logs its difficulty (%s) within the bounds" % [event_name, value])
+	t.equal(3, names.size(), "attempts, changes and an offer were logged")
+
+func test_the_sink_writes_one_telemetry_line_per_event(t) -> void:
+	t.check(Telemetry.is_recording(), "telemetry records in editor runs")
+	t.scratch.add_child(load("res://difficulty/difficulty_telemetry.gd").new())
+	Telemetry.start_level("forest_1")
+	Difficulty.start(load(PROFILE))
+	var first := Difficulty.events.size()
+	for i in 8:
+		Difficulty.advance(15.0)
+		Difficulty.record_attempt(i >= 5, 0.25)
+	Telemetry.end_level("quit")
+	Telemetry.flush()
+	var lines := []
+	for text in FileAccess.get_file_as_string(Telemetry.file_path).split("\\n", false):
+		var line: Dictionary = JSON.parse_string(text)
+		if line["event"].begins_with("difficulty_"):
+			lines.append(line)
+	var sent := Difficulty.events.slice(first)
+	t.equal(sent.size(), lines.size(), "one telemetry line per director event")
+	t.check(sent.size() >= 9, "attempts, a change and an offer were sent (%d)" % sent.size())
+	for i in mini(sent.size(), lines.size()):
+		var line: Dictionary = lines[i]
+		var data: Dictionary = line["data"]
+		t.equal(sent[i]["event"], line["event"], "the name keeps its prefix")
+		t.equal("forest_1", line["level"], "the envelope's level is the level id")
+		t.check(not data.has("event") and not data.has("level"), "%s: no envelope keys in data" % line["event"])
+		t.check(sent[i].has("event"), "the director's own copy keeps its name")
+		t.equal(sent[i]["profile"], data["profile"], "the fields go into data")
+		if sent[i].has("difficulty"):
+			t.check(absf(sent[i]["difficulty"] - data["difficulty"]) < 0.0001, "difficulty in data")
 '''
 
 GDSCRIPT_TESTS = (
@@ -231,11 +286,16 @@ CONTRACT_TESTS = tuple(re.findall(r"^func (test_\w+)\(", CONTRACT, re.M))
 def project_files():
     files = {
         "project.godot": ('config_version=5\n[application]\nconfig/name="Adaptive difficulty"\n'
-                          '[autoload]\nDifficulty="*res://difficulty/difficulty_director.gd"\n'),
+                          '[autoload]\nTelemetry="*res://telemetry.gd"\n'
+                          'Difficulty="*res://difficulty/difficulty_director.gd"\n'
+                          '[telemetry]\nrequire_consent.editor=false\n'),
         "difficulty/forest_1.tres": block("### 1. A level's profile as a Resource", "ini"),
         "levels/forest_1.gd": block("### 2. One encounter is one attempt", "gdscript", 0),
         "levels/encounter.gd": block("### 2. One encounter is one attempt", "gdscript", 1),
         "tests/test_difficulty_director.gd": block("### 3. Prove it with simulated players", "gdscript"),
+        "difficulty/difficulty_telemetry.gd": block("## Into the telemetry stream", "gdscript", 0,
+                                                    "references/signals-and-events.md"),
+        "telemetry.gd": TELEMETRY.read_text(encoding="utf-8"),
         "tests/test_director_contract.gd": CONTRACT,
         "tests/test_runner.gd": RUNNER.read_text(encoding="utf-8"),
     }
@@ -258,7 +318,8 @@ class AdaptiveDifficultyGdscriptTests(unittest.TestCase):
             subprocess.run([ENGINE, "--headless", "--path", directory, "--import"],
                            capture_output=True, timeout=180)
             done = subprocess.run([ENGINE, "--headless", "--path", directory, "--script",
-                                   "res://tests/test_runner.gd", "--", "--timeout", "60"],
+                                   "res://tests/test_runner.gd", "--", "--timeout", "60",
+                                   f"--telemetry-dir={Path(directory) / 'telemetry'}"],
                                   capture_output=True, encoding="utf-8", errors="replace", timeout=600)
             cls.code, cls.log = done.returncode, done.stdout + done.stderr
 

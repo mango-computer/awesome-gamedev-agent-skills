@@ -1550,9 +1550,47 @@ class GodotExamplesTests(unittest.TestCase):
             subprocess.run([ENGINE, "--headless", "--path", directory, "--import"], capture_output=True, timeout=25)
             result = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "res://tests/test_player_states.gd"],
                                     capture_output=True, timeout=25, encoding="utf-8", errors="replace")
+            log = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, log)
+            self.assertNotRegex(log, r"(?m)^\s*(SCRIPT ERROR|ERROR):")
+            # The same file, dropped into a godot-dev-cycle project, runs as one standalone check.
+            shutil.copyfile(ROOT / "skills/godot/godot-dev-cycle/assets/test_runner.gd", project / "tests/test_runner.gd")
+            result = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "res://tests/test_runner.gd"],
+                                    capture_output=True, timeout=90, encoding="utf-8", errors="replace")
         log = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, log)
-        self.assertNotRegex(log, r"(?m)^\s*(SCRIPT ERROR|ERROR):")
+        self.assertIn("PASS test_player_states (standalone)", log)
+        self.assertIn("Results: 1 passed, 0 failed", log)
+
+    HEADLESS = "skills/godot/godot-gdscript-headless-testing/SKILL.md"
+
+    def test_headless_testing_runners_exit_codes_and_results_line(self):
+        """Patterns 1 and 2 print the line Pattern 3's CI step greps, and exit 1 once broken."""
+        icon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>\n'
+        cases = [("### 1.", 'assert_eq(4, 2 + 2, "add")', 'assert_eq(5, 2 + 2, "add")', 2),
+                 ("### 2.", "timer.one_shot = true", "timer.one_shot = false", 1)]
+        for heading, good, bad, count in cases:
+            source = snippet(self.HEADLESS, heading)
+            self.assertIn(good, source)
+            for broken in (False, True):
+                with self.subTest(pattern=heading, broken=broken), tempfile.TemporaryDirectory() as directory:
+                    project = Path(directory)
+                    (project / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+                    (project / "icon.svg").write_text(icon, encoding="utf-8")
+                    (project / "tests").mkdir()
+                    (project / "tests/test_runner.gd").write_text(source.replace(good, bad) if broken else source,
+                                                                  encoding="utf-8")
+                    subprocess.run([ENGINE, "--headless", "--path", directory, "--import"], capture_output=True, timeout=60)
+                    result = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "res://tests/test_runner.gd"],
+                                            capture_output=True, timeout=30, encoding="utf-8", errors="replace")
+                log = result.stdout + result.stderr
+                if broken:
+                    self.assertEqual(result.returncode, 1, log)
+                    self.assertNotRegex(log, r"(?m)^Results: [1-9][0-9]* passed, 0 failed")
+                else:
+                    self.assertEqual(result.returncode, 0, log)
+                    self.assertRegex(log, rf"(?m)^Results: {count} passed, 0 failed")
+                    self.assertNotRegex(log, r"(?m)^\s*(SCRIPT ERROR:|ERROR:|Parse Error:)")
 
     def test_pushdown_pause_and_nested_grounded_machine(self):
         files = self.fsm_player_files()

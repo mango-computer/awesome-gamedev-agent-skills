@@ -266,7 +266,10 @@ values.
 ## C# gotchas
 
 - **The runner reports `no [GodotTest] methods matched`** → the test class was added after the
-  last build, or the method is not `public static`. Build again; the gate always builds first.
+  last build, or the method is not `public` (static, or an instance method on a class with a
+  parameterless constructor). Build again; the gate always builds first.
+- **A test that made no checks fails** → unlike the GDScript runner, the C# runner fails a
+  test that never called `Check` or `Equal`, so an empty test cannot pass.
 - **An async test passes without waiting** → it is `async void`, so the runner cannot await
   it. Return `Task`.
 - **`Instantiate<Slime>()` throws `InvalidCastException`** → the scene's root script is not

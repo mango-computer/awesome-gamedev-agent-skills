@@ -5,7 +5,9 @@
 class_name DifficultyDirector
 extends Node
 
-## Every logged event as plain data (String keys and values, numbers, bools) for a log sink.
+## Every logged event as plain data (String keys and values, numbers, bools) for a log sink:
+## "event" is the telemetry event name and the other keys are its data. `level` is logged as
+## "difficulty", because "level" in telemetry is the level id (references/signals-and-events.md).
 signal event_logged(event: Dictionary)
 signal difficulty_changed(from_level: float, to_level: float)
 ## Enough failed attempts in a row that help should be offered. Offer it; never switch it on.
@@ -21,6 +23,7 @@ signal assist_suggested(failures: int)
 var estimator := SkillEstimator.new()
 var level := 0.5
 ## Seconds of unpaused play. The director keeps its own clock so pauses and menus do not count.
+## Events log it as integer milliseconds, "play_ms", like every *_ms field in telemetry.
 var play_time := 0.0
 var events: Array[Dictionary] = []
 var failures_in_a_row := 0
@@ -70,10 +73,10 @@ func record_attempt(cleared: bool, damage_taken_ratio := 0.0, signals := {}) -> 
 	failures_in_a_row = 0 if cleared else failures_in_a_row + 1
 	var measured := {"cleared": cleared, "damage_taken_ratio": damage_taken_ratio}
 	measured.merge(signals)
-	_log({"event": "difficulty_attempt", "level": level, "outcome": outcome, "expected": expected,
+	_log({"event": "difficulty_attempt", "difficulty": level, "outcome": outcome, "expected": expected,
 			"skill": estimator.skill, "uncertainty": estimator.uncertainty, "signals": measured})
 	if profile.offer_assist_after > 0 and failures_in_a_row == profile.offer_assist_after:
-		_log({"event": "difficulty_assist_offered", "level": level, "failures": failures_in_a_row})
+		_log({"event": "difficulty_assist_offered", "difficulty": level, "failures": failures_in_a_row})
 		assist_suggested.emit(failures_in_a_row)
 	if adaptive:
 		_maybe_adjust()
@@ -117,7 +120,7 @@ func _change_to(next_level: float, reason: String) -> void:
 
 func _log(event: Dictionary) -> void:
 	event["profile"] = String(profile.id)
-	event["play_time"] = play_time
+	event["play_ms"] = roundi(play_time * 1000.0)
 	events.append(event)
 	if events.size() > max_events:
 		events.pop_front()

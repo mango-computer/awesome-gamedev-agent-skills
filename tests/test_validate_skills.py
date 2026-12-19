@@ -97,6 +97,26 @@ class ValidatorTests(unittest.TestCase):
 
         self.assertEqual(errors, [])
 
+    def test_godot_examples_need_a_linked_csharp_reference(self) -> None:
+        gd = "# Test\n\n```gdscript\nextends Node\n```\n\n## Gotchas\n\n- A fixture gotcha.\n"
+        path = self.write_skill("godot", "godot-fixture", body=gd)
+        errors = validate_skills.validate_godot_csharp([path])
+        self.assertTrue(any("no references/csharp.md" in error for error in errors), errors)
+
+        csharp = path.parent / "references" / "csharp.md"
+        csharp.parent.mkdir()
+        csharp.write_text("# C#\n\nNo code yet.\n", encoding="utf-8")
+        errors = validate_skills.validate_godot_csharp([path])
+        self.assertTrue(any("holds no ```csharp example" in error for error in errors), errors)
+        self.assertTrue(any("does not link references/csharp.md" in error for error in errors), errors)
+
+        csharp.write_text("# C#\n\n```csharp\npublic partial class A : Godot.Node { }\n```\n", encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8") + "\nRead `references/csharp.md` for C#.\n", encoding="utf-8")
+        self.assertEqual(validate_skills.validate_godot_csharp([path]), [])
+
+        other = self.write_skill("disciplines", "not-godot", body=gd)
+        self.assertEqual(validate_skills.validate_godot_csharp([other]), [])   # the rule covers skills/godot only
+
     def test_duplicate_names_are_rejected_repo_wide(self) -> None:
         first = self.write_skill("first", "same-name")
         second = self.write_skill("second", "same-name")

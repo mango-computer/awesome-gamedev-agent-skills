@@ -109,13 +109,16 @@ the spawner reads the state. Its own slides say it adjusts pacing, not difficult
 4. **Copy the templates** from `assets/` (paths relative to this skill) to `res://difficulty/`
    and register `difficulty_director.gd` as an autoload named `Difficulty`. Write one profile
    per level (Pattern 1).
-5. **Report attempts** (Pattern 2) with the signal names in `references/signals-and-events.md`,
-   and connect `event_logged` to the telemetry sink. Connect `assist_suggested` to a prompt
-   that offers help and lets the player say no.
+5. **Report attempts** (Pattern 2) with the signal names in `references/signals-and-events.md`.
+   Send each `event_logged` dictionary into `godot-telemetry` with one `Telemetry.track()`
+   call: its `event` (prefix `difficulty_` kept) as the name, a copy of the other keys as the
+   data. Events log the director's `level` as `difficulty`, because telemetry's `level` is the
+   level id; the sink and every field are in the same reference. Connect `assist_suggested` to
+   a prompt that offers help and lets the player say no.
 6. **Simulate** (Pattern 3) and run the tests (see "Check it").
-7. **Playtest with the log.** Per player: the level trace, the clear rate, time at the bounds,
-   changes per ten minutes. Ask afterwards whether anything felt unfair or handed to them;
-   do not announce the adaptation first (see the placebo result in the reference).
+7. **Playtest with the log.** Per player: the difficulty trace, the clear rate, time at the
+   bounds, changes per ten minutes. Ask afterwards whether anything felt unfair or handed to
+   them; do not announce the adaptation first (see the placebo result in the reference).
 8. **Ship the switch.** The options menu sets `adaptive = false` and `level`, and says the
    game adapts while it is on.
 ## Patterns
@@ -205,7 +208,7 @@ func on_player_hurt(amount: float) -> void:
 
 func end(cleared: bool) -> void:
     Difficulty.record_attempt(cleared, _damage_taken / player_max_health, {
-        "duration_s": Difficulty.play_time - _started_at,
+        "duration_ms": roundi((Difficulty.play_time - _started_at) * 1000.0),
         "enemy_count": enemy_count,
     })
 ```
@@ -263,9 +266,9 @@ func test_never_leaves_its_bounds(t) -> void:
     for true_skill in [-1.0, 0.5, 2.0]:              # hopeless, average, far too good
         var director := play(t, true_skill, 120, 4)
         for e in director.events:
-            var level: float = e.get("to", e.get("level"))
-            t.check(level >= profile.min_level and level <= profile.max_level,
-                    "skill %.2f: level %.3f out of bounds" % [true_skill, level])
+            var difficulty: float = e.get("to", e.get("difficulty"))
+            t.check(difficulty >= profile.min_level and difficulty <= profile.max_level,
+                    "skill %.2f: difficulty %.3f out of bounds" % [true_skill, difficulty])
             for id in e.get("knobs", {}):
                 var knob: DifficultyKnob = profile.knobs.filter(func(k: DifficultyKnob) -> bool: return k.id == id)[0]
                 var value: float = e["knobs"][id]
@@ -280,7 +283,7 @@ func test_changes_stop_once_settled(t) -> void:
     for true_skill in [0.25, 0.5, 0.8]:
         for seed_value in [1, 2, 3]:
             var changes := of_type(play(t, true_skill, 160, seed_value), "difficulty_adjusted")
-            var late := changes.filter(func(e: Dictionary) -> bool: return e["play_time"] > 80 * ATTEMPT_SECONDS)
+            var late := changes.filter(func(e: Dictionary) -> bool: return e["play_ms"] > 80 * ATTEMPT_SECONDS * 1000)
             var reversals := 0
             for i in range(1, changes.size()):
                 if signf(changes[i]["to"] - changes[i]["from"]) != signf(changes[i - 1]["to"] - changes[i - 1]["from"]):
@@ -368,6 +371,9 @@ What a person must still judge: whether changes were noticed and whether clears 
   `step` of 1 and whole-number ends.
 - **The telemetry sink rejects events** → it was handed `StringName` values. The templates log
   plain Strings; keep custom signals to strings, numbers and bools.
+- **The director's own events lose their names** → the sink erased `event` from the dictionary
+  it received, which is the one stored in `events`. Erase it from a `duplicate()`, as the sink
+  in `references/signals-and-events.md` does.
 - **A returning player is hammered** → the saved estimate is from before a long break. Call
   `estimator.forget()` when loading after one.
 - **Simulated players pass but real ones complain** → the stand-in is stationary and logistic;
@@ -379,7 +385,8 @@ What a person must still judge: whether changes were noticed and whether clears 
   designer, or checking a claim: each approach with its source, the perception studies, the
   rating maths, and the claims that are anecdote or unsourced.
 - Read `references/signals-and-events.md` when naming what an attempt reports, scoring it,
-  or wiring the director's events into telemetry or player-experience proxies.
+  or wiring the director's events into the `godot-telemetry` stream or player-experience
+  proxies: every event field, the sink, and how each maps onto the telemetry envelope.
 - Read `references/csharp.md` when the project uses C# (a `.csproj` next to
   `project.godot`): every pattern above in C#, the C# templates, and the C# traps.
 - `assets/skill_estimator.gd`, `assets/difficulty_knob.gd`, `assets/difficulty_profile.gd` and
@@ -402,9 +409,10 @@ What a person must still judge: whether changes were noticed and whether clears 
 
 Last verified 2026-12-19.
 
-- Godot 4.8-stable: the templates and Patterns 1-3 run headless in
-  `tests/test_adaptive_difficulty.py` (12 tests); the C# templates and every block in
-  `references/csharp.md` run in `tests/test_csharp_adaptive_difficulty.py` (.NET 10).
+- Godot 4.8-stable: the templates, Patterns 1-3 and the telemetry sink run headless in
+  `tests/test_adaptive_difficulty.py` (14 tests; the sink writes through `godot-telemetry`'s
+  real autoload); the C# templates and every block in `references/csharp.md` run in
+  `tests/test_csharp_adaptive_difficulty.py` (.NET 10).
 - On 4.8 a typed array of script resources is saved with the typed-array syntax in Pattern 1
   (checked with `ResourceSaver`), and an autoload named like a `class_name` fails to parse
   with "hides an autoload singleton".

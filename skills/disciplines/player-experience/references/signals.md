@@ -1,11 +1,30 @@
 # Player-experience events and proxies
 
 The single list of names that the logger, `PxMetrics`, dashboards, difficulty systems and agent
-playtests share. Change a name here and in the code together; the repository test checks that
-every event below appears in both the GDScript and the C# code.
+playtests share. Change a name here and in the code together; the repository tests check that
+every event below appears in both the GDScript and the C# code, and that every telemetry event
+the adapter reads is defined in godot-telemetry's event schema.
 
-Contents: event record · events · session results · segment results · death clusters · survey
-results · how reliable each proxy is · integration notes
+Contents: naming rule · event record · events · logging with godot-telemetry · reading
+godot-telemetry logs · session results · segment results · death clusters · survey results · how
+reliable each proxy is · integration notes
+
+## Naming rule
+
+The shared contract is godot-telemetry's `references/event-schema.md` (schema v1). This skill
+follows it with one rule:
+
+- **What the schema already has keeps the schema's event.** Sessions, level attempts
+  (`level_start`, `level_end`), deaths, silences (`hesitation`) and app suspension
+  (`app_background`, `app_foreground`) are logged through godot-telemetry's API, never again
+  under another name.
+- **Every event this skill owns is `experience_*`, wherever it appears**: in the telemetry file
+  (`Telemetry.track`), in the in-memory log, in `MicroSurvey` and `IdleWatch` signals, in
+  `PxMetrics` and in dashboards. No unprefixed player-experience name enters the telemetry stream.
+- **`PxMetrics` reads flat records.** `PxMetrics.from_telemetry()` (C# `FromTelemetry`) turns
+  telemetry lines into records; the in-memory log of SKILL.md Pattern 1 writes records directly.
+  `attempt_start` and `attempt_end` exist only as records: with godot-telemetry they come from
+  `level_start` and `level_end`.
 
 ## Event record
 
@@ -17,32 +36,79 @@ One flat dictionary per event, in the order it was logged:
 | `t` | float | Real seconds since the session started (`PxMetrics.TIME_KEY`). Monotonic; not scaled by `Engine.time_scale`. |
 | *fields* | per event | Flat: no nested dictionaries. Numbers may arrive as floats after a JSON round trip. |
 
-Envelope keys a telemetry logger adds (schema version, session or install id, build) are ignored
-by `PxMetrics`. If the logger nests the fields (`{"name": ..., "data": {...}}`), flatten each
-record and rename its keys to `event` and `t`, or change the two constants. One session per call
-to `session()`; `death_clusters()` and `survey()` accept any number of sessions at once.
+Other keys are ignored. godot-telemetry lines keep their fields under `data` and their time in
+`t_ms`: pass them through `from_telemetry()` (below) rather than reading them directly. One
+session per call to `session()` (one godot-telemetry file is one session); `death_clusters()` and
+`survey()` accept any number of sessions at once.
 
 ## Events
 
 | Event | Fields | Sent by | When |
 |---|---|---|---|
 | `session_start` | `build` | logger | First event of a run. |
-| `session_end` | `reason` (`"quit"`) | logger | The window closes. Missing after a crash, Alt+F4 or a mobile OS kill. |
-| `attempt_start` | `segment`, `retry` (bool) | segment | An attempt begins. `retry` is true only when the player chose to try again. |
-| `attempt_end` | `segment`, `outcome` (`"success"`, `"fail"`, `"abandon"`) | segment | The attempt ends: cleared, failed, or left/restarted. |
+| `session_end` | `reason` (`"quit"`; godot-telemetry also `"window_closed"`, `"crash"`) | logger | The logger leaves the tree as the game exits (never on the close request, which the game may cancel). Missing after a crash, a kill or a stop from the editor, or when a mobile OS closes a suspended app. |
+| `attempt_start` | `segment`, `retry` (bool) | segment (from `level_start`) | An attempt begins. `retry` is true only when the player chose to try again. |
+| `attempt_end` | `segment`, `outcome` (`"success"`, `"fail"`, `"abandon"`) | segment (from `level_end`) | The attempt ends: cleared, failed, or left/restarted. |
 | `death` | `segment`, `x`, `y` (3D: `x`, `y`, `z`), `cause` | segment | The player character dies; logged before the `attempt_end` it causes. |
-| `hint_used` | `segment`, `kind` | segment | The player opens help or a hint. |
-| `pause` | (none) | pause owner | The game pauses (menu, focus loss). |
-| `resume` | (none) | pause owner | Play resumes. |
-| `idle_start` | `after_s` | `IdleWatch` | `after_s` seconds passed with no input; the idle stretch began `after_s` earlier. |
-| `idle_end` | (none) | `IdleWatch` | The next input after `idle_start`. |
-| `survey_shown` | `item` + context | `MicroSurvey` | A question opened. Context is what the caller passed (`segment`, `outcome`). |
-| `survey_answer` | `item`, `value` (1..`scale`), `scale`, `latency_s` + context | `MicroSurvey` | The player picked a value. |
-| `survey_skipped` | `item` + context | `MicroSurvey` | Skip or Back. |
-| `survey_opt_out` | `item` + context | `MicroSurvey` | "Don't ask again". Persist the choice in settings. |
+| `experience_hint` | `segment`, `kind` | segment | The player opens help or a hint. |
+| `experience_pause` | (none) | pause owner (also from `app_background`) | The game pauses (menu, focus loss). |
+| `experience_resume` | (none) | pause owner (also from `app_foreground`) | Play resumes. |
+| `experience_idle_start` | `after_s` | `IdleWatch` (also from `hesitation`) | `after_s` seconds passed with no input; the idle stretch began `after_s` earlier. |
+| `experience_idle_end` | (none) | `IdleWatch` (also from `hesitation`) | The next input after `experience_idle_start`. |
+| `experience_survey_shown` | `item` + context | `MicroSurvey` | A question opened. Context is what the caller passed (`segment`, `outcome`). |
+| `experience_survey_answer` | `item`, `value` (1..`scale`), `scale`, `latency_s` + context | `MicroSurvey` | The player picked a value. |
+| `experience_survey_skipped` | `item` + context | `MicroSurvey` | Skip or Back. |
+| `experience_survey_opt_out` | `item` + context | `MicroSurvey` | "Don't ask again". Persist the choice in settings. |
 
 Segment ids are stable strings per level, room, encounter or puzzle (`"1-3"`, `"boss_crab"`).
 Restarting an attempt without logging `attempt_end` counts the open one as abandoned.
+
+## Logging with godot-telemetry
+
+The same hooks, written to the shared telemetry file through the `Telemetry` autoload (C#
+`Telemetry.Instance`, method names in PascalCase):
+
+| Hook | In-memory log (SKILL.md Pattern 1) | With godot-telemetry |
+|---|---|---|
+| Attempt starts | `attempt_start` {`segment`, `retry`} | `Telemetry.start_level(segment, {"retry": chosen})` |
+| Player dies | `death` {`segment`, `x`, `y`, `cause`} | `Telemetry.death(cause, position)` |
+| Attempt ends | `attempt_end` {`segment`, `outcome`} | `Telemetry.end_level("complete")`, `"fail"` or `"quit"`; starting the same level again writes `"restart"` |
+| Hint | `experience_hint` {`segment`, `kind`} | `Telemetry.track("experience_hint", {"kind": kind})` |
+| Pause menu | `experience_pause`, `experience_resume` | `Telemetry.track("experience_pause")`, `Telemetry.track("experience_resume")` |
+| Survey, idle | connect `observed` to `Px.record` | connect `observed` to `Telemetry.track` (C# a lambda: `(name, fields) => Telemetry.Instance.Track(name, fields)`) |
+
+- The segment is the level id: `start_level` puts it on every line until `end_level`. A survey
+  asked after `end_level` passes `segment` in its context, which ends up in `data`.
+- `retry` is an extra `data` field on `level_start` (the schema allows extra keys). Without it a
+  start right after a `restart` still counts as chosen; one after a `fail` does not.
+- `experience_*` lines are recorded at godot-telemetry's standard detail (1, its default); a
+  project that records only core events (detail 0) drops them.
+- Hesitation and idle answer different questions. godot-telemetry's `hesitation` (default 5 s
+  with nothing pressed, held or moved, inside a level) finds where players stop to think or
+  search. IdleWatch's idle (default 30 s) finds stretches when the player is away, to take them
+  out of active time. Both treat a held key or stick as play. When IdleWatch lines are in the file, `hesitation` lines stay as they are and
+  only IdleWatch counts as idle; without them, each hesitation is the idle signal, and
+  `idle_ratio` is not comparable with an IdleWatch build.
+- `level_ms` and `game_ms` already leave pauses out, but `PxMetrics` works in real time minus
+  logged pauses: log the pause menu with `experience_pause`/`experience_resume`.
+
+## Reading godot-telemetry logs
+
+`PxMetrics.from_telemetry(lines, problems)` (C# `FromTelemetry(lines, problems)`) takes the
+parsed lines of one or more files in file order and returns records:
+
+| Telemetry line | Record | How |
+|---|---|---|
+| every schema v1 line | same name unless below | `data` flattened into the record; `t` = `t_ms` / 1000 (real time, like the in-memory log); the envelope's `level` becomes `segment` (a line outside a level keeps `data.segment`); other envelope keys are dropped |
+| `session_start` | `session_start` | `build` copied from the envelope |
+| `level_start` | `attempt_start` | `retry` = `data.retry` when the game passed it, else true right after a `restart` of the same level |
+| `level_end` | `attempt_end` | `outcome` from `result`: `complete` → `success`, `fail` → `fail`, `quit` and `restart` → `abandon`; any other value is kept, and `session()` reports it |
+| `death` | `death` | `pos` (`[x, y]` or `[x, y, z]`) → `x`, `y`, `z`; a `null` coordinate is left out |
+| `hesitation` | `experience_idle_start` + `experience_idle_end` | both at the line's time (it is written when the silence ends) with `after_s` = `idle_ms` / 1000, so the stretch is backdated; kept as a `hesitation` record instead when the input has `experience_idle_start` lines |
+| `app_background`, `app_foreground` | `experience_pause`, `experience_resume` | merged with the game's own `experience_pause`/`experience_resume`: one paused stretch while either holds |
+| another schema version, or not an event | none | skipped; one line per skip is appended to `problems` |
+
+Pause and restart state starts over at each new `session` id, so concatenated files stay apart.
 
 ## Session results
 
@@ -52,7 +118,7 @@ quitWindowS)` in C#. Defaults: no par times, 60 s quit window.
 | GDScript key | C# member | Meaning |
 |---|---|---|
 | `session_s` | `SessionS` | From `session_start` (or the first event) to `session_end` (or the last event). |
-| `paused_s` | `PausedS` | Sum of `pause`→`resume` stretches; an open one ends with the session. |
+| `paused_s` | `PausedS` | Sum of `experience_pause`→`experience_resume` stretches; an open one ends with the session. |
 | `idle_s` | `IdleS` | Sum of idle stretches, each backdated by its `after_s`. |
 | `active_s` | `ActiveS` | `session_s` minus the union of pause and idle (overlaps counted once). |
 | `idle_ratio` | `IdleRatio` | `idle_s / (session_s - paused_s)`; 0 when that is 0. |
@@ -72,7 +138,7 @@ and `elsewhere` otherwise (menus, hub, long after the last attempt).
 | `attempts` | `Attempts` | `attempt_start` count. |
 | `successes`, `fails`, `abandons` | `Successes`, `Fails`, `Abandons` | Attempts by outcome. |
 | `deaths` | `Deaths` | `death` count. |
-| `hints` | `Hints` | `hint_used` count. |
+| `hints` | `Hints` | `experience_hint` count. |
 | `retries` | `Retries` | Chosen retries (`retry: true`) before the first clear. |
 | `replays` | `Replays` | Attempts started after the segment was cleared. |
 | `fail_streak` | `FailStreak` | Fails in a row at the end of the session. |
@@ -114,11 +180,13 @@ Sources and full citations are in the evidence reference.
 
 ## Integration notes
 
-- **Telemetry**: keep these names and fields; add envelope keys freely. A JSONL line parses to a
-  dictionary with `JSON.parse_string` (C# `Json.ParseString(...).AsGodotDictionary()`).
+- **Telemetry**: log with the hooks above and read files with SKILL.md Pattern 5 (C#
+  `PxReport.FromFile` in `references/csharp.md`). A new event this skill needs is
+  `experience_*`; propose it to godot-telemetry's schema only when several readers need it.
 - **Adaptive difficulty**: `fail_streak`, `max_fail_streak`, `retries`, `hints` and
   `fails_before_first_hint` can be read live from the session so far. Use them to offer help
   (an assist, a hint, a checkpoint), announce or allow opting out of changes, and never to time
   offers or purchases.
-- **Agent playtests**: run the same events through `PxMetrics` and label the report as a bot
-  run. A bot's attempts and deaths locate problems; they say nothing about how a person feels.
+- **Agent playtests**: run the same events through `PxMetrics` (bot telemetry files through
+  `from_telemetry`) and label the report as a bot run. A bot's attempts and deaths locate
+  problems; they say nothing about how a person feels.

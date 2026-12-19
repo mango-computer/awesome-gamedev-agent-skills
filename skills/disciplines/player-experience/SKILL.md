@@ -41,12 +41,15 @@ these signals (`adaptive-difficulty`), remapping and input accessibility (`input
 2. **Run the design checklist** below on the feature. Fix what it finds before measuring; data
    cannot rescue an unreadable failure.
 3. **Instrument the events** in `references/signals.md` (Pattern 1). Segment ids are the unit of
-   analysis: a level, room, encounter or puzzle. Keep them stable across builds.
+   analysis: a level, room, encounter or puzzle. Keep them stable across builds. With
+   `godot-telemetry`, log through it: its own events where its schema has one (levels, deaths),
+   `experience_*` for the rest (the naming rule in `references/signals.md`).
 4. **Add one question at a natural break** (Pattern 3) for the construct you are deciding on.
    Use a validated questionnaire in a lab playtest instead when you need the whole picture
    (`references/evidence.md` compares PENS, BANGS, PXI, miniPXI, GEQ, flow scales and UPEQ).
 5. **Compute the proxies** with `assets/px_metrics.gd` (`PxMetrics.session`,
-   `death_clusters`, `survey`) and read them with the table below.
+   `death_clusters`, `survey`; `from_telemetry` first for `godot-telemetry` files, Pattern 5) and
+   read them with the table below.
 6. **Check it runs**: a GDScript test (Pattern 2) plays a scripted session through the real
    hooks and asserts the proxies; it passes with godot-dev-cycle's test runner
    (`godot --headless --path . --script res://tests/test_runner.gd`, "Results: N passed, 0
@@ -110,8 +113,12 @@ players, and report the number of sessions behind every figure.
 
 ### 1. Log the events
 
-An in-memory log for prototypes and tests. A shipped game uses the project's telemetry logger
-(`godot-telemetry`) with the same `record()` call, names and fields.
+An in-memory log for prototypes, tests and games without `godot-telemetry`; it writes the
+records `PxMetrics` reads. A game that ships with `godot-telemetry` calls its API instead
+(`Telemetry.start_level(id)`, `death(cause, pos)`, `end_level(result)`, and
+`Telemetry.track(name, data)` for `experience_*` events; the hook table is in
+`references/signals.md`) and reads its files with Pattern 5. Every event this skill
+owns is named `experience_*` in both, so the name in the telemetry file is the name in reports.
 
 ```gdscript
 # px_log.gd, autoloaded as "Px" (Godot 4.8). Events: {"event": name, "t": seconds, ...fields}.
@@ -132,9 +139,9 @@ func record(event: String, fields := {}) -> void:
     events.append(entry)
 
 
-func _notification(what: int) -> void:
-    if what == NOTIFICATION_WM_CLOSE_REQUEST:
-        record("session_end", {"reason": "quit"})
+# On leaving the tree, never on NOTIFICATION_WM_CLOSE_REQUEST: the game may still cancel the quit.
+func _exit_tree() -> void:
+    record("session_end", {"reason": "quit"})
 ```
 
 Each segment logs its attempts. A death is logged where it happened, and the attempt it ends is
@@ -167,7 +174,7 @@ func restart_pressed() -> void:
 
 
 func hint_opened(kind: String) -> void:
-    Px.record("hint_used", {"segment": segment_id, "kind": kind})
+    Px.record("experience_hint", {"segment": segment_id, "kind": kind})
 ```
 
 ### 2. Read the proxies in a test
@@ -203,8 +210,10 @@ func test_two_fails_then_a_clear(t) -> void:
 ### 3. Ask one question at a natural break
 
 `assets/micro_survey.gd` (`MicroSurvey`) builds its own buttons, keeps its own limits (a gap
-between prompts, a cap per session, sampling, a lasting opt-out) and logs `survey_shown`,
-`survey_answer`, `survey_skipped` and `survey_opt_out`. Its buttons stay disabled for
+between prompts, a cap per session, sampling, a lasting opt-out) and logs
+`experience_survey_shown`, `experience_survey_answer`, `experience_survey_skipped` and
+`experience_survey_opt_out` through `observed`; connect it to `Px.record` or `Telemetry.track`
+(the context goes into the line's `data`). Its buttons stay disabled for
 `arm_delay_s` and focus lands on Skip, so a player mashing confirm through the results screen
 cannot answer by accident.
 
@@ -236,10 +245,12 @@ screen, rather than an overlay form, kept presence and enjoyment higher in one s
 
 ### 4. Pause and idle
 
-`assets/idle_watch.gd` (`IdleWatch`) logs `idle_start` after `idle_after_s` without input and
-`idle_end` on the next input. It treats held keys and held sticks as play, ignores stick drift
-inside `stick_deadzone`, stops while the tree is paused and while `suspended` is set
-(cutscenes, loading).
+`assets/idle_watch.gd` (`IdleWatch`) logs `experience_idle_start` after `idle_after_s` without
+input and `experience_idle_end` on the next input. It treats held keys and held sticks as play,
+ignores stick drift inside `stick_deadzone`, stops while the tree is paused and while
+`suspended` is set (cutscenes, loading). `godot-telemetry`'s `hesitation` line is a shorter
+signal (5 s of silence in a level: lost or thinking); `from_telemetry` reads it as idle only
+when the file has no IdleWatch lines, so silence is never counted twice.
 
 ```gdscript
 # game.gd: the gameplay scene owns the pause toggle and the idle watch.
@@ -256,8 +267,37 @@ func set_paused(paused: bool) -> void:
     if paused == get_tree().paused:
         return
     get_tree().paused = paused
-    Px.record("pause" if paused else "resume")
+    Px.record("experience_pause" if paused else "experience_resume")
 ```
+
+### 5. Read a telemetry log
+
+A `godot-telemetry` session file (one per launch, schema v1) gives the same report once
+`from_telemetry` has turned its lines into records: levels become segments and attempts, death
+positions become `x`/`y`, a hesitation becomes an idle stretch and an app background a pause.
+It also skips lines it cannot read (a torn last line after a crash, a newer schema version) and
+says so in `problems`.
+
+```gdscript
+# px_report.gd: the proxies of one godot-telemetry session file (schema v1).
+extends RefCounted
+
+
+static func from_file(path: String, par_s := {}) -> Dictionary:
+    var lines := []
+    for text in FileAccess.get_file_as_string(path).split("\n", false):
+        var json := JSON.new()
+        # A line that does not parse is passed as null; from_telemetry reports it.
+        lines.append(json.data if json.parse(text) == OK else null)
+    var problems := []
+    var report := PxMetrics.session(PxMetrics.from_telemetry(lines, problems), par_s)
+    report.problems.append_array(problems)
+    return report
+```
+
+Call it from a test or an editor tool with a file from `user://telemetry` or from the folder a
+playtest passed with `--telemetry-dir`. For `death_clusters` and `survey` over many sessions,
+append every file's records into one array.
 
 ## Ethical limits
 
@@ -294,11 +334,21 @@ These are design rules, not suggestions; the sources are in `references/evidence
   the deadzone and ignores drift below it. Puzzle players thinking also look idle: raise
   `idle_after_s` there.
 - **Idle counted in pause menus or cutscenes.** Pause with `get_tree().paused` (the watch stops)
-  and set `suspended` for cutscenes; log `pause`/`resume` so the report subtracts them.
+  and set `suspended` for cutscenes; log `experience_pause`/`experience_resume` so the report
+  subtracts them.
+- **Hesitation read as absence.** `godot-telemetry`'s `hesitation` (5 s by default) marks a
+  player stopping to think or search; IdleWatch (30 s) marks a player who is away. Both treat a
+  held key or stick as play. Compare
+  `idle_ratio` only between builds with the same source and threshold.
+- **Unprefixed names in the telemetry file.** `Telemetry.track("hint_used")` is a name no reader
+  knows; anything this skill owns is `experience_*` (the naming rule in `references/signals.md`).
+  A project that records only core telemetry events (detail 0) drops `experience_*` lines.
 - **Events sorted by timestamp.** A death and its `attempt_end` share a stamp and can swap. Keep
   log order; `PxMetrics` reports a timestamp that goes backwards as a problem.
-- **No `session_end`.** Crashes, Alt+F4 and mobile OS kills never log it. The report then ends at
-  the last event with `ended = false`; do not read those quits as choices.
+- **No `session_end`.** A crash, a killed process (a stop from the editor) or a mobile OS closing
+  a suspended app never logs it. The report then ends at the last event with `ended = false`; do
+  not read those quits as choices. Log it on leaving the tree, not on the close request, which
+  the game may still cancel.
 - **A mashed confirm answers the survey.** Arm the buttons late and focus Skip (MicroSurvey does
   both); never pre-focus a value, which records answers nobody gave.
 - **Survey fatigue.** Prompts after every level train players to skip. Cap per session, keep a
@@ -319,8 +369,9 @@ These are design rules, not suggestions; the sources are in `references/evidence
 ## References
 
 - `references/signals.md`: read when wiring events, writing a dashboard or aligning with
-  `godot-telemetry`, `adaptive-difficulty` or an agent playtest: every event, field, result key,
-  formula and how reliable each proxy is.
+  `godot-telemetry`, `adaptive-difficulty` or an agent playtest: the naming rule, every event,
+  the `godot-telemetry` hooks and how its lines map to records, every result key, formula and
+  how reliable each proxy is.
 - `references/evidence.md`: read when choosing a questionnaire, defending a design decision or
   checking a monetisation idea: constructs, instruments with length and licence, reward ethics,
   rules and motivation models, each with its evidence strength and source.
@@ -336,7 +387,8 @@ These are design rules, not suggestions; the sources are in `references/evidence
 - `level-design`: teaching order, rest beats and the pacing curve the proxies check.
 - `game-ui-ux`, `godot-ui-control`: the survey and results screen layout, focus and scaling.
 - `input-systems`: remapping, prompts per device and input accessibility.
-- `godot-telemetry`: the JSONL logger, consent and upload these events go through.
+- `godot-telemetry`: the JSONL logger, consent and upload these events go through; its event
+  schema (v1) is the contract `from_telemetry` reads.
 - `adaptive-difficulty`: acting on these signals at runtime, inside the limits above.
 - `godot-dev-cycle`: the test runner used by Pattern 2.
 
@@ -347,6 +399,8 @@ Last verified 2026-12-19.
 - Godot 4.8: every GDScript block and asset is tested headless in
   `tests/test_player_experience.py`; the C# versions in `tests/test_csharp_player_experience.py`
   on the 4.8 .NET editor with .NET 10.
+- `godot-telemetry` event schema v1: `from_telemetry` is tested on the schema's example session
+  and on a longer session with a restart, a hesitation and a pause during an app background.
 - Godot 4.8: `Dictionary.get_or_add()` (4.3+), `Input.is_anything_pressed()`,
   `SceneTree.create_timer(time_sec, process_always, process_in_physics, ignore_time_scale)`.
 - PEGI criteria changed in June 2026 (paid random items 16+, pressure-to-play and

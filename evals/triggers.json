@@ -3880,5 +3880,185 @@
     "prompt": "Who advances to the last round of a double elimination tournament with eight teams? Explain the bracket.",
     "expected": [],
     "kind": "none"
+  },
+  {
+    "id": "godot-telemetry.s1",
+    "prompt": "add telemetry to my godot 4.8 platformer so i can see which level players quit on and what kills them, local files only for now",
+    "expected": [
+      "godot-telemetry"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-telemetry. local JSONL events"
+  },
+  {
+    "id": "godot-telemetry.s2",
+    "prompt": "my c# godot game needs analytics events with a consent toggle and opt out, what should i log and how do i keep it gdpr friendly",
+    "expected": [
+      "godot-telemetry"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-telemetry. C#, consent"
+  },
+  {
+    "id": "godot-telemetry.s3",
+    "prompt": "i have a folder of jsonl playtest logs from my godot game, summarize deaths per level, the completion funnel and frame time p95 so an agent can suggest fixes",
+    "expected": [
+      "godot-telemetry"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-telemetry. analyzer"
+  },
+  {
+    "id": "godot-telemetry.nm",
+    "prompt": "my godot game stutters when the boss room loads, how do i profile it and find the cause",
+    "expected": [
+      "performance-optimization"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-telemetry. one slow scene is profiling, not telemetry"
+  },
+  {
+    "id": "godot-agent-playtest.s1",
+    "prompt": "write a bot that plays my godot 4 maze game headless with different seeds and tells me if it ever gets stuck or crashes",
+    "expected": [
+      "godot-agent-playtest"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-agent-playtest. seeded bots, stuck detection"
+  },
+  {
+    "id": "godot-agent-playtest.s2",
+    "prompt": "here are the jsonl logs from our godot playtest bots and godot.log, what should i fix first and are the frame times ok",
+    "expected": [
+      "godot-agent-playtest"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-agent-playtest. report"
+  },
+  {
+    "id": "godot-agent-playtest.s3",
+    "prompt": "can an ai agent replay the exact inputs of the run that softlocked in my godot game so i can reproduce the bug",
+    "expected": [
+      "godot-agent-playtest"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-agent-playtest. replay"
+  },
+  {
+    "id": "godot-agent-playtest.nm",
+    "prompt": "set up gdscript unit tests and a ci gate for my godot project so every commit is checked",
+    "expected": [
+      "godot-dev-cycle"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-agent-playtest. tests and gate, not bots"
+  },
+  {
+    "id": "player-experience.s1",
+    "prompt": "players keep quitting at level 1-3 in my godot game, how do I find out if it's too hard or just unfair?",
+    "expected": [
+      "player-experience"
+    ],
+    "kind": "should",
+    "notes": "should-trigger player-experience. quit points, proxies"
+  },
+  {
+    "id": "player-experience.s2",
+    "prompt": "what events should I log in my playtest build to measure if players are having fun, and how do I read them?",
+    "expected": [
+      "player-experience"
+    ],
+    "kind": "should",
+    "notes": "should-trigger player-experience. proxies and surveys"
+  },
+  {
+    "id": "player-experience.s3",
+    "prompt": "is a daily login streak that resets if you miss a day a dark pattern? we're a small studio with a gacha shop",
+    "expected": [
+      "player-experience"
+    ],
+    "kind": "should",
+    "notes": "should-trigger player-experience. reward ethics"
+  },
+  {
+    "id": "player-experience.nm",
+    "prompt": "my sword hits feel weak and floaty, how do I add hit-stop and screen shake in godot?",
+    "expected": [
+      "game-feel"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for player-experience. juice, not measurement"
+  },
+  {
+    "id": "adaptive-difficulty.s1",
+    "prompt": "my godot game is way too hard for some testers and boring for others, can the difficulty adjust itself to each player without them noticing?",
+    "expected": [
+      "adaptive-difficulty"
+    ],
+    "kind": "should",
+    "notes": "should-trigger adaptive-difficulty. DDA"
+  },
+  {
+    "id": "adaptive-difficulty.s2",
+    "prompt": "players keep quitting at the bridge fight. how do i add a mercy system or assist mode that kicks in after they die a lot?",
+    "expected": [
+      "adaptive-difficulty"
+    ],
+    "kind": "should",
+    "notes": "should-trigger adaptive-difficulty. assist, mercy"
+  },
+  {
+    "id": "adaptive-difficulty.s3",
+    "prompt": "build me a dynamic difficulty director like left 4 dead's that ramps up and gives breaks, and log every change so i can tune it",
+    "expected": [
+      "adaptive-difficulty"
+    ],
+    "kind": "should",
+    "notes": "should-trigger adaptive-difficulty. director"
+  },
+  {
+    "id": "adaptive-difficulty.nm",
+    "prompt": "my jump feels unfair when I run off ledges, how long should coyote time and jump buffering be?",
+    "expected": [
+      "platformer"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for adaptive-difficulty. jump forgiveness belongs to platformer"
+  },
+  {
+    "id": "interactive-drama.s1",
+    "prompt": "a godot narrative thriller with timed choices, quick time events and a flowchart of the branches the player took",
+    "expected": [
+      "interactive-drama"
+    ],
+    "kind": "should",
+    "notes": "should-trigger interactive-drama. genre"
+  },
+  {
+    "id": "interactive-drama.s2",
+    "prompt": "my story has 4 endings and i think one is unreachable, how do i check every path? godot 4 with c#",
+    "expected": [
+      "interactive-drama"
+    ],
+    "kind": "should",
+    "notes": "should-trigger interactive-drama. path coverage"
+  },
+  {
+    "id": "interactive-drama.s3",
+    "prompt": "two protagonists, a trust meter, delayed consequences, and no game over when a quick time event fails",
+    "expected": [
+      "interactive-drama"
+    ],
+    "kind": "should",
+    "notes": "should-trigger interactive-drama. fail forward"
+  },
+  {
+    "id": "interactive-drama.nm",
+    "prompt": "a ren'py visual novel with affection points, a backlog and skip read text",
+    "expected": [
+      "visual-novel"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for interactive-drama. classic VN, not interactive drama"
   }
 ]

@@ -1,14 +1,15 @@
-// Logs idle stretches (Godot 4.8 .NET): idle_start after IdleAfterS without player input,
-// idle_end on the next input. Copy to the project, add it to the gameplay scene and connect
-// Observed to the event logger. It stops with the tree, so a pause menu is not idle time; set
-// Suspended during cutscenes and loading, when no input is expected.
+// Logs idle stretches (Godot 4.8 .NET): experience_idle_start after IdleAfterS without player
+// input, experience_idle_end on the next input. Copy to the project, add it to the gameplay scene
+// and connect Observed to the event logger. It stops with the tree, so a pause menu is not idle
+// time; set Suspended during cutscenes and loading, when no input is expected.
 using System.Collections.Generic;
 using Godot;
 using GDict = Godot.Collections.Dictionary;
 
 public partial class IdleWatch : Node
 {
-    /// <summary>An event for the logger: idle_start (with after_s) or idle_end.</summary>
+    /// <summary>An event for the logger (PxLog.Record or Telemetry.Track): experience_idle_start
+    /// (with after_s) or experience_idle_end.</summary>
     [Signal] public delegate void ObservedEventHandler(string eventName, GDict fields);
 
     /// <summary>Puzzle and strategy players think without touching anything: raise it there.</summary>
@@ -61,7 +62,7 @@ public partial class IdleWatch : Node
         if (_quietS >= IdleAfterS)
         {
             Idle = true;
-            EmitSignal(SignalName.Observed, "idle_start", new GDict { ["after_s"] = IdleAfterS });
+            EmitSignal(SignalName.Observed, "experience_idle_start", new GDict { ["after_s"] = IdleAfterS });
         }
     }
 
@@ -71,6 +72,6 @@ public partial class IdleWatch : Node
         if (!Idle)
             return;
         Idle = false;
-        EmitSignal(SignalName.Observed, "idle_end", new GDict());
+        EmitSignal(SignalName.Observed, "experience_idle_end", new GDict());
     }
 }

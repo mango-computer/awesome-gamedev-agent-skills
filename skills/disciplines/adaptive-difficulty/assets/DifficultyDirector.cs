@@ -11,7 +11,9 @@ using GodotDictionary = Godot.Collections.Dictionary;
 /// </summary>
 public partial class DifficultyDirector : Node
 {
-    /// <summary>Every logged event as plain data (string keys and values, numbers, bools) for a log sink.</summary>
+    /// <summary>Every logged event as plain data (string keys and values, numbers, bools) for a log sink:
+    /// "event" is the telemetry event name and the other keys are its data. Level is logged as
+    /// "difficulty", because "level" in telemetry is the level id (references/signals-and-events.md).</summary>
     [Signal] public delegate void EventLoggedEventHandler(GodotDictionary loggedEvent);
     [Signal] public delegate void DifficultyChangedEventHandler(double fromLevel, double toLevel);
     /// <summary>Enough failed attempts in a row that help should be offered. Offer it; never switch it on.</summary>
@@ -26,7 +28,8 @@ public partial class DifficultyDirector : Node
 
     public SkillEstimator Estimator { get; set; } = new();
     public double Level { get; set; } = 0.5;
-    /// <summary>Seconds of unpaused play. The director keeps its own clock so pauses and menus do not count.</summary>
+    /// <summary>Seconds of unpaused play. The director keeps its own clock so pauses and menus do not count.
+    /// Events log it as integer milliseconds, "play_ms", like every *_ms field in telemetry.</summary>
     public double PlayTime { get; private set; }
     public List<GodotDictionary> Events { get; } = new();
     public int FailuresInARow { get; private set; }
@@ -90,14 +93,14 @@ public partial class DifficultyDirector : Node
         }
         Log(new GodotDictionary
         {
-            ["event"] = "difficulty_attempt", ["level"] = Level, ["outcome"] = outcome, ["expected"] = expected,
+            ["event"] = "difficulty_attempt", ["difficulty"] = Level, ["outcome"] = outcome, ["expected"] = expected,
             ["skill"] = Estimator.Skill, ["uncertainty"] = Estimator.Uncertainty, ["signals"] = measured,
         });
         if (Profile.OfferAssistAfter > 0 && FailuresInARow == Profile.OfferAssistAfter)
         {
             Log(new GodotDictionary
             {
-                ["event"] = "difficulty_assist_offered", ["level"] = Level, ["failures"] = FailuresInARow,
+                ["event"] = "difficulty_assist_offered", ["difficulty"] = Level, ["failures"] = FailuresInARow,
             });
             EmitSignal(SignalName.AssistSuggested, FailuresInARow);
         }
@@ -157,7 +160,7 @@ public partial class DifficultyDirector : Node
     private void Log(GodotDictionary loggedEvent)
     {
         loggedEvent["profile"] = Profile.Id.ToString();
-        loggedEvent["play_time"] = PlayTime;
+        loggedEvent["play_ms"] = (long)Math.Round(PlayTime * 1000.0);
         Events.Add(loggedEvent);
         if (Events.Count > MaxEvents)
             Events.RemoveAt(0);

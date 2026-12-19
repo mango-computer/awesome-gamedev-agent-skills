@@ -4,7 +4,8 @@ description: >
   Builds visual novels and choice-driven stories in Ren'Py or any engine: routes and endings,
   save-anywhere, backlog, skip-read-only and typewriter text. Use for a VN or dating sim, or loads
   at the wrong line, skip running through unread text or an unreachable ending. Not for dialogue
-  in a larger game or Ink and Yarn (`dialogue-systems`) or text box widgets (`godot-ui-control`).
+  in a larger game or Ink and Yarn (`dialogue-systems`), cinematic dramas with timed choices and
+  QTEs (`interactive-drama`) or text box widgets (`godot-ui-control`).
 ---
 
 # Visual novel

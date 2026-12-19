@@ -1,9 +1,14 @@
-"""C# versions of adaptive-difficulty (references/csharp.md and the C# templates)."""
+"""C# versions of adaptive-difficulty (references/csharp.md and the C# templates), with the
+telemetry sink writing through godot-telemetry's real C# autoload."""
+import tempfile
+
 from tests.csharp_harness import ROOT, DotnetExampleCase, csharp_snippet
 
 SKILL = "skills/disciplines/adaptive-difficulty"
 CS = SKILL + "/references/csharp.md"
-AUTOLOAD = '[autoload]\nDifficulty="*res://difficulty/DifficultyDirector.cs"\n'
+TELEMETRY = ROOT / "skills/godot/godot-telemetry/assets"
+AUTOLOAD = ('[autoload]\nTelemetry="*res://Telemetry.cs"\nDifficulty="*res://difficulty/DifficultyDirector.cs"\n'
+            "[telemetry]\nrequire_consent.editor=false\n")
 
 
 def game_files():
@@ -12,6 +17,9 @@ def game_files():
     files["difficulty/forest_1.tres"] = csharp_snippet(CS, "## 1. A level's profile as a Resource", language="ini")
     files["levels/Forest1.cs"] = csharp_snippet(CS, "## 2. One encounter is one attempt", 0)
     files["levels/Encounter.cs"] = csharp_snippet(CS, "## 2. One encounter is one attempt", 1)
+    files["difficulty/DifficultyTelemetry.cs"] = csharp_snippet(CS, "## The telemetry sink")
+    for name in ("Telemetry.cs", "TelemetryFrameStats.cs", "TelemetryErrorLogger.cs"):
+        files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
     # The GDScript-style keys on the C# scripts: the first C# gotcha.
     files["difficulty/snake_case.tres"] = files["difficulty/forest_1.tres"].replace("MinLevel", "min_level")
     return files
@@ -28,6 +36,8 @@ CONTRACT = """\
     public class DirectorContractTests
     {
         private const string ProfilePath = "res://difficulty/forest_1.tres";
+        // Keys of godot-telemetry's envelope (references/event-schema.md), besides "event".
+        private static readonly string[] Envelope = { "v", "seq", "session", "run", "build", "ts", "t_ms", "game_ms", "level", "data" };
 
         private static DifficultyDirector Make(TestContext t)
         {
@@ -56,7 +66,7 @@ CONTRACT = """\
                     director.RecordAttempt(i < 30);
                 }
                 int attemptsSeen = 0, changes = 0;
-                double lastTime = double.NegativeInfinity;
+                double lastMs = double.NegativeInfinity;
                 foreach (GodotDictionary e in director.Events)
                 {
                     if ((string)e["event"] == "difficulty_attempt")
@@ -64,10 +74,10 @@ CONTRACT = """\
                     else if ((string)e["event"] == "difficulty_adjusted")
                     {
                         changes++;
-                        t.Check((double)e["play_time"] - lastTime >= 30.0, $"{seconds} s attempts: change {(double)e["play_time"] - lastTime} s after the last");
+                        t.Check((long)e["play_ms"] - lastMs >= 30000, $"{seconds} s attempts: change {(long)e["play_ms"] - lastMs} ms after the last");
                         t.Check(attemptsSeen >= 2, $"{seconds} s attempts: change after {attemptsSeen} attempts");
                         attemptsSeen = 0;
-                        lastTime = (double)e["play_time"];
+                        lastMs = (long)e["play_ms"];
                     }
                 }
                 t.Check(changes >= 4, $"{seconds} s attempts: the level moved up and down ({changes} changes)");
@@ -98,7 +108,7 @@ CONTRACT = """\
             t.Equal(director.Events.Count, logged.Count, "every event went out through EventLogged");
             foreach (GodotDictionary e in adjusted)
             {
-                foreach (string key in new[] { "event", "reason", "from", "to", "skill", "uncertainty", "expected", "knobs", "profile", "play_time" })
+                foreach (string key in new[] { "event", "reason", "from", "to", "skill", "uncertainty", "expected", "knobs", "profile", "play_ms" })
                     t.Check(e.ContainsKey(key), $"difficulty_adjusted has {key}");
                 t.Check((string)e["reason"] is "too_easy" or "too_hard", $"reason {e["reason"]}");
                 t.Equal("forest_1", (string)e["profile"], "profile id is a string");
@@ -249,8 +259,74 @@ CONTRACT = """\
             GodotDictionary signals = e["signals"].AsGodotDictionary();
             t.Equal(0.25, (double)signals["damage_taken_ratio"], "damage as a share of max health");
             t.Equal(0.875, (double)e["outcome"], "a costly clear scores below 1");
-            t.Check(Math.Abs((double)signals["duration_s"] - 12.0) < 0.001, "duration measured on the director's clock");
+            Near(t, 0.9, (double)e["difficulty"], "logged at the difficulty it was played at");
+            t.Equal(12000L, (long)signals["duration_ms"], "duration in ms on the director's clock");
             t.Equal(4, (int)signals["enemy_count"], "extra signals are logged");
+        }
+
+        [GodotTest]
+        public static void EventsFitTheTelemetryContract(TestContext t)
+        {
+            DifficultyDirector director = Make(t);
+            for (int i = 0; i < 12; i++)
+            {
+                director.Advance(15.0);
+                director.RecordAttempt(i >= 6);
+            }
+            var names = new HashSet<string>();
+            foreach (GodotDictionary e in director.Events)
+            {
+                string name = (string)e["event"];
+                names.Add(name);
+                t.Check(name.StartsWith("difficulty_"), $"{name} keeps the skill's prefix");
+                foreach (string key in Envelope)
+                    t.Check(!e.ContainsKey(key), $"{name} has no envelope key {key}");
+                t.Check(e.ContainsKey("play_ms") && e["play_ms"].VariantType == Variant.Type.Int, $"{name} logs play_ms as integer milliseconds");
+                if (name == "difficulty_adjusted")
+                    continue;
+                bool inBounds = e.ContainsKey("difficulty") && (double)e["difficulty"] >= director.Profile.MinLevel
+                    && (double)e["difficulty"] <= director.Profile.MaxLevel;
+                t.Check(inBounds, $"{name} logs its difficulty within the bounds");
+            }
+            t.Equal(3, names.Count, "attempts, changes and an offer were logged");
+        }
+
+        [GodotTest]
+        public static void TheSinkWritesOneTelemetryLinePerEvent(TestContext t)
+        {
+            Telemetry telemetry = Telemetry.Instance;
+            t.Check(telemetry.IsRecording, "telemetry records in editor runs");
+            var difficulty = t.Scratch.GetNode<DifficultyDirector>("/root/Difficulty");
+            t.Scratch.AddChild(new DifficultyTelemetry());
+            telemetry.StartLevel("forest_1");
+            difficulty.Start(t.Load<DifficultyProfile>(ProfilePath));
+            int first = difficulty.Events.Count;
+            for (int i = 0; i < 8; i++)
+            {
+                difficulty.Advance(15.0);
+                difficulty.RecordAttempt(i >= 5, 0.25);
+            }
+            telemetry.EndLevel("quit");
+            telemetry.Flush();
+            List<GodotDictionary> lines = FileAccess.GetFileAsString(telemetry.FilePath)
+                .Split('\\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(text => Json.ParseString(text).AsGodotDictionary())
+                .Where(line => ((string)line["event"]).StartsWith("difficulty_"))
+                .ToList();
+            List<GodotDictionary> sent = difficulty.Events.Skip(first).ToList();
+            t.Equal(sent.Count, lines.Count, "one telemetry line per director event");
+            t.Check(sent.Count >= 9, $"attempts, a change and an offer were sent ({sent.Count})");
+            for (int i = 0; i < Math.Min(sent.Count, lines.Count); i++)
+            {
+                GodotDictionary data = lines[i]["data"].AsGodotDictionary();
+                t.Equal((string)sent[i]["event"], (string)lines[i]["event"], "the name keeps its prefix");
+                t.Equal("forest_1", (string)lines[i]["level"], "the envelope's level is the level id");
+                t.Check(!data.ContainsKey("event") && !data.ContainsKey("level"), $"{lines[i]["event"]}: no envelope keys in data");
+                t.Check(sent[i].ContainsKey("event"), "the director's own copy keeps its name");
+                t.Equal((string)sent[i]["profile"], (string)data["profile"], "the fields go into data");
+                if (sent[i].ContainsKey("difficulty"))
+                    t.Check(Math.Abs((double)sent[i]["difficulty"] - (double)data["difficulty"]) < 1e-4, "difficulty in data");
+            }
         }
     }
 """
@@ -260,8 +336,9 @@ class AdaptiveDifficultyCSharpExamples(DotnetExampleCase):
     def test_published_simulation_and_template_contract(self):
         files = game_files()
         files["tests/DifficultyDirectorTests.cs"] = csharp_snippet(CS, "## 3. Prove it with simulated players")
-        self.run_csharp(files, CONTRACT, expect_passed=12, project_settings=AUTOLOAD,
-                        allowed_errors="has no knob")
+        with tempfile.TemporaryDirectory() as logs:
+            self.run_csharp(files, CONTRACT, expect_passed=14,
+                            project_settings=AUTOLOAD + f'directory="{logs}"\n', allowed_errors="has no knob")
 
 
 if __name__ == "__main__":

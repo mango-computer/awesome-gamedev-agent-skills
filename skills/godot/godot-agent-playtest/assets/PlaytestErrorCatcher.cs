@@ -1,9 +1,11 @@
 // PlaytestErrorCatcher.cs (Godot 4.8 .NET): collects engine and script errors for PlaytestRun.cs,
-// which logs each one as an "error" run event. Copy it next to PlaytestRun.cs.
+// which logs each one as an "error" run event with godot-telemetry's fields: kind, message (200
+// characters at most) and source. Copy it next to PlaytestRun.cs.
+using System;
 using System.Collections.Generic;
 using Godot;
 
-public record PlaytestError(string Message, string File, int Line, string Kind);
+public record PlaytestError(string Kind, string Message, string Source, string Function);
 
 public partial class PlaytestErrorCatcher : Logger
 {
@@ -17,7 +19,17 @@ public partial class PlaytestErrorCatcher : Logger
     {
         if (errorType == (int)ErrorType.Warning)
             return;
-        var error = new PlaytestError(rationale != "" ? rationale : code, file, line, Kinds[errorType]);
+        string source = $"{file}:{line}";
+        foreach (ScriptBacktrace trace in scriptBacktraces)  // the innermost project frame, when there is one
+        {
+            if (trace.GetFrameCount() > 0 && trace.GetFrameFile(0).StartsWith("res://", StringComparison.Ordinal))
+            {
+                source = $"{trace.GetFrameFile(0)}:{trace.GetFrameLine(0)}";
+                break;
+            }
+        }
+        string message = rationale != "" ? rationale : code;
+        var error = new PlaytestError(Kinds[errorType], message.Length > 200 ? message[..200] : message, source, function);
         lock (_lock)
             _errors.Add(error);
     }
