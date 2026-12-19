@@ -9,6 +9,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+import tests.godot_env  # noqa: F401  (sets DOTNET_ROOT for the .NET editor)
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/godot/godot-dev-cycle"

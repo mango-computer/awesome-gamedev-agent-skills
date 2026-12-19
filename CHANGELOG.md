@@ -46,6 +46,11 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `procedural-gen` covers block (voxel) worlds in Godot: chunk data, face-culled meshes that
+  Godot draws the right way round, and loading chunks around the player on worker threads,
+  in GDScript and C#. Measured on Godot 4.8: culling removed 94 % of the faces, and C# built
+  the meshes about 15-20 times faster than typed GDScript. `godot-csharp` now says when that
+  is worth a rewrite.
 - **Godot examples now come in GDScript and C#.** `docs/CSHARP-EXAMPLES.md` sets the rules,
   `tests/csharp_harness.py` builds and runs the C# versions on the Godot 4.8 .NET editor, and
   a new CI job runs them. `godot-state-machines` is the first skill with a full C# reference

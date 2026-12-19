@@ -135,6 +135,10 @@ gd.Connect("died", Callable.From(OnDied));
 
 ## Gotchas
 
+- **Rewriting a whole GDScript game in C# for speed** → most game code is not CPU-bound. C# pays
+  off in tight loops over many items: building voxel chunk meshes ran about 15-20 times faster
+  in C# than in typed GDScript on Godot 4.8 (`procedural-gen`'s voxel reference has the
+  measurement). Profile first, move the hot classes, keep the rest.
 - **`Cannot instantiate C# script because the associated class could not be found`** → the
   class name differs from the file name (case-sensitive), or the project was not rebuilt.
 - **Build errors from generated code, or `[Export]` missing in the Inspector** → the class is

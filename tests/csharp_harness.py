@@ -27,6 +27,7 @@ import textwrap
 import unittest
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
+import tests.godot_env  # noqa: F401  (sets DOTNET_ROOT for the .NET editor)
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITOR = os.environ.get("GODOT_MONO_BIN")
@@ -94,6 +95,7 @@ class DotnetExampleCase(unittest.TestCase):
                 path = Path(directory) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
+            (Path(directory) / "tests").mkdir(exist_ok=True)   # also when no file goes under tests/
             shutil.copyfile(RUNNER, Path(directory) / "tests/GodotTestRunner.cs")
 
             def run(command, step):

@@ -462,6 +462,15 @@
     "notes": "near-miss for procedural-gen. near-miss: 'random seed', not a game"
   },
   {
+    "id": "procedural-gen.s4",
+    "prompt": "minecraft-like block world in godot 4.8 runs at 12 fps, how do i split it into chunks and only mesh the visible faces on worker threads",
+    "expected": [
+      "procedural-gen"
+    ],
+    "kind": "should",
+    "notes": "should-trigger procedural-gen. voxel chunks in Godot"
+  },
+  {
     "id": "save-systems.s1",
     "prompt": "how should i structure save files for my game? json vs binary, what to save (player, world state, quest flags), 3 save slots, and versioning so updates dont nuke old saves. engine is godot but i want the design first",
     "expected": [

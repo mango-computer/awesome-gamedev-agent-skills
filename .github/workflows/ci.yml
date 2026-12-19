@@ -137,7 +137,7 @@ jobs:
           fi
           chmod +x "$binary"
           echo "GODOT_BIN=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
-      - run: python -m unittest tests.test_godot_examples tests.test_run_gate -v
+      - run: python -m unittest tests.test_godot_examples tests.test_run_gate tests.test_procedural_voxels -v
 
   godot-dotnet:
     # The C# version of every Godot example (tests/test_csharp_*.py) on the .NET editor.

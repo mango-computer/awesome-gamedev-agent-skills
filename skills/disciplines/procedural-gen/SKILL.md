@@ -2,8 +2,9 @@
 name: procedural-gen
 description: >
   Engine-neutral procedural generation in Python with Godot and Unity mappings: seeded RNG,
-  dungeon layouts, wave function collapse, noise terrain and loot tables. Use for a dungeon
-  generator, WFC or Perlin terrain, or seeds that give different maps. Not for roguelike run
+  dungeon layouts, wave function collapse, noise terrain, loot tables, and block (voxel) terrain
+  in Godot chunks. Use for a dungeon generator, WFC or Perlin terrain, a Minecraft-like block
+  world, or seeds that give different maps. Not for roguelike run
   structure (`roguelike`), deckbuilders (`card-game`) or painting tiles (`godot-tilemap`,
   `unity-tilemap-2d`).
 ---
@@ -18,6 +19,8 @@ This skill owns the algorithms and their validation; genre skills such as `rogue
 ## When to use
 
 - Map, dungeon, cave, terrain or item-drop generators, in any engine.
+- Block (voxel) worlds in Godot: chunk data, face-culled meshes, loading chunks around the player
+  on worker threads (`references/voxel-terrain.md`).
 - Results that must reproduce from a seed (debugging, daily challenges, shareable worlds).
 - Validating generated content: reachable rooms, a safe spawn, a path to the exit, no key behind
   its own lock.
@@ -190,6 +193,10 @@ lines.
 - `references/noise.md`: read when building terrain or biomes: frequency, octaves,
   redistribution, ridges and terraces, two-field biome lookup, island shaping, scatter
   placement, and seamless wraparound.
+- `references/voxel-terrain.md`: read when the world is made of blocks in Godot: chunk data, a
+  face-culled `ArrayMesh`, loading chunks around the player on `WorkerThreadPool`, measured
+  GDScript and C# costs, and the threading and winding traps.
+- `references/csharp.md`: read when the Godot project uses C#: the voxel code above in C#.
 
 ## Related skills
 
@@ -197,6 +204,8 @@ lines.
 - `level-design`: authored pacing that generation complements, and the key-order check.
 - `godot-tilemap`, `unity-tilemap-2d`: painting the grid; `game-ai`: pathfinding over it.
 - `save-systems`: storing the seed and generator version, or the generated result.
+- `godot-3d-essentials`: materials, lights and cameras for the chunk meshes; `godot-csharp`:
+  moving hot generation loops to C#.
 
 ## Version notes
 
@@ -210,3 +219,8 @@ Last verified: 2026-11-11.
   `rand_weighted` exists; `FastNoiseLite.frequency` defaults to 0.01
   (https://github.com/godotengine/godot/blob/4.7-stable/doc/classes/RandomNumberGenerator.xml).
 - The seed sweep and SplitMix64 outputs were run on Python 3.12.
+- Voxel terrain (2026-12-19): the GDScript and C# code runs on Godot 4.8 (.NET 10) in
+  `tests/test_procedural_voxels.py` and `tests/test_csharp_procedural_voxels.py`, which also
+  check that both languages produce the same 46,602 faces for seed 7. Thread rules from
+  [Thread-safe APIs](https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html);
+  clockwise front faces from the `ArrayMesh` class reference.
