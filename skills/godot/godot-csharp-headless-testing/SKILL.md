@@ -199,6 +199,8 @@ thrown inside engine callbacks, which never reach the test (see Gotchas). Read
 
 - `godot-csharp`: C# scripts, the `.csproj`, build and export errors.
 - `godot-gdscript-headless-testing`: the same job for GDScript projects.
+- `godot-dev-cycle`: the test-first iteration cycle and the gate that runs this runner with
+  the build, import and smoke stages.
 - `godot-export`: export presets and command-line exports after the tests pass.
 - `godot-2d-movement`, `godot-physics`: behaviours worth covering with engine tests.
 

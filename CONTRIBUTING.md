@@ -67,7 +67,35 @@ A skill is ready to merge when all of the following are true:
       run inside the engine (such as a `.gd` file run with `godot --headless --script`) live
       in `assets/` and run in place ([details](docs/SKILL-FORMAT.md#scripts)).
 - [ ] **Validator passes** with no new warnings (see below).
+- [ ] **Godot examples in both languages.** Every example in `skills/godot/` has a C# version in
+      that skill's `references/csharp.md`, and both versions are tested (see below).
 - [ ] **No growth/marketing language** anywhere in committed files.
+
+## Godot examples: GDScript and C#, tested, one green step at a time
+
+The Godot skills follow the same cycle they teach (`godot-dev-cycle`):
+
+1. **Both languages.** Every GDScript example in `skills/godot/` has a C# twin under the same
+   heading in the skill's `references/csharp.md`, and copy-ready templates in `assets/` get a
+   C# twin too. [`docs/CSHARP-EXAMPLES.md`](docs/CSHARP-EXAMPLES.md) is the contract;
+   `godot-state-machines` is the reference implementation.
+2. **Every example is tested.** GDScript examples run in `tests/test_godot_examples.py` (or the
+   skill's own module) on Godot 4.8 and 4.7.2; C# examples run in `tests/test_csharp_<group>.py`
+   on the Godot 4.8 .NET editor. A test checks behaviour, not only that the code compiles.
+3. **Each new test is seen failing once.** Break the example on purpose, watch its test fail,
+   restore it. A test that cannot fail does not count.
+4. **One green step at a time.** Change one example or one skill per commit. A commit is done
+   when `python scripts/validate-skills.py --strict`, `python scripts/run-trigger-evals.py
+   --check` and both test suites pass. Never stack a new change on a red one.
+5. **Verify facts before they land.** API names, defaults and version claims are checked against
+   the official Godot docs or a headless run of the target version. Claims from videos or
+   articles go in only after that check.
+
+Run both suites locally with the editors your machine has:
+
+```bash
+GODOT_BIN=/path/to/godot GODOT_MONO_BIN=/path/to/godot-mono python -m unittest discover -s tests -v
+```
 
 ## Validator
 

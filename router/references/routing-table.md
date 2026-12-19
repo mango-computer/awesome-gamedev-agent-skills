@@ -47,6 +47,7 @@ part of the work comes up.
 | `godot-android-performance` | Godot game slow, frozen or closing on an Android phone, "freezes when the level loads", first-launch shader stall, `adb logcat` / simpleperf / exit-info for a Godot APK, VRAM or APK size on Android; `export_presets.cfg` with an Android preset |
 | `godot-navigation` | "pathfinding in Godot", `NavigationAgent2D/3D`, `NavigationRegion`, bake navmesh, enemy will not move or gets stuck on corners, `get_next_path_position()`, avoidance, `AStarGrid2D` grid paths |
 | `godot-particles` | "particles in Godot", `GPUParticles2D/3D`, `CPUParticles`, `ParticleProcessMaterial`, explosion, sparks, rain, smoke, one-shot burst, particles vanish off-screen, colour ramp ignored, trails, sub-emitter |
+| `godot-dev-cycle` | "build my Godot game step by step", test-first or TDD in Godot, set up tests and CI for a Godot project, "add a feature without breaking others", which test proves a scene/resource/UI, iteration gate, `run_gate.py`, GDScript or C# test runner setup |
 | `godot-state-machines` | "state machine in Godot", FSM, idle/run/jump/dash states, too many `is_jumping` flags, adding a dash broke the wall jump, enter/exit, `transition_to`, pushdown or hierarchical states, game states (menu, playing, paused, game over) |
 | `godot-localization` | "translate my Godot game", `tr()`, `tr_n()`, `TranslationServer`, CSV or `.po` translations, language menu, raw keys on screen, pseudolocalization, CJK font boxes, right-to-left; `*.csv` + `*.translation`, `*.po` |
 

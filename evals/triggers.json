@@ -1403,6 +1403,42 @@
     "notes": "near-miss for godot-state-machines. choosing the decision model, no engine"
   },
   {
+    "id": "godot-dev-cycle.s1",
+    "prompt": "i want to build my godot 4.8 platformer one feature at a time with tests so nothing breaks, how do i set that up",
+    "expected": [
+      "godot-dev-cycle"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-dev-cycle. iterative test-first setup"
+  },
+  {
+    "id": "godot-dev-cycle.s2",
+    "prompt": "what test should i write for a new enemy scene and a save system in godot before i code them? project is c#",
+    "expected": [
+      "godot-dev-cycle"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-dev-cycle. element test recipes, C#"
+  },
+  {
+    "id": "godot-dev-cycle.s3",
+    "prompt": "one command that builds, imports, runs my gdscript and c# tests and smoke runs the main scene for every godot commit and in github actions",
+    "expected": [
+      "godot-dev-cycle"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-dev-cycle. iteration gate. AMBIGUOUS: the headless testing skills own single-language CI"
+  },
+  {
+    "id": "godot-dev-cycle.nm",
+    "prompt": "my godot test runner script exits 0 even though there are SCRIPT ERROR lines in the log",
+    "expected": [
+      "godot-gdscript-headless-testing"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-dev-cycle. runner internals belong to the headless testing skill"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

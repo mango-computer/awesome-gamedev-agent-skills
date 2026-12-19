@@ -1,0 +1,52 @@
+# GitHub Actions job that runs the iteration gate on every push and pull request.
+# Copy to .github/workflows/godot.yml in the game repository, copy godot-dev-cycle's
+# scripts/run_gate.py to tools/run_gate.py, then set the two values marked FILL IN.
+#
+# It uses the .NET (mono) editor, which runs GDScript and C# projects alike; the .NET SDK step
+# is needed even for GDScript, because that editor starts the .NET host.
+name: Godot gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: '4.8'               # FILL IN: the version in project.godot's config/features
+      # FILL IN: SHA-256 of Godot_v<version>-stable_mono_linux_x86_64.zip from the release's SHA512-SUMS
+      # or computed once with `sha256sum`; the job refuses a download that does not match.
+      GODOT_SHA256: 'f470bda737ca82c46049b8a94886f56242652b3d65e3dae40606a34a53d60324'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'       # Godot 4.8 .NET targets .NET 10
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download and verify the Godot .NET editor
+        run: |
+          cd "$RUNNER_TEMP"
+          name="Godot_v${GODOT_VERSION}-stable_mono_linux_x86_64"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${name}.zip" -o godot.zip
+          echo "${GODOT_SHA256}  godot.zip" | sha256sum --check
+          unzip -q godot.zip
+          chmod +x "$name/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64"
+          echo "GODOT_BIN=$RUNNER_TEMP/$name/Godot_v${GODOT_VERSION}-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Iteration gate
+        run: python3 tools/run_gate.py . --marker GAME_READY --json > gate.json || (cat gate.json; exit 1)
+
+      - name: Gate report
+        if: always()
+        run: cat gate.json

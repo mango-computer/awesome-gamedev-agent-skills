@@ -36,8 +36,21 @@ and releases use [semantic versioning](https://semver.org/).
   that never start, states that run while inactive and states that flip back and forth.
   `game-ai` still chooses between FSM, behaviour tree and utility AI, and now links here.
 
+- `godot-dev-cycle`: a test-first development cycle for Godot games in GDScript or C#. One
+  element per iteration, a test seen failing first, then a gate script (`run_gate.py`) that
+  checks paths, builds C#, imports, compiles GDScript, runs the GDScript and C# test runners
+  and smoke-runs the main scene with a ready marker. It ships a GDScript runner that finds
+  tests by itself and fails a test on any logged script error, test recipes for scenes,
+  rules, resources, UI, animation, autoloads and save data in both languages, and a GitHub
+  Actions template.
+
 ### Changed
 
+- **Godot examples now come in GDScript and C#.** `docs/CSHARP-EXAMPLES.md` sets the rules,
+  `tests/csharp_harness.py` builds and runs the C# versions on the Godot 4.8 .NET editor, and
+  a new CI job runs them. `godot-state-machines` is the first skill with a full C# reference
+  and C# templates. CONTRIBUTING now asks for both languages, a test for every example that
+  was seen failing once, and one green change at a time.
 - `godot-signals-groups` now helps pick the right signal: a table of the kinds of signals
   (built-in, lifecycle, custom, event bus, `Resource.changed`, awaited, editor connections,
   notifications) and a reference with the common built-in signals of 4.8 by node family. Each
