@@ -1,0 +1,77 @@
+{
+  "story": "night_ferry",
+  "version": 1,
+  "start": "pier",
+  "vars": {
+    "trust": 0,
+    "clues": 0,
+    "lied": false,
+    "saw_rope": false,
+    "saw_prints": false,
+    "saw_lantern": false,
+    "knows_where": false,
+    "pilot_hurt": false
+  },
+  "endings": ["dawn_together", "found_alone", "lost_at_sea"],
+  "beats": {
+    "pier": {
+      "chapter": "storm", "who": "pilot",
+      "lines": ["FERRY_PIER_01", "FERRY_PIER_02"],
+      "next": "radio"
+    },
+    "radio": {
+      "chapter": "storm", "who": "operator",
+      "lines": ["FERRY_RADIO_01"],
+      "timer": 6,
+      "default": "hesitate",
+      "choices": [
+        {"id": "truth", "text": "FERRY_RADIO_TRUTH", "to": "dock", "add": {"trust": 1}},
+        {"id": "lie", "text": "FERRY_RADIO_LIE", "to": "dock", "set": {"lied": true}},
+        {"id": "hesitate", "text": "FERRY_RADIO_SILENT", "to": "dock", "add": {"trust": -1}}
+      ]
+    },
+    "dock": {
+      "chapter": "storm", "who": "pilot",
+      "lines": ["FERRY_DOCK_01"],
+      "choices": [
+        {"id": "rope", "text": "FERRY_DOCK_ROPE", "to": "dock", "if": [["saw_rope", "==", false]],
+         "set": {"saw_rope": true}, "add": {"clues": 1}},
+        {"id": "prints", "text": "FERRY_DOCK_PRINTS", "to": "dock", "if": [["saw_prints", "==", false]],
+         "set": {"saw_prints": true}, "add": {"clues": 1}},
+        {"id": "lantern", "text": "FERRY_DOCK_LANTERN", "to": "dock", "if": [["saw_lantern", "==", false]],
+         "set": {"saw_lantern": true}, "add": {"clues": 1}},
+        {"id": "leave", "text": "FERRY_DOCK_LEAVE", "to": "boathouse"}
+      ]
+    },
+    "boathouse": {
+      "chapter": "storm", "who": "pilot",
+      "lines": ["FERRY_BOATHOUSE_01"],
+      "choices": [
+        {"id": "deduce", "text": "FERRY_BOATHOUSE_DEDUCE", "to": "jump", "if": [["clues", ">=", 2]],
+         "set": {"knows_where": true}},
+        {"id": "guess", "text": "FERRY_BOATHOUSE_GUESS", "to": "jump"}
+      ]
+    },
+    "jump": {
+      "chapter": "storm", "who": "pilot",
+      "lines": ["FERRY_JUMP_01"],
+      "qte": {
+        "action": "ui_accept", "window": 1.5,
+        "success": {"to": "open_water"},
+        "fail": {"to": "open_water", "set": {"pilot_hurt": true}, "add": {"trust": -1}}
+      }
+    },
+    "open_water": {
+      "chapter": "dawn", "who": "operator",
+      "lines": ["FERRY_WATER_01"],
+      "branch": [
+        {"id": "help_comes", "to": "together", "if": [["lied", "==", false], ["trust", ">=", 1]]},
+        {"id": "own_search", "to": "alone", "if": [["knows_where", "==", true], ["pilot_hurt", "==", false]]},
+        {"id": "too_late", "to": "lost"}
+      ]
+    },
+    "together": {"chapter": "dawn", "who": "pilot", "lines": ["FERRY_END_TOGETHER"], "ending": "dawn_together"},
+    "alone": {"chapter": "dawn", "who": "pilot", "lines": ["FERRY_END_ALONE"], "ending": "found_alone"},
+    "lost": {"chapter": "dawn", "who": "operator", "lines": ["FERRY_END_LOST"], "ending": "lost_at_sea"}
+  }
+}
