@@ -1,0 +1,688 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "godot-telemetry/event-schema-v1.json",
+  "title": "godot-telemetry event, schema version 1",
+  "description": "One line of a godot-telemetry JSON Lines session file. See references/event-schema.md.",
+  "type": "object",
+  "required": [
+    "v",
+    "event",
+    "seq",
+    "session",
+    "run",
+    "build",
+    "ts",
+    "t_ms",
+    "game_ms",
+    "level",
+    "data"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "event": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "session": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "run": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "build": {
+      "type": "string"
+    },
+    "ts": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "t_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "game_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "level": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "session_start"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "writer",
+              "platform",
+              "engine",
+              "debug",
+              "locale",
+              "sample_rate",
+              "detail"
+            ],
+            "properties": {
+              "writer": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string"
+              },
+              "debug": {
+                "type": "boolean"
+              },
+              "locale": {
+                "type": "string"
+              },
+              "sample_rate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "detail": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "session_end"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "reason",
+              "events",
+              "dropped",
+              "errors"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "events": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "app_foreground"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "background_ms"
+            ],
+            "properties": {
+              "background_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "run_end"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "result",
+              "run_ms"
+            ],
+            "properties": {
+              "result": {
+                "type": "string"
+              },
+              "run_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "level_start"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "attempt"
+            ],
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "level_end"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "result",
+              "attempt",
+              "level_ms",
+              "real_ms",
+              "deaths"
+            ],
+            "properties": {
+              "result": {
+                "enum": [
+                  "complete",
+                  "fail",
+                  "quit",
+                  "restart"
+                ]
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "level_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "real_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deaths": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "checkpoint"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "level_ms"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "level_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "death"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "cause",
+              "attempt",
+              "level_ms",
+              "since_checkpoint_ms",
+              "checkpoint"
+            ],
+            "properties": {
+              "cause": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "level_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "since_checkpoint_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "checkpoint": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pos": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "minItems": 2,
+                "maxItems": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "progress"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "step"
+            ],
+            "properties": {
+              "step": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "economy"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "currency",
+              "delta",
+              "balance",
+              "reason"
+            ],
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "delta": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "balance": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "hesitation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "idle_ms",
+              "level_ms",
+              "checkpoint"
+            ],
+            "properties": {
+              "idle_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "level_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "checkpoint": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "setting"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "key",
+              "value"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "perf"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "window_ms",
+              "frames",
+              "fps",
+              "ft_p50",
+              "ft_p95",
+              "ft_p99",
+              "ft_max",
+              "ft_worst1",
+              "hitches",
+              "hist"
+            ],
+            "properties": {
+              "window_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "fps": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ft_p50": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ft_p95": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ft_p99": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ft_max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ft_worst1": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hitches": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hist": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "minItems": 12,
+                "maxItems": 12
+              },
+              "mem_mb": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "vram_mb": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "draw_calls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "hitch"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "ms"
+            ],
+            "properties": {
+              "ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "compiles": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "error"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "kind",
+              "message",
+              "source"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "error",
+                  "script",
+                  "shader"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "source": {
+                "type": "string"
+              },
+              "function": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
