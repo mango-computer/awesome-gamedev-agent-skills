@@ -177,6 +177,9 @@ by smoke-running that scene (`--scene res://... --quit-after 10`) and grepping t
 - Read `references/shading-language.md` when you need the built-ins per shader type,
   render-mode names, sampler filter/repeat qualifiers, `varying`, `vertex()`
   displacement, a custom `light()` function, 2D normal maps, or performance rules.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  setting uniforms with `SetShaderParameter()`, Pattern 4 as a C# `SceneTree` script, and the
+  C# traps (unset parameters reading as 0).
 
 ## Related skills
 
@@ -201,6 +204,8 @@ and its reference compiled with Pattern 4 (a deliberately broken control shader 
   prints `SHADER ERROR:` lines; a `Shader` resource compiles lazily on first use.
 - The render modes and built-ins listed in the reference exist in 4.8's
   `shader_types.cpp` and `shader_language.cpp`.
+- C#: Godot 4.8 .NET with .NET 10; `references/csharp.md` builds and runs in
+  `tests/test_csharp_presentation.py`, where its compile check compiles every shader above.
 
 Sources: [dummy material_storage.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/servers/rendering/dummy/storage/material_storage.cpp),
 [shader.cpp @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/scene/resources/shader.cpp),

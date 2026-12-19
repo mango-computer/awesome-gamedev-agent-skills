@@ -1,7 +1,8 @@
 # Headless check of a Godot 4.6+ project's translations: every registered locale has every
-# message, placeholders match across languages, tr() keys in scripts and key-like texts in scenes
-# exist, and imported CSV files are registered. Reads CSV sources (an imported CSV without plural
-# or context columns becomes an OptimizedTranslation, which keeps no key list) and .po/.mo files.
+# message, placeholders match across languages, tr() keys in scripts (Tr() and TrN() in C#) and
+# key-like texts in scenes exist, and imported CSV files are registered. Reads CSV sources (an
+# imported CSV without plural or context columns becomes an OptimizedTranslation, which keeps no
+# key list) and .po/.mo files.
 #
 # Import first, so each CSV has its .translation files, then run from the project folder:
 #   godot --headless --path . --import
@@ -71,20 +72,20 @@ func _initialize() -> void:
 
 	var code_keys := 0
 	var call_re := RegEx.create_from_string(
-			"\\b(?:a?tr|TranslationServer\\.translate)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""
+			"\\b(?:a?tr|Tr|Atr|TranslationServer\\.[tT]ranslate)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""
 			+ "(?:\\s*,\\s*&?\"((?:[^\"\\\\]|\\\\.)*)\")?\\s*\\)")
 	var plural_re := RegEx.create_from_string(
-			"\\ba?tr_n\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\"\\s*,"
+			"\\b(?:a?tr_n|TrN|AtrN)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\"\\s*,"
 			+ "[^,()]*(?:\\([^()]*\\))?[^,()]*(?:,\\s*&?\"((?:[^\"\\\\]|\\\\.)*)\")?\\s*\\)")
 	var scene_re := RegEx.create_from_string(SCENE_TEXT)
 	for path in files:
 		var ext := path.get_extension()
-		if ext != "gd" and ext != "tscn":
+		if ext not in ["gd", "cs", "tscn"]:
 			continue
 		var lines := FileAccess.get_file_as_string(path).split("\n")
 		for i in lines.size():
 			var found: Array[RegExMatch] = []
-			if ext == "gd":
+			if ext != "tscn":
 				found.append_array(call_re.search_all(lines[i]))
 				found.append_array(plural_re.search_all(lines[i]))
 			else:
@@ -97,7 +98,8 @@ func _initialize() -> void:
 				var id := key if context == "" else context + char(4) + key
 				code_keys += 1
 				if not messages.has(id):
-					var what := "tr(\"%s\")" % key if ext == "gd" else "the text \"%s\"" % key
+					var what := "the text \"%s\"" % key if ext == "tscn" else "%s(\"%s\")" % [
+							"Tr" if ext == "cs" else "tr", key]
 					problems.append("%s:%d: %s has no translation in any registered file%s" % [
 							path, i + 1, what, " (context %s)" % context if context else ""])
 

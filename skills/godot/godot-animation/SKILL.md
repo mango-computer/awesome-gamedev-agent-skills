@@ -131,7 +131,11 @@ func pop_in(node: Control) -> void:
 - Read `references/animation-tree-and-tween.md` for transitions and advance conditions, root
   motion, one-shot and blend-tree nodes, Call Method tracks, `SpriteFrames`, and the full
   Tween API including the 4.7 `tween_await()`.
-- `assets/test_animation_states.gd` is the headless test used in step 5.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every example above and in the reference in C#, and the C# traps (Tween property paths,
+  `AnimationTree` parameters through `Get`/`Set`).
+- `assets/test_animation_states.gd` is the headless test used in step 5; it runs unchanged on
+  C# scenes.
 
 ## Related skills
 
@@ -159,6 +163,8 @@ reference.
   `offset_transform_*` properties.
 - `Control.pivot_offset_ratio` (Pattern 4) exists since 4.6; before that, set
   `pivot_offset = size / 2` after layout.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` and the state check
+  on a C# scene run in `tests/test_csharp_presentation.py`.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [Godot 4.7 release page](https://godotengine.org/releases/4.7),
   [AnimationTree](https://docs.godotengine.org/en/stable/classes/class_animationtree.html),
