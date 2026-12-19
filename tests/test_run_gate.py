@@ -225,6 +225,43 @@ class RunGateCliTests(unittest.TestCase):
         self.assertIn("no Godot binary", out)
 
 
+class RunGateDotnetEnvTests(unittest.TestCase):
+    """The gate points Godot at the .NET that builds the project."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_gate", GATE)
+        cls.gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.gate)
+
+    @unittest.skipIf(os.name == "nt", "a shell script stands in for dotnet")
+    def test_dotnet_root_follows_the_dotnet_on_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sdk = Path(directory) / "dotnet10"
+            sdk.mkdir()
+            fake = sdk / "dotnet"
+            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.chmod(0o755)
+            env = self.gate.dotnet_env({"PATH": f"{sdk}{os.pathsep}/usr/bin"})
+            self.assertEqual(Path(env["DOTNET_ROOT"]), sdk.resolve())
+            kept = self.gate.dotnet_env({"PATH": str(sdk), "DOTNET_ROOT": "/opt/dotnet"})
+            self.assertEqual(kept["DOTNET_ROOT"], "/opt/dotnet")
+            self.assertNotIn("DOTNET_ROOT", self.gate.dotnet_env({"PATH": directory}))
+
+    def test_benign_and_allowed_error_lines_do_not_count(self):
+        log = ("ERROR: EditorSettings not instantiated yet when getting setting \"export/android/x\".\n"
+               "ERROR: Known plugin warning from addons/thing\n"
+               "ERROR: Failed loading resource: res://missing.tres.\n")
+        self.assertEqual(self.gate.first_errors(log, ["addons/thing"]), "ERROR: Failed loading resource: res://missing.tres.")
+        self.assertIn("addons/thing", self.gate.first_errors(log))
+
+    def test_known_failures_get_a_hint(self):
+        self.assertIn("DOTNET_ROOT", self.gate.hint_for("ERROR: .NET: Failed to load compatible .NET runtime"))
+        self.assertIn(".NET 10 SDK first", self.gate.hint_for("error NETSDK1045: The current .NET SDK does not support"))
+        self.assertEqual("", self.gate.hint_for("ERROR: something else"))
+
+
 @unittest.skipUnless(ENGINE, "Godot required; set GODOT_BIN to run the gate end to end")
 class RunGateGdscriptTests(unittest.TestCase):
     def run_gate_on(self, files, *args):

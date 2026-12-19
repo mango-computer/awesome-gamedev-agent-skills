@@ -86,6 +86,9 @@ class DotnetExampleCase(unittest.TestCase):
         project_files.update(files)
         env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1",
                    NUGET_PACKAGES=str(NUGET_CACHE))
+        if not env.get("DOTNET_ROOT") and shutil.which("dotnet"):
+            # Godot finds its .NET runtime through DOTNET_ROOT, not PATH: use the SDK that builds.
+            env["DOTNET_ROOT"] = str(Path(shutil.which("dotnet")).resolve().parent)
         with tempfile.TemporaryDirectory() as directory:
             for name, content in project_files.items():
                 path = Path(directory) / name

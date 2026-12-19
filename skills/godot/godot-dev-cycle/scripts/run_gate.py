@@ -31,8 +31,40 @@ from pathlib import Path
 
 STAGES = ("static", "build", "import", "compile", "gd-tests", "cs-tests", "unit", "smoke")
 ERROR_LINE = re.compile(r"^\s*(?:SCRIPT ERROR:|ERROR:|Parse Error:|Unhandled exception)", re.M)
+# Error lines the engine prints in a healthy headless run; --allow-error adds project-specific ones.
+BENIGN_ERRORS = (
+    # Headless import of a project with an Android export preset (Godot 4.8).
+    r"EditorSettings not instantiated yet when getting setting",
+)
 SKILLS_DIR = Path(__file__).resolve().parents[2]   # .../skills/godot when installed as a bundle
 SKIP_DIRS = {".godot", ".git", ".import", "bin", "obj", "addons"}
+# Known failures and what to do about them, matched against a failing stage's output.
+HINTS = (
+    ("Failed to load compatible .NET runtime",
+     "Godot found no .NET runtime for this project: set DOTNET_ROOT to the folder of the .NET SDK "
+     "that builds it (the gate does this from the dotnet on PATH unless DOTNET_ROOT is already set)"),
+    ("NETSDK1045",
+     "the dotnet on PATH is older than the project's TargetFramework: put the .NET 10 SDK first on PATH "
+     "(Godot 4.8 targets net10.0)"),
+)
+
+
+def dotnet_env(environ: dict) -> dict:
+    """Point Godot at the same .NET as the build.
+
+    The .NET editor looks for its runtime through DOTNET_ROOT or the system install, not PATH,
+    so an SDK unpacked in a user folder builds fine and then fails to load in Godot.
+    """
+    env = dict(environ)
+    if not env.get("DOTNET_ROOT"):
+        dotnet = shutil.which("dotnet", path=env.get("PATH"))
+        if dotnet:
+            env["DOTNET_ROOT"] = str(Path(dotnet).resolve().parent)
+    return env
+
+
+def hint_for(log: str) -> str:
+    return next((hint for marker, hint in HINTS if marker in log), "")
 
 
 class Stage:
@@ -72,7 +104,7 @@ def find_godot(explicit: str | None) -> str | None:
 def run(command: list[str], cwd: Path, timeout: float) -> tuple[int, str]:
     try:
         done = subprocess.run(command, cwd=cwd, capture_output=True, encoding="utf-8",
-                              errors="replace", timeout=timeout)
+                              errors="replace", timeout=timeout, env=dotnet_env(os.environ))
     except subprocess.TimeoutExpired as error:
         out = (error.stdout or "") + (error.stderr or "")
         if isinstance(out, bytes):
@@ -81,8 +113,10 @@ def run(command: list[str], cwd: Path, timeout: float) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-def first_errors(log: str, limit: int = 5) -> str:
-    lines = [line.strip() for line in log.splitlines() if ERROR_LINE.match(line)]
+def first_errors(log: str, allowed: list[str] | tuple[str, ...] = (), limit: int = 5) -> str:
+    patterns = [re.compile(p) for p in (*BENIGN_ERRORS, *allowed)]
+    lines = [line.strip() for line in log.splitlines()
+             if ERROR_LINE.match(line) and not any(p.search(line) for p in patterns)]
     return " | ".join(lines[:limit])
 
 
@@ -156,11 +190,14 @@ def execute(root: Path, args, godot: str | None) -> list[Stage]:
         stage.seconds = time.monotonic() - start
         stage.command = [str(part) for part in command]
         # Test runners count expected errors themselves, so only their exit code and Results line count.
-        errors = first_errors(log) if name in ("import", "compile", "smoke") else ""
+        errors = first_errors(log, args.allow_error) if name in ("import", "compile", "smoke") else ""
         if code != 0 or errors:
             stage.status = "fail"
             tail = " | ".join(line.strip() for line in log.strip().splitlines()[-5:])
             stage.detail = errors or tail or f"exit code {code}"
+            hint = hint_for(log)
+            if hint:
+                stage.detail = f"{stage.detail} || hint: {hint}"
             failed = not args.keep_going
         else:
             stage.status = "pass"
@@ -180,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--marker", help="text the smoke run must print, such as a 'LEVEL_READY' line from _ready()")
     parser.add_argument("--skip", action="append", default=[], choices=STAGES, help="skip a stage (repeatable)")
     parser.add_argument("--keep-going", action="store_true", help="run every stage even after a failure")
+    parser.add_argument("--allow-error", action="append", default=[], metavar="REGEX",
+                        help="an engine ERROR line matching REGEX does not fail import, compile or smoke "
+                             "(repeatable; for known harmless lines in this project)")
     parser.add_argument("--timeout", type=float, default=300, help="seconds per command (default 300)")
     parser.add_argument("--list", action="store_true", help="print what each stage would run, run nothing")
     parser.add_argument("--json", action="store_true", help="print one JSON object instead of text")

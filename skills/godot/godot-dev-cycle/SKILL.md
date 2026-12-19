@@ -188,8 +188,18 @@ binary, or C# without `dotnet` or a .NET editor.
   the end of the test.
 - **A test that expects an error fails** → the runner treats every logged error as a failure.
   Call `t.expect_error("part of the message")` before the line that logs it.
+- **The `import` stage fails on `EditorSettings not instantiated yet when getting setting
+  "export/android/..."`** → a harmless line the headless import prints for projects with an
+  Android export preset; the gate ignores it. For another harmless line in your project, pass
+  `--allow-error "part of the line"` rather than dropping the stage.
 - **`Identifier "X" not declared` on a fresh clone or in CI** → the `class_name` cache is
   built by importing. The gate imports before compiling and testing.
+- **`.NET: Failed to load compatible .NET runtime` although `dotnet build` works** → the .NET 10
+  SDK lives in a user folder (`~/dotnet10`) and Godot looks for its runtime through
+  `DOTNET_ROOT` or the system install, not `PATH`. Export `DOTNET_ROOT` to that folder (the gate
+  sets it from the `dotnet` on `PATH` when it is unset).
+- **`NETSDK1045: The current .NET SDK does not support targeting .NET 10.0`** → an older system
+  `dotnet` comes first on `PATH`. Put the .NET 10 SDK first; Godot 4.8 projects target `net10.0`.
 - **The `.NET` editor hangs or errors on a GDScript-only project in CI** → the mono build needs
   the .NET runtime even for GDScript. Install .NET in the job or use the standard editor.
 - **Iterations keep getting bigger** → a test needs three new scenes to pass. Split the element

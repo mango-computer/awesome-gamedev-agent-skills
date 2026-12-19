@@ -85,4 +85,6 @@ Run locally (the tests skip without `GODOT_MONO_BIN`):
 GODOT_MONO_BIN=/path/to/Godot_v4.8-stable_mono_linux.x86_64 python3 -m unittest discover -s tests -p "test_csharp_*.py" -v
 ```
 
-`dotnet` (a .NET 10 SDK) must be on `PATH`. CI runs these modules in the `godot-dotnet` job.
+`dotnet` (a .NET 10 SDK) must come first on `PATH`. When that SDK is unpacked in a user folder,
+Godot also needs `DOTNET_ROOT` pointing at it to load the runtime; the harness sets it from the
+`dotnet` on `PATH` when it is unset. CI runs these modules in the `godot-dotnet` job.
