@@ -112,6 +112,15 @@ func _physics_process(delta: float) -> void:
 - **Motion jitters or depends on frame rate** → movement runs in `_process()`. Use
   `_physics_process()`; for smooth visuals at high refresh rates turn on
   `physics/common/physics_interpolation` rather than moving the body in `_process()`.
+- **Smooth at 60 Hz, stutters on a 144 Hz monitor** → physics ticks 60 times a second by
+  default, so some frames repeat the last position. Turn on
+  `physics/common/physics_interpolation`; Godot then draws positions between ticks.
+- **With interpolation on, a respawn or teleport streaks across the level** → the body is
+  drawn sliding from the old position to the new one. Call `reset_physics_interpolation()`
+  right after setting `global_position` (after it, not before).
+- **The player slides off or falls through a moving platform** → the platform is a
+  `StaticBody2D` moved by setting its position, so it passes no velocity to the body. Make it
+  an `AnimatableBody2D` (see the reference).
 - **Sliding down slopes while idle** → keep `floor_stop_on_slope` on (default) and raise
   `floor_snap_length` (default 1 px) so the body sticks when walking downhill. Slopes steeper
   than `floor_max_angle` (default 45°) count as walls.
@@ -125,8 +134,9 @@ func _physics_process(delta: float) -> void:
 ## References
 
 - Read `references/controller-recipes.md` for one-way platforms (including the 4.7
-  `one_way_collision_direction`), moving platforms, `move_and_collide()` bounces, acceleration
-  ramps and the main `CharacterBody2D` properties.
+  `one_way_collision_direction`) and dropping through them, moving platforms,
+  `move_and_collide()` bounces, acceleration ramps, input from a swappable "brain" so AI or a
+  test can drive the same controller, and the main `CharacterBody2D` properties.
 - `assets/test_character_controller.gd` is the headless behaviour test used in step 6.
 
 ## Related skills
@@ -154,6 +164,8 @@ match the 4.8 class reference.
 - `CollisionShape2D`/`CollisionPolygon2D.one_way_collision_direction` is new in 4.7 (default
   `Vector2(0, 1)`); earlier versions always block from the shape's local up side.
 - `get_gravity()` on physics bodies exists since 4.3.
+- Physics interpolation for 2D (`physics/common/physics_interpolation`,
+  `Node.reset_physics_interpolation()`) exists since 4.3; it is off by default in 4.8.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [CharacterBody2D](https://docs.godotengine.org/en/stable/classes/class_characterbody2d.html),
   [Using CharacterBody2D](https://docs.godotengine.org/en/stable/tutorials/physics/using_character_body_2d.html).

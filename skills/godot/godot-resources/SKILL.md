@@ -31,13 +31,15 @@ progress, slots and migration → `save-systems`; C# → `godot-csharp`.
    `@export var loot: Array[ItemResource]`, or load them by path in code.
 4. **Load** with `preload` (constant path) or `load` (variable path); use
    `ResourceLoader.load_threaded_request` for large scenes (see the reference).
-5. **Duplicate before mutating** a shared resource at runtime (Pattern 3); every node that
-   loaded the same path holds the same object.
+5. **Keep settings in the resource and state on the node.** Every node that loaded the same
+   path holds the same object, so `max_health` belongs in the `.tres` and the current
+   `health` on each node (Pattern 3). Duplicate only when per-instance data must live in the
+   resource itself (Pattern 4).
 6. **Check before you finish.**
    - After adding or moving `.tres`/`.gd` files, run the `godot-nodes-scenes` skill's
      `scripts/check_godot_project.py <project-dir>` to catch broken `ext_resource` paths,
      uids and ids. Fix every `ERROR`.
-   - Prove the data loads and copies correctly with a headless test (Pattern 4):
+   - Prove the data loads and copies correctly with a headless test (Pattern 5):
      `godot --headless --path . --import` once on a fresh checkout (so `class_name` types
      resolve), then `godot --headless --path . --script res://tests/test_items.gd`, and
      read the exit code. With no Godot binary (`godot`, `godot4` or `$GODOT_BIN`), ask the
@@ -78,7 +80,36 @@ value = 50
 Leave out the `uid=` attributes; Godot adds them the next time the file is saved. Fields
 left out keep the script defaults.
 
-### 3. Duplicate before mutating shared data
+### 3. Settings in the resource, state on the node
+
+```gdscript
+# res://enemies/enemy_stats.gd: one .tres per enemy type (slime, king slime...).
+class_name EnemyStats
+extends Resource
+
+@export var max_health := 3
+@export var speed := 60.0
+@export var tint := Color.WHITE
+```
+
+```gdscript
+# res://enemies/enemy.gd: every slime shares slime.tres; each keeps its own health.
+extends CharacterBody2D
+
+@export var stats: EnemyStats
+var health := 0
+
+func _ready() -> void:
+    health = stats.max_health
+    modulate = stats.tint
+
+func take_damage(amount: int) -> void:
+    health = maxi(health - amount, 0)    # never write to stats at runtime
+```
+
+A new enemy type is a new `.tres` with different numbers, not a new script.
+
+### 4. Duplicate before mutating shared data
 
 ```gdscript
 func give_unique_copy(template: ItemResource) -> ItemResource:
@@ -90,7 +121,7 @@ func give_unique_copy(template: ItemResource) -> ItemResource:
     return copy
 ```
 
-### 4. Headless check: the file loads as its class and copies are independent
+### 5. Headless check: the file loads as its class and copies are independent
 
 ```gdscript
 # res://tests/test_items.gd
@@ -114,10 +145,11 @@ func _initialize() -> void:
 
 ## Gotchas
 
-- **Resources are shared by reference.** Every `load()` of one path returns the same cached
-  object, so mutating it changes every user (and re-saving writes the change into the
-  file). Duplicate for per-instance state, or set `resource_local_to_scene = true` for a
-  copy per scene instance.
+- **Hitting one enemy lowers every enemy's health** → resources are shared by reference:
+  every `load()` of one path returns the same cached object, so writing `stats.health`
+  changes every user (and re-saving writes the change into the file). Keep the changing value
+  on the node (Pattern 3). If it must live in the resource, duplicate it per instance, or set
+  `resource_local_to_scene = true` for a copy per scene instance.
 - **A deep copy still changes the original's sub-resource** → `duplicate(true)` only copies
   sub-resources embedded in the file; one saved as its own `.tres` (e.g. a shared
   `stats.tres` inside `goblin.tres`) stays the same object. Use

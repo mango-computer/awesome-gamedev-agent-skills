@@ -23,7 +23,9 @@ headless test. Targets **Godot 4.8**; check `config/features` in `project.godot`
 3. **Drive from gameplay state**, not input: pick the state from velocity and floor checks
    each physics tick and call `travel()`; set blend positions through `parameters/` paths.
 4. **Events:** `animation_finished` for non-looping clips, Call Method tracks for frame-exact
-   hits and footsteps.
+   hits and footsteps. Let the attack clip own its timing: key the hitbox's
+   `CollisionShape2D:disabled` off on the impact frame and back on when the swing ends, and
+   put the swing sound on an Audio Playback track. The code only calls `play("attack")`.
 5. **Verify before you finish** (paths are relative to this skill's folder):
    - If `godot-nodes-scenes` is installed, run `python3 ../godot-nodes-scenes/scripts/check_godot_project.py <project>`
      after editing `.tscn` files; it catches broken resource paths and `parent=` node paths.
@@ -116,6 +118,11 @@ func pop_in(node: Control) -> void:
   transforms. In 4.7+ set `offset_transform_enabled = true` and tween
   `offset_transform_scale`/`_rotation`/`_position`, which are visual only.
 - **Tweening `modulate` overwrites the other channels** → tween `"modulate:a"` instead.
+- **The sword hits before the swing reaches the enemy** → code enables the hitbox when the
+  attack starts. Key the hitbox in the clip on the frame the blade arrives (step 4).
+- **Squash and stretch makes the body snag or sink into the floor** → the tween scales the
+  `CharacterBody2D`, so its collision shape grows and shrinks with the art. Tween the
+  `Sprite2D` (or a visual pivot node) and leave the body and its shape at scale 1.
 - **3.x code** → there is no `Tween` node and no `yield`; use `create_tween()` and
   `await anim.animation_finished`.
 

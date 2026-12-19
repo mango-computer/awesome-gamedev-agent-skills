@@ -84,6 +84,11 @@ void OnDisable() => ResetScale();
   then tween back. Cheap, hugely legible.
 - **Knockback:** apply an impulse away from the hit normal, clamped and short; let
   `physics-tuning` own stability. Pair with brief control lockout, not a long one.
+- **Invincibility frames:** after the player takes damage, ignore further hits for a short
+  window and blink the sprite so the window reads. Without it, an enemy that stays in contact
+  or bounces back lands several hits in a row. Switch off the hurtbox (or check a timer in
+  the damage handler), not the body's collision, so the player still stands on floors and
+  blocks walls.
 - **Number/text pop:** spawn a damage number that rises, fades, and eases out; randomize the
   horizontal drift so stacked hits fan out.
 - **Particles:** a short burst at the contact point (sparks, dust, debris). Consider pooling if

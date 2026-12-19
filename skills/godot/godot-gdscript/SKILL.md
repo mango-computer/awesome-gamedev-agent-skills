@@ -21,7 +21,9 @@ engine schedules it, then prove every script compiles. Targets **Godot 4.8**; re
    parse, and `inference_on_variant` is an error by default.
 2. **Type by default.** Annotate members, parameters and returns; use `:=` only when the
    right side has a static type (see Gotchas). Typed code catches mistakes at parse time and
-   runs faster.
+   runs faster. To make it a project rule, add `gdscript/warnings/untyped_declaration=2`
+   under `[debug]` in `project.godot`; do that in a new project or after typing the old code,
+   because every untyped declaration then fails to parse.
 3. **Put code in the right callback.** `_init()`: no tree, no children. `_ready()`: after
    the children, only the first time the node enters the tree (`request_ready()` re-arms
    it). `_physics_process()`: movement and physics. `_process()`: visuals and UI.
@@ -39,6 +41,11 @@ engine schedules it, then prove every script compiles. Targets **Godot 4.8**; re
      `godot-nodes-scenes` is installed,
      `python3 ../godot-nodes-scenes/scripts/check_godot_project.py <project>` catches broken
      `preload()`/`load()` paths.
+   - When a bug shows only while playing, add `--debug-collisions` to the run to draw
+     collision shapes (Debug > Visible Collision Shapes in the editor), and ask the user to
+     check live values in the editor's Remote scene tree or stop on a `breakpoint` line.
+     Values changed in the Remote tree are lost on restart, so copy the ones that work into
+     the scene or script.
 
 ## Patterns
 
@@ -48,7 +55,8 @@ engine schedules it, then prove every script compiles. Targets **Godot 4.8**; re
 class_name Spinner
 extends Node2D
 
-@export var speed_deg: float = 90.0
+## Turn rate. A `##` comment above a member becomes its Inspector tooltip.
+@export_range(0.0, 720.0, 1.0, "suffix:°/s") var speed_deg: float = 90.0
 @export_range(0.0, 10.0, 0.5) var wobble := 2.0
 @onready var sprite: Sprite2D = $Sprite2D   # resolved just before _ready()
 
@@ -111,15 +119,21 @@ func flash() -> void:
   (for example from `_init()` or a setter during scene load). Use `%UniqueName` for deep
   nodes.
 - **`5 / 2 == 2`** → integer division truncates; write `5 / 2.0` or `float(a) / b`.
+- **A `@tool` script moved, freed or renamed nodes in the saved scene** → tool code runs on
+  the scene open in the editor, and its changes are saved with it. Return early from
+  gameplay code with `if Engine.is_editor_hint(): return`, and keep editor-side code to
+  drawing previews and reading values.
 - **3.x scripts do not parse** → `export`, `onready`, `tool` and `yield(obj, "sig")` became
   `@export`, `@onready`, `@tool` and `await obj.sig`; `setget` became `set`/`get` blocks.
   Signal `connect()` changes are in `godot-signals-groups`.
 
 ## References
 
-- Read `references/annotations-and-typing.md` for the common `@export_*` variants, the
-  other annotations (`@tool`, `@icon`, `@rpc`, `@warning_ignore`, `@export_tool_button`,
-  `@export_storage`, `@abstract`), typed collections, and the full lifecycle order.
+- Read `references/annotations-and-typing.md` for the common `@export_*` variants and range
+  hints, Inspector tooltips, the other annotations (`@tool`, `@icon`, `@rpc`,
+  `@warning_ignore`, `@export_tool_button`, `@export_storage`, `@abstract`), a `@tool`
+  preview that draws a jump arc in the editor, typed collections, and the full lifecycle
+  order.
 - `assets/check_scripts_compile.gd` is the compile check used in step 5.
 
 ## Related skills

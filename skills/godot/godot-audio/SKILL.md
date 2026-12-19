@@ -54,7 +54,8 @@ func play_hit() -> void:
     sfx.play()
 ```
 
-For many variants use an `AudioStreamRandomizer` as the stream instead of code.
+For several recorded variants, use an `AudioStreamRandomizer` as the stream instead
+(Pattern 5).
 
 ### 2. Volume slider and mute for a bus
 
@@ -101,6 +102,23 @@ func song_time() -> float:
 
 Compare `song_time()` against beat times; `audio-design` covers quantizing and pre-roll.
 
+### 5. Variants without repeats: AudioStreamRandomizer
+
+```gdscript
+func make_variants(streams: Array[AudioStream]) -> AudioStreamRandomizer:
+    var r := AudioStreamRandomizer.new()
+    for s in streams:
+        r.add_stream(-1, s)              # -1 appends; optional third argument is the weight
+    r.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS   # the default
+    r.random_pitch = 1.1                 # each play between 1/1.1 and 1.1 times the pitch
+    r.random_volume_offset_db = 2.0      # each play within +/-2 dB
+    return r
+```
+
+In the editor, set the player's stream to a new `AudioStreamRandomizer` and fill in the same
+fields, with no code. `PLAYBACK_RANDOM` allows repeats and `PLAYBACK_SEQUENTIAL` plays the
+list in order. `random_pitch_semitones` sets the same range in semitones.
+
 ## Gotchas
 
 - **A sound plays on Master and ignores its bus volume** → its `bus` name does not exist.
@@ -112,6 +130,12 @@ Compare `song_time()` against beat times; `audio-design` covers quantizing and p
 - **NaN or stuck volume after a fade to silence** → `linear_to_db(0.0)` is `-inf`, and
   `set_bus_volume_linear(bus, 0.0)` stores `-inf` too. Mute at zero, as in Pattern 2.
 - **Rapid SFX cut each other off** → `max_polyphony` defaults to 1.
+- **The same sound repeats and starts to sound mechanical** → one stream replays unchanged.
+  Use an `AudioStreamRandomizer` with three or more variants and a little pitch and volume
+  range (Pattern 5). With one variant, "no repeats" has nothing else to pick.
+- **Music stops when the game pauses** → the player inherits the pausable process mode, and a
+  paused player holds its position. Set the music player's `process_mode` to
+  `PROCESS_MODE_ALWAYS`.
 - **Music does not loop** → loop is off in the import settings or `loop_mode`.
 - **3D sound is silent** → no current `Camera3D` or `AudioListener3D`, `max_distance` too
   small, or `unit_size` too low for the scene's scale.
@@ -147,6 +171,8 @@ headless test, its GDScript snippets were compile-checked on a 4.8 headless bina
 with errors only for names your project supplies, and the notes below match the 4.8 class reference.
 
 - `volume_linear` on players and `AudioServer.set_bus_volume_linear()` exist since 4.4.
+- In 4.8 `AudioStreamRandomizer.playback_mode` defaults to `PLAYBACK_RANDOM_NO_REPEATS`, and
+  `random_pitch_semitones` sits next to `random_pitch`.
 - Web exports use Sample playback (Web Audio API) by default since 4.3.
 - 4.7 changed `area_mask` on `AudioStreamPlayer2D`/`3D` to default 0 (GH-107679).
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),

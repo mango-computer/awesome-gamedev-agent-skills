@@ -57,7 +57,8 @@ Add `AudioEffect*` resources to a bus (editor or `add_bus_effect`):
 - `AudioStreamInteractive` — define clips and transitions for adaptive music that switches
   between sections on cue (4.3+). `AudioStreamSynchronized` plays layered stems together, and
   `AudioStreamPlaylist` plays a list of streams in order or shuffled.
-- `AudioStreamRandomizer` — pick a random stream/pitch per play (great for footsteps).
+- `AudioStreamRandomizer` — pick a random stream, pitch and volume per play (footsteps, sword
+  swings, impacts); the SKILL's Pattern 5 sets it up.
 
 ## Positional audio (2D/3D)
 

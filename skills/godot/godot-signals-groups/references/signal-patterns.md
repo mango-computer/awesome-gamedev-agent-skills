@@ -3,8 +3,8 @@
 Depth companion to `godot-signals-groups`.
 
 Contents: connection flags · bind vs unbind · custom signals with typed arguments ·
-awaiting a signal with a timeout · disconnecting safely · groups API · signals vs direct
-calls · global event bus (autoload)
+awaiting a signal with a timeout · disconnecting safely · groups API · direct call, signal,
+group or event bus · global event bus (autoload)
 
 ## Connection flags
 
@@ -109,13 +109,26 @@ get_tree().set_group("enemies", "modulate", Color.RED)  # set a property on all
 
 `call_group` has flag variants (`call_group_flags`) for deferred/unique-only calls.
 
-## Signals vs direct calls — when to use which
+## Direct call, signal, group or event bus
+
+Pick by what the code is trying to do, not by where the nodes sit in the tree:
+
+| Situation | Use | Example |
+|---|---|---|
+| A parent tells a child it owns what to do | direct call | `$Player.reset()` from the level |
+| A child reports something to whoever owns it | signal | the player emits `died`; the level connects |
+| One command reaches every node of a kind | group | `get_tree().call_group("enemies", "freeze")` from a bomb |
+| Several unrelated systems react to one event across scenes | event bus | `Events.coin_collected.emit(1)`; HUD, audio and achievements listen |
 
 - **Signal** when the emitter should not know or care who listens (reusable scenes,
   one-to-many, decoupling UI from logic).
 - **Direct call** when there is a clear owner→owned relationship and coupling is fine
   (a controller calling a method on a component it created). Over-using signals for
   tightly coupled code adds indirection without benefit.
+- **Group** when the targets are many and come and go; `call_group` skips nodes without the
+  method, so a typo fails silently.
+- **Event bus** only for events that really cross scenes. A bus that carries everything hides
+  who depends on whom, and is hard to follow while debugging.
 
 ## Global event bus (autoload)
 

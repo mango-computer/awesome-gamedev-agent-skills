@@ -2,6 +2,9 @@
 
 Depth companion to `godot-gdscript`. All annotations start with `@` in GDScript 2.0.
 
+Contents: common export annotations · Inspector tooltips · other annotations · editor
+previews with @tool · static typing details · lifecycle callbacks · idioms
+
 ## Common export annotations
 
 ```gdscript
@@ -9,6 +12,8 @@ Depth companion to `godot-gdscript`. All annotations start with `@` in GDScript 
 @export var enabled := true
 @export_range(0, 100, 1) var percent: int = 50          # min, max, step
 @export_range(0.0, 1.0, 0.01, "or_greater") var gain := 1.0
+@export_range(0, 600, 10, "suffix:px/s") var speed := 200.0   # unit shown after the value
+@export_range(-180, 180, 1, "radians_as_degrees") var aim := 0.0  # edit degrees, store radians
 @export_enum("Idle", "Walk", "Run") var state: int       # int-backed dropdown
 @export_enum("Sword", "Bow") var weapon: String          # string-backed dropdown
 @export_flags("Fire", "Water", "Earth") var resist: int  # bitmask
@@ -34,6 +39,16 @@ Export a typed array of resources (great for data-driven design):
 @export var loot: Array[ItemResource] = []
 ```
 
+## Inspector tooltips
+
+A `##` doc comment directly above a member becomes its Inspector tooltip, and the script's
+help page in the editor uses it too. A `##` block before `extends` documents the class.
+
+```gdscript
+## Seconds the enemy waits at each patrol point before walking on.
+@export_range(0.0, 10.0, 0.1, "suffix:s") var patrol_pause := 1.5
+```
+
 ## Other annotations
 
 - `@onready var x = $Child` — assigned just before `_ready()` (still null in `_enter_tree()`).
@@ -50,6 +65,44 @@ Export a typed array of resources (great for data-driven design):
   Inspector.
 - `@abstract` (4.5+) — on a class (before `class_name`) it cannot be instantiated; on a
   bodiless method, every concrete subclass must implement it.
+
+## Editor previews with @tool
+
+A `@tool` script can draw what a value will do before anyone presses Play. This one draws the
+arc a jump will follow, so gaps can be sized in the editor; it redraws whenever a value
+changes in the Inspector.
+
+```gdscript
+@tool
+extends Node2D
+
+@export var jump_velocity := -400.0:
+    set(value):
+        jump_velocity = value
+        queue_redraw()
+@export var gravity := 980.0:
+    set(value):
+        gravity = value
+        queue_redraw()
+@export var run_speed := 200.0:
+    set(value):
+        run_speed = value
+        queue_redraw()
+
+func _draw() -> void:
+    if not Engine.is_editor_hint() or gravity <= 0.0 or jump_velocity >= 0.0:
+        return                                   # editor-only, and only for an upward jump
+    var air_time := -2.0 * jump_velocity / gravity
+    var points := PackedVector2Array()
+    for i in 31:
+        var t := air_time * i / 30.0
+        points.append(Vector2(run_speed * t, jump_velocity * t + 0.5 * gravity * t * t))
+    draw_polyline(points, Color.YELLOW, 2.0)
+```
+
+Copy the values from the real controller (or export them from one resource both read). For a
+button that runs an editor action, add `@export_tool_button("Label") var action := method`.
+Keep tool code to drawing and reading: anything it frees or moves is saved with the scene.
 
 ## Static typing details
 

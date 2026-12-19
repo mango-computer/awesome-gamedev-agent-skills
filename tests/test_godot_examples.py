@@ -28,12 +28,13 @@ def setUpModule():
             raise RuntimeError("Point GODOT_BIN at a standard Godot editor or install the matching .NET runtime")
 
 
-def snippet(path, heading, language="gdscript"):
+def snippet(path, heading, language="gdscript", index=0):
+    """The index-th code block after heading (0 = the first one)."""
     section = (ROOT / path).read_text(encoding="utf-8").split(heading, 1)[1]
-    match = re.search(r"```" + language + r"\n(.*?)```", section, re.S)
-    if not match:
-        raise AssertionError(f"Missing {language} example after {heading} in {path}")
-    return match.group(1)
+    blocks = re.findall(r"```" + language + r"\n(.*?)```", section, re.S)
+    if len(blocks) <= index:
+        raise AssertionError(f"Missing {language} example {index} after {heading} in {path}")
+    return blocks[index]
 
 
 class GodotDiagnosticError(AssertionError):
@@ -42,8 +43,12 @@ class GodotDiagnosticError(AssertionError):
 
 @unittest.skipUnless(ENGINE, "Godot required; set GODOT_BIN to run GDScript examples")
 class GodotExamplesTests(unittest.TestCase):
-    def run_godot(self, files, body, timeout=20, complete=True):
-        """Use an isolated project; Godot can exit zero after a script/runtime error."""
+    def run_godot(self, files, body, timeout=20, complete=True, import_first=False):
+        """Use an isolated project; Godot can exit zero after a script/runtime error.
+
+        import_first builds the global class cache, so published `class_name` scripts can
+        name each other as types exactly as written.
+        """
         runner = "extends SceneTree\n\nfunc _initialize():\n    call_deferred(\"_run\")\n\nfunc _run():\n"
         runner += textwrap.indent(textwrap.dedent(body).strip() + "\n", "    ")
         if complete:
@@ -60,6 +65,9 @@ class GodotExamplesTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(source, encoding="utf-8")
             try:
+                if import_first:
+                    subprocess.run([ENGINE, "--headless", "--path", directory, "--import"],
+                                   capture_output=True, text=True, timeout=timeout)
                 result = subprocess.run(
                     [ENGINE, "--headless", "--path", directory, "--log-file",
                      str(project / "godot.log"), "--script", "runner.gd"],
@@ -1041,6 +1049,274 @@ class GodotExamplesTests(unittest.TestCase):
                 assert(is_equal_approx(audio.time_until_next_beat(), sample[1]))
                 assert(audio.current_beat() == sample[2])
             audio.free()
+        """)
+
+    def test_pause_menu_runs_while_paused_and_timers_follow_their_mode(self):
+        source = snippet("skills/godot/godot-nodes-scenes/SKILL.md", "### 5. Pause the game")
+        self.run_godot({
+            "pause_menu.gd": source,
+            "counter.gd": "extends Node\nvar frames = 0\nfunc _process(_delta):\n    frames += 1\n",
+        }, """
+            var counter = load("res://counter.gd").new()
+            root.add_child(counter)
+            var menu = load("res://pause_menu.gd").new()
+            root.add_child(menu)
+            var node_timer = Timer.new()
+            node_timer.one_shot = true
+            root.add_child(node_timer)
+            await process_frame
+            menu.toggle_pause()
+            assert(paused and menu.visible and menu.can_process() and not counter.can_process())
+            var fired = {"default": false, "pausable": false, "node": false}
+            create_timer(0.1).timeout.connect(func(): fired["default"] = true)
+            create_timer(0.1, false).timeout.connect(func(): fired["pausable"] = true)
+            node_timer.timeout.connect(func(): fired["node"] = true)
+            node_timer.start(0.1)
+            var frozen = counter.frames
+            await create_timer(0.3).timeout
+            assert(counter.frames == frozen)
+            assert(fired["default"] and not fired["pausable"] and not fired["node"])
+            var press = InputEventAction.new()
+            press.action = &"ui_cancel"
+            press.pressed = true
+            Input.parse_input_event(press)
+            await process_frame
+            await process_frame
+            assert(not paused and not menu.visible)
+            await create_timer(0.3).timeout
+            assert(fired["pausable"] and fired["node"])
+            menu.free()
+            counter.free()
+            node_timer.free()
+        """)
+
+    def test_scene_changer_fades_loads_in_background_and_unpauses(self):
+        source = snippet("skills/godot/godot-nodes-scenes/references/tree-and-instancing.md",
+                         "## Scene changer with")
+        self.run_godot({
+            "scene_changer.gd": source,
+            "level_b.tscn": '[gd_scene format=3]\n\n[node name="LevelB" type="Node2D"]\n',
+        }, """
+            var changer = load("res://scene_changer.gd").new()
+            root.add_child(changer)
+            var ratios = []
+            changer.progress_changed.connect(func(ratio): ratios.append(ratio))
+            paused = true
+            await changer.change_to("res://level_b.tscn")
+            assert(current_scene != null and current_scene.name == "LevelB")
+            assert(not paused)
+            assert(not ratios.is_empty() and is_equal_approx(ratios[-1], 1.0))
+            assert(is_equal_approx(changer._fade.modulate.a, 0.0))
+            assert(changer._fade.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+            changer.free()
+        """)
+
+    def test_moving_platform_carries_a_body_and_brains_share_one_interface(self):
+        recipes = "skills/godot/godot-2d-movement/references/controller-recipes.md"
+        brains = "## Input from a swappable brain"
+        self.run_godot({
+            "platform.gd": snippet(recipes, "## Moving platforms"),
+            "brain.gd": snippet(recipes, brains, index=0),
+            "player_brain.gd": snippet(recipes, brains, index=1),
+            "chase_brain.gd": snippet(recipes, brains, index=2),
+            "rider.gd": "extends CharacterBody2D\nfunc _physics_process(delta):\n"
+                        "    velocity += get_gravity() * delta\n    move_and_slide()\n",
+        }, """
+            for action in ["move_left", "move_right", "jump"]:
+                InputMap.add_action(action)
+            var shapes = []
+            for size in [Vector2(200, 16), Vector2(16, 16)]:
+                var shape = CollisionShape2D.new()
+                shape.shape = RectangleShape2D.new()
+                shape.shape.size = size
+                shapes.append(shape)
+            var platform = load("res://platform.gd").new()
+            platform.add_child(shapes[0])
+            var rider = load("res://rider.gd").new()
+            rider.add_child(shapes[1])
+            rider.position = Vector2(0, -20)
+            root.add_child(platform)
+            root.add_child(rider)
+            for i in 60:
+                await physics_frame
+            var platform_x = platform.position.x
+            var rider_x = rider.position.x
+            for i in 45:
+                await physics_frame
+            var moved = platform.position.x - platform_x
+            assert(moved > 20.0)
+            assert(absf((rider.position.x - rider_x) - moved) < 3.0)
+            var target = Node2D.new()
+            target.position = Vector2(-500, 0)
+            root.add_child(target)
+            var chase = load("res://chase_brain.gd").new()
+            chase.target = target
+            rider.add_child(chase)
+            assert(chase.move_axis() == -1.0)
+            var player = load("res://player_brain.gd").new()
+            rider.add_child(player)
+            assert(player.move_axis() == 0.0 and not player.wants_jump())
+        """, import_first=True)
+
+    def test_health_component_signals_and_bar_reads_the_first_value(self):
+        skill = "skills/godot/godot-signals-groups/SKILL.md"
+        heading = "### 5. A value that announces"
+        self.run_godot({
+            "health.gd": snippet(skill, heading, index=0),
+            "health_bar.gd": snippet(skill, heading, index=1),
+        }, """
+            var parent = Node.new()
+            var health = load("res://health.gd").new()
+            health.maximum = 4
+            var bar = load("res://health_bar.gd").new()
+            bar.health = health
+            parent.add_child(health)
+            parent.add_child(bar)
+            var seen = {"changed": 0, "depleted": 0, "value_changed": 0}
+            health.changed.connect(func(_current, _maximum): seen["changed"] += 1)
+            health.depleted.connect(func(): seen["depleted"] += 1)
+            bar.value_changed.connect(func(_value): seen["value_changed"] += 1)
+            root.add_child(parent)
+            assert(bar.max_value == 4.0 and bar.value == 4.0)
+            health.current -= 1
+            assert(bar.value == 3.0)
+            health.current = 3
+            health.current = -10
+            assert(health.current == 0 and bar.value == 0.0)
+            assert(seen["changed"] == 3 and seen["depleted"] == 1 and seen["value_changed"] == 0)
+            parent.free()
+        """, import_first=True)
+
+    def test_shared_stats_keep_health_on_each_node_and_sound_variants(self):
+        resources = "skills/godot/godot-resources/SKILL.md"
+        heading = "### 3. Settings in the resource"
+        audio = snippet("skills/godot/godot-audio/SKILL.md", "### 5. Variants without repeats")
+        self.run_godot({
+            "enemy_stats.gd": snippet(resources, heading, index=0),
+            "enemy.gd": snippet(resources, heading, index=1),
+            "variants.gd": "extends Node\n" + audio,
+        }, """
+            var stats = load("res://enemy_stats.gd").new()
+            stats.max_health = 3
+            var a = load("res://enemy.gd").new()
+            var b = load("res://enemy.gd").new()
+            a.stats = stats
+            b.stats = stats
+            root.add_child(a)
+            root.add_child(b)
+            a.take_damage(2)
+            assert(a.health == 1 and b.health == 3 and stats.max_health == 3)
+            a.take_damage(5)
+            assert(a.health == 0)
+            var variants = load("res://variants.gd").new()
+            var streams: Array[AudioStream] = [AudioStreamWAV.new(), AudioStreamWAV.new(), AudioStreamWAV.new()]
+            var randomizer = variants.make_variants(streams)
+            assert(randomizer.streams_count == 3)
+            assert(randomizer.playback_mode == AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS)
+            assert(is_equal_approx(randomizer.random_pitch, 1.1))
+            assert(is_equal_approx(randomizer.random_volume_offset_db, 2.0))
+            a.free()
+            b.free()
+            variants.free()
+        """, import_first=True)
+
+    def test_built_in_signal_catalog_claims(self):
+        """Ordering and "never emitted" claims in godot-signals-groups' built-in-signals.md."""
+        self.run_godot({
+            "custom_resource.gd": "extends Resource\n@export var coins := 0\n",
+        }, """
+            var order = []
+            var parent = Node.new()
+            var child = Node.new()
+            parent.add_child(child)
+            parent.tree_entered.connect(func(): order.append("parent_entered"))
+            child.tree_entered.connect(func(): order.append("child_entered"))
+            child.ready.connect(func(): order.append("child_ready"))
+            parent.ready.connect(func(): order.append("parent_ready"))
+            root.add_child(parent)
+            assert(order == ["parent_entered", "child_entered", "child_ready", "parent_ready"])
+            var exits = []
+            parent.tree_exiting.connect(func(): exits.append(parent.is_inside_tree()))
+            parent.tree_exited.connect(func(): exits.append(parent.is_inside_tree()))
+            parent.queue_free()
+            await process_frame
+            assert(exits == [true, false])
+            var outer = Node2D.new()
+            var inner = Node2D.new()
+            outer.add_child(inner)
+            root.add_child(outer)
+            var count = {"visibility": 0, "custom": 0, "curve": 0, "sprite_finished": 0,
+                    "sprite_looped": 0, "tween_finished": 0, "tween_loops": 0, "audio": 0,
+                    "value": 0, "pressed": 0, "toggled": 0}
+            inner.visibility_changed.connect(func(): count["visibility"] += 1)
+            outer.visible = false
+            assert(count["visibility"] == 1)
+            var custom = load("res://custom_resource.gd").new()
+            custom.changed.connect(func(): count["custom"] += 1)
+            custom.coins = 5
+            var curve = Curve.new()
+            curve.changed.connect(func(): count["curve"] += 1)
+            curve.add_point(Vector2(0.5, 0.5))
+            assert(count["custom"] == 0 and count["curve"] > 0)
+            var frames = SpriteFrames.new()
+            var texture = ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RGBA8))
+            frames.add_animation(&"once")
+            for clip in [&"default", &"once"]:
+                frames.add_frame(clip, texture)
+                frames.add_frame(clip, texture)
+                frames.set_animation_speed(clip, 20.0)
+            frames.set_animation_loop(&"default", true)
+            frames.set_animation_loop(&"once", false)
+            var sprite = AnimatedSprite2D.new()
+            sprite.sprite_frames = frames
+            root.add_child(sprite)
+            sprite.animation_finished.connect(func(): count["sprite_finished"] += 1)
+            sprite.animation_looped.connect(func(): count["sprite_looped"] += 1)
+            sprite.play(&"default")
+            var tween = sprite.create_tween().set_loops()
+            tween.tween_interval(0.05)
+            tween.finished.connect(func(): count["tween_finished"] += 1)
+            tween.loop_finished.connect(func(_loop): count["tween_loops"] += 1)
+            await create_timer(0.4).timeout
+            tween.kill()
+            assert(count["sprite_finished"] == 0 and count["sprite_looped"] > 0)
+            assert(count["tween_finished"] == 0 and count["tween_loops"] > 0)
+            sprite.play(&"once")
+            await create_timer(0.4).timeout
+            assert(count["sprite_finished"] == 1)
+            var player = AudioStreamPlayer.new()
+            var wav = AudioStreamWAV.new()
+            wav.format = AudioStreamWAV.FORMAT_16_BITS
+            wav.mix_rate = 22050
+            var data = PackedByteArray()
+            data.resize(22050)
+            wav.data = data
+            player.stream = wav
+            root.add_child(player)
+            player.finished.connect(func(): count["audio"] += 1)
+            player.play()
+            await create_timer(0.05).timeout
+            player.stop()
+            await create_timer(0.6).timeout
+            assert(count["audio"] == 0)
+            var slider = HSlider.new()
+            root.add_child(slider)
+            slider.value_changed.connect(func(_value): count["value"] += 1)
+            slider.value = 30
+            slider.set_value_no_signal(40)
+            var button = Button.new()
+            button.toggle_mode = true
+            root.add_child(button)
+            button.pressed.connect(func(): count["pressed"] += 1)
+            button.toggled.connect(func(_on): count["toggled"] += 1)
+            button.button_pressed = true
+            button.set_pressed_no_signal(false)
+            assert(count["value"] == 1 and count["pressed"] == 0 and count["toggled"] == 1)
+            var sub = SubViewport.new()
+            assert(root.physics_object_picking and not sub.physics_object_picking)
+            sub.free()
+            for node in [outer, sprite, player, slider, button]:
+                node.free()
         """)
 
     def test_harness_requires_completion_marker(self):

@@ -208,6 +208,9 @@ func _exit_tree() -> void:
   over a frozen picture. Keep stops short or lower `AudioServer.playback_speed_scale` too.
 - **Hit-stop on every frame of a held or multi-hit attack** locks the game. One per impact, and
   skip it on hits that land during an active stop.
+- **Touching an enemy drains several hits at once**: nothing stops the next hit. Give
+  the player invincibility frames after a hit, with a blink so the window is visible
+  (`references/feedback-recipes.md`).
 - **Juice that never returns to rest** (scale drift, shake that does not decay) stops reading as
   feedback. Snap to the rest value at the end of every effect.
 - **Over-juicing routine actions** causes nausea and hides real impacts. Footsteps get the small
@@ -220,8 +223,8 @@ func _exit_tree() -> void:
 ## References
 
 - `references/feedback-recipes.md`: read when you need the easing cheat sheet, an eased pop for
-  Unity without a tween package, flash, knockback, number-pop and particle recipes, or the
-  per-engine binding summary (Godot, Unity, Phaser).
+  Unity without a tween package, flash, knockback, invincibility-frame, number-pop and particle
+  recipes, or the per-engine binding summary (Godot, Unity, Phaser).
 
 ## Related skills
 

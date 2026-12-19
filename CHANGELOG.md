@@ -31,6 +31,21 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `godot-signals-groups` now helps pick the right signal: a table of the kinds of signals
+  (built-in, lifecycle, custom, event bus, `Resource.changed`, awaited, editor connections,
+  notifications) and a reference with the common built-in signals of 4.8 by node family. Each
+  entry says what it is for and what keeps it silent (looping clips, `stop()`, picking in a
+  `SubViewport`, custom resources). It adds a value that announces its changes and a
+  direct call / signal / group / event bus decision table.
+- Godot skills gained patterns and traps for polish and structure. `godot-nodes-scenes` adds
+  a pause menu that keeps working, a loading screen that fades and loads in the background,
+  and one-job autoloads. `godot-2d-movement` covers `reset_physics_interpolation()` after a
+  teleport, moving platforms on physics ticks and a swappable input "brain". `godot-ui-control`
+  covers pixel-art filtering and integer scaling, and `godot-gdscript` covers Inspector
+  tooltips and units, typing as a project rule, and `@tool` previews.
+  `godot-audio` adds `AudioStreamRandomizer`, `godot-resources` keeps settings in the resource
+  and state on the node, `godot-animation` times hitboxes in the clip, and `game-feel` adds
+  invincibility frames.
 - **Skills start on their own more often.** The README and install guide give one line to add
   to your project's `AGENTS.md` (or `CLAUDE.md` / `GEMINI.md`) so the agent opens the router
   first, plus a prompt that installs the library and adds the line for you.

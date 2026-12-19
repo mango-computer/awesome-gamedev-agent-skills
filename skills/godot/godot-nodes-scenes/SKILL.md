@@ -29,7 +29,11 @@ decoupling → `godot-signals-groups`; physics bodies/collisions → `godot-phys
    read the node tree there before proposing a new structure.
 2. **Model with composition.** Small single-purpose scenes (Player, Bullet, Enemy) with a
    script on the root and `@export` config, composed into larger scenes. Prefer child
-   nodes over deep inheritance.
+   nodes over deep inheritance. Give a scene the nodes it depends on
+   (`@export var target: Node2D`, set in the Inspector or by the spawner) instead of letting
+   it look them up by name. Keep each entity's scene, script and art in one folder
+   (`res://enemies/slime/`), and split a crowded main scene into `World`, `UI` (under a
+   `CanvasLayer`) and `Systems` (music, saving).
 3. **Instance at runtime** with `preload`/`load` → `instantiate()` → `add_child()`. Set the
    state `_ready()` needs before adding, and convert world positions into the future
    parent's local space (Pattern 1).
@@ -43,6 +47,10 @@ decoupling → `godot-signals-groups`; physics bodies/collisions → `godot-phys
    [autoload]
    GameState="*res://autoload/game_state.gd"
    ```
+
+   Register only what every scene needs, one job per autoload (`Events` for signals,
+   `Audio`, `SaveGame`), and keep level-only state in the level. A catch-all `GameManager`
+   keeps growing until any change to it breaks an unrelated system.
 
 6. **Free with `queue_free()`** and guard later access with `is_instance_valid()`.
 7. **Check before you finish.**
@@ -117,6 +125,34 @@ func go_to_level_2() -> void:
     # Or with a preloaded PackedScene: get_tree().change_scene_to_packed(LEVEL_2)
 ```
 
+A large level loaded this way freezes the screen while it loads. The reference has a scene
+changer autoload that fades out, loads in the background and reports progress.
+
+### 5. Pause the game and keep the pause menu working
+
+```gdscript
+# pause_menu.gd on the menu's root Control, inside a CanvasLayer.
+extends Control
+
+func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_ALWAYS   # must still hear the key while paused
+    hide()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        toggle_pause()
+        get_viewport().set_input_as_handled()
+
+func toggle_pause() -> void:
+    get_tree().paused = not get_tree().paused  # freezes every pausable node
+    visible = get_tree().paused
+```
+
+Nodes inherit their process mode, and the root is pausable, so everything freezes:
+`_process`, physics, input callbacks, `Timer` nodes and audio players. Set
+`PROCESS_MODE_WHEN_PAUSED` on nodes that should run only during the pause, and
+`PROCESS_MODE_ALWAYS` on the node that toggles it and on music that keeps playing.
+
 ## Gotchas
 
 - **`$Path` / `get_node()` return `null` or error** when the path is wrong or the node
@@ -125,6 +161,15 @@ func go_to_level_2() -> void:
   dumps the live tree when the file and runtime disagree.
 - **Moving a node breaks `$Path`.** `%Name` survives moves within the same scene/owner,
   but renaming the node still breaks `%Name` references.
+- **Renaming one node breaks every enemy that chases it** → the enemies find it by name
+  (`get_node("/root/Main/Player")`, `find_child("Player")`). Export the dependency
+  (`@export var target: Node2D`) or find it by group (`get_first_node_in_group("player")`).
+- **The pause menu stops responding once the game pauses** → the menu inherits the pausable
+  process mode from the root, so `get_tree().paused = true` freezes it with the game. Set it
+  to `PROCESS_MODE_ALWAYS` or `PROCESS_MODE_WHEN_PAUSED` (Pattern 5).
+- **A gameplay delay keeps counting during the pause** → `get_tree().create_timer()` takes
+  `process_always = true` by default. Pass `false` as its second argument; `Timer` nodes
+  follow their own process mode.
 - **`free()` mid-frame can crash** code still using the node. Prefer `queue_free()` (end of
   frame) and check `is_instance_valid(node)`.
 - **`add_child()` can run the child's `_ready()` before returning.** Supply initial state
@@ -145,15 +190,18 @@ func go_to_level_2() -> void:
   on the new scene from its own `_ready()`, or from an autoload with
   `await get_tree().scene_changed`. `change_scene_to_node(node)` swaps in a node you have
   already instanced and configured.
-- **Files moved outside the editor break references.** Move the `.uid` sidecar (scripts,
-  shaders) and `.import` file with their source, then run the checker; Godot finds a
-  resource by uid first, so a stale `path=` alone is only a warning.
+- **Files moved outside the editor break references.** The FileSystem dock rewrites
+  references when it moves or renames a file; a file manager or `mv` does not, and neither
+  touches `res://` strings in scripts. Move the `.uid` sidecar (scripts, shaders) and
+  `.import` file with their source, then run the checker; Godot finds a resource by uid
+  first, so a stale `path=` alone is only a warning.
 
 ## References
 
 - Read `references/tree-and-instancing.md` when saving a scene built in code (`owner`),
-  using scene inheritance, choosing between groups, unique names and autoloads, or
-  deferring tree changes during physics callbacks.
+  using scene inheritance, choosing between groups, unique names and autoloads,
+  deferring tree changes during physics callbacks, or building a loading screen that fades
+  and loads the next level in the background.
 - `scripts/check_godot_project.py`: run it (step 7) after any file move, rename or new
   scene; `--help` lists every check and the exit codes.
 
@@ -173,6 +221,8 @@ with errors only for names your project supplies, and the notes below match the 
 reference and CLI.
 
 - `SceneTree.scene_changed` exists since 4.5; `change_scene_to_node()` since 4.6.
+- `SceneTree.create_timer(time_sec, process_always = true, process_in_physics = false,
+  ignore_time_scale = false)` in 4.8.
 - `.uid` sidecar files for scripts and shaders since 4.4.
 - `--scene`, `--fixed-fps`, `--quit-after` and `--import` are listed in the 4.8 CLI.
 

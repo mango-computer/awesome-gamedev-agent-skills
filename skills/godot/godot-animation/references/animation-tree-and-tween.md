@@ -18,7 +18,9 @@ Contents: AnimationPlayer essentials; AnimationTree nodes; Root motion; Animated
 - Set a clip's loop mode in the panel (None / Linear / Ping-Pong).
 
 A **Call Method track** calls a function on the keyed node — great for spawning a hitbox at
-the exact attack frame. There is no signal track: to emit a signal at a frame, key a method
+the exact attack frame. For a hitbox that already exists, a Property track on
+`Hitbox/CollisionShape2D:disabled` (false on the impact frame, true at the end of the swing)
+does the same with no code, and the keys stay visible next to the sprite frames. There is no signal track: to emit a signal at a frame, key a method
 that emits it. Method keys do not run when you preview the animation in the editor (a safety
 rule), so test them in the running game.
 

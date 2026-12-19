@@ -29,7 +29,9 @@ such as restoring focus after closing settings, see `game-ui-ux`.
    `window/size/viewport_width`/`viewport_height` (base size, default 1152x648),
    `window/stretch/mode` (`canvas_items` is the usual choice for UI-heavy games) and
    `window/stretch/aspect` (`expand` lets UI use extra width or height). Layout bugs on
-   other screens usually start here.
+   other screens usually start here. Pixel-art games want `window/stretch/mode="viewport"`
+   with `window/stretch/scale_mode="integer"`, plus
+   `textures/canvas_textures/default_texture_filter=0` (Nearest) under `[rendering]`.
 2. **Use `Control` nodes for UI**, not `Node2D`, and put HUDs under a `CanvasLayer` so the
    game camera does not move them.
 3. **Anchor top-level panels; let Containers place their children.** Outside containers,
@@ -167,6 +169,16 @@ container) when the menu scrolls.
 - **Looks right in the editor, cramped or off-screen on ultrawide or 4:3** → stretch
   `aspect` is `keep` (black bars) or the panel is anchored to a corner instead of the
   edge it should follow. Test the sizes the UI actually gets (Pattern 4).
+- **Pixel art is blurry** → the default texture filter is Linear. Set
+  `rendering/textures/canvas_textures/default_texture_filter` to Nearest, or `texture_filter`
+  on one `CanvasItem`.
+- **Some pixels are wider than others** → the window scales the base size by a fraction
+  (2.5x). Use stretch mode `viewport` and `scale_mode` `integer`, which adds black bars
+  instead. Integer scaling clips a window smaller than the base size, so set the window's
+  `min_size` to the base size.
+- **The pause menu ignores clicks and keys while paused** → it inherits the pausable process
+  mode. Set `process_mode` on the menu root to `PROCESS_MODE_WHEN_PAUSED` or `ALWAYS`
+  (`godot-nodes-scenes` has the full pause pattern).
 - **Theme vs override.** Per-node `add_theme_*_override` calls beat the inherited `Theme`;
   many of them defeat central theming and make restyling slow.
 - **`rect_*` properties are renamed.** Godot 3's `rect_size`/`rect_position`/`rect_min_size`
@@ -203,6 +215,7 @@ with errors only for names your project supplies (API cheat sheets were checked 
 
 - `Control.offset_transform_*` and the `VirtualJoystick` node are new in 4.7.
 - Default base size is 1152x648 and default stretch mode is `disabled`, aspect `keep`.
+- `display/window/stretch/scale_mode` (`fractional` by default, or `integer`) exists since 4.2.
 - `--write-movie` with a `.png` path writes an image sequence (`menu00000000.png`, ...). The
   frame size is the base size, replaced by Window Width/Height Override unless stretch mode
   is `viewport`. `--resolution` only sizes the window, and Movie Maker crops and scales a

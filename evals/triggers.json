@@ -1574,6 +1574,15 @@
     "notes": "should-trigger godot-signals-groups. AMBIGUOUS: godot-gdscript desc also covers 3.x->4.x ports and signals"
   },
   {
+    "id": "godot-signals-groups.s4",
+    "prompt": "godot 4.8 im checking in _process if the enemy left the tree or the timer ran out, which built in signals should i connect instead",
+    "expected": [
+      "godot-signals-groups"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-signals-groups. built-in signal catalog"
+  },
+  {
     "id": "godot-signals-groups.nm",
     "prompt": "unity: UnityEvent vs ScriptableObject event channels for decoupling ui from the player",
     "expected": [

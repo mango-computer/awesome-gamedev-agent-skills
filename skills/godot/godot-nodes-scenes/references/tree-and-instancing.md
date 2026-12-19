@@ -2,6 +2,10 @@
 
 Depth companion to `godot-nodes-scenes`.
 
+Contents: node paths · loading and instancing · ownership when saving scenes from code ·
+scene inheritance · groups vs unique names vs autoloads · freeing and validity · deferred
+calls · scene changer with a fade and background loading
+
 ## Node paths
 
 - `$Child`, `$Child/Grandchild` — relative path sugar for `get_node(...)`.
@@ -78,3 +82,53 @@ When adding/removing nodes during physics callbacks or signal handlers, defer to
 add_child.call_deferred(instance)
 node.queue_free()                 # already deferred
 ```
+
+## Scene changer with a fade and background loading
+
+`change_scene_to_file()` loads on the main thread, so a large level freezes the last frame.
+This autoload fades to black, loads the next scene on a worker thread, reports progress for a
+loading bar, swaps scenes and fades back in. Register it as `SceneChanger` and call
+`SceneChanger.change_to("res://levels/level_2.tscn")`.
+
+```gdscript
+# res://autoload/scene_changer.gd
+extends CanvasLayer
+
+signal progress_changed(ratio: float)       # connect a ProgressBar or label to this
+
+var _fade := ColorRect.new()
+
+func _ready() -> void:
+    layer = 100                                # above the level's own CanvasLayers
+    process_mode = Node.PROCESS_MODE_ALWAYS    # also works when called from a pause menu
+    _fade.color = Color.BLACK
+    _fade.modulate.a = 0.0
+    _fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_fade)
+    _fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func change_to(path: String) -> void:
+    _fade.mouse_filter = Control.MOUSE_FILTER_STOP   # swallow clicks during the change
+    await create_tween().tween_property(_fade, "modulate:a", 1.0, 0.25).finished
+    var progress: Array = []
+    var status := ResourceLoader.THREAD_LOAD_FAILED
+    if ResourceLoader.load_threaded_request(path) == OK:
+        status = ResourceLoader.load_threaded_get_status(path, progress)
+        while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+            progress_changed.emit(progress[0])
+            await get_tree().process_frame
+            status = ResourceLoader.load_threaded_get_status(path, progress)
+    if status == ResourceLoader.THREAD_LOAD_LOADED:
+        progress_changed.emit(1.0)
+        get_tree().paused = false                    # the new level starts running
+        get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(path))
+        await get_tree().scene_changed
+    else:
+        push_error("Could not load %s (status %d)" % [path, status])
+    await create_tween().tween_property(_fade, "modulate:a", 0.0, 0.25).finished
+    _fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+```
+
+Call `load_threaded_get()` once per request: it hands over the resource and ends the
+request. A level that loads in a frame or two still gets the fade, so the switch never looks
+like a freeze.
