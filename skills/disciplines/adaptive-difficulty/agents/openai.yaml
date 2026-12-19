@@ -1,0 +1,4 @@
+interface:
+  display_name: "Adaptive Difficulty"
+  short_description: "Tune challenge to each player with a bounded director"
+  default_prompt: "Use $adaptive-difficulty to decide how this game should adapt to the player and build a tested difficulty director."
