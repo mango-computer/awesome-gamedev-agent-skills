@@ -272,7 +272,10 @@ func _run() -> void:
   machine inside a Grounded state, two machines on one actor, a game-flow machine, timed
   steps with `await` that stop when the state is left, data handed from one state to the
   next, and a debug label.
-- `assets/state.gd` and `assets/state_machine.gd` are the templates for step 3.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the advanced reference in C#, and the C# traps.
+- `assets/state.gd` and `assets/state_machine.gd` are the templates for step 3;
+  `assets/State.cs` and `assets/StateMachine.cs` are the C# ones.
 - `assets/check_state_machine.gd` is the headless check for step 7; `--help` shows the options.
 
 ## Related skills
@@ -294,6 +297,8 @@ machine pass the same harness.
 - `@abstract` classes (used by `State` and `PlayerState`) exist since 4.5. On older 4.x,
   delete the annotation; nothing else changes.
 - Exporting a custom `Node` type (`@export var initial_state: State`) works since 4.0.
+- C#: Godot 4.8 .NET with .NET 10; the C# templates and every block in `references/csharp.md`
+  build and run in `tests/test_csharp_state_machines.py`.
 
 Sources: [GDScript reference: @abstract](https://docs.godotengine.org/en/stable/classes/class_%40gdscript.html),
 [Using AnimationTree](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html),

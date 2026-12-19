@@ -138,3 +138,28 @@ jobs:
           chmod +x "$binary"
           echo "GODOT_BIN=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
       - run: python -m unittest tests.test_godot_examples -v
+
+  godot-dotnet:
+    # The C# version of every Godot example (tests/test_csharp_*.py) on the .NET editor.
+    name: Godot 4.8 .NET C# examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify and unpack the official Linux .NET editor
+        env:
+          VERSION: '4.8'
+          SHA256: f470bda737ca82c46049b8a94886f56242652b3d65e3dae40606a34a53d60324
+        run: |
+          cd "$RUNNER_TEMP"
+          binary="Godot_v${VERSION}-stable_mono_linux_x86_64"
+          curl --fail --location --retry 3 "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/$binary.zip" -o editor.zip
+          echo "$SHA256  editor.zip" | sha256sum --check
+          unzip -q editor.zip
+          binary="$binary/Godot_v${VERSION}-stable_mono_linux.x86_64"
+          chmod +x "$binary"
+          echo "GODOT_MONO_BIN=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
+      - run: python -m unittest discover -s tests -p "test_csharp_*.py" -v
