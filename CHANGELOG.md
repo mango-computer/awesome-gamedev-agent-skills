@@ -20,6 +20,10 @@ and releases use [semantic versioning](https://semver.org/).
   baking for the body's size, avoidance, obstacles and links, and `AStarGrid2D` on tile grids.
   It covers the 4.5+ asynchronous map sync that leaves early paths empty, and includes a
   headless check that regions are baked and every agent can reach the targets you mark.
+- `godot-particles`: `GPUParticles` and `CPUParticles` effects in 2D and 3D: one-shot bursts
+  that free themselves, pooled emitters, intensity without restarts, sub-emitters, collision,
+  trails, flipbooks and CPU fallbacks. A headless check finds emitters that draw nothing, 3D
+  colours the material ignores, broken sub-emitters and features the Compatibility renderer lacks.
 
 ### Changed
 

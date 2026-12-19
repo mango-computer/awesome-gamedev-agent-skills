@@ -46,6 +46,7 @@ part of the work comes up.
 | `godot-csharp-headless-testing` | Godot C# tests, `dotnet test` for Godot code, C# test runner in CI, `[GodotTest]`, C# run hangs or exits 0, "Test host process crashed" with GodotSharp; `*.cs` tests + `*.csproj` |
 | `godot-android-performance` | Godot game slow, frozen or closing on an Android phone, "freezes when the level loads", first-launch shader stall, `adb logcat` / simpleperf / exit-info for a Godot APK, VRAM or APK size on Android; `export_presets.cfg` with an Android preset |
 | `godot-navigation` | "pathfinding in Godot", `NavigationAgent2D/3D`, `NavigationRegion`, bake navmesh, enemy will not move or gets stuck on corners, `get_next_path_position()`, avoidance, `AStarGrid2D` grid paths |
+| `godot-particles` | "particles in Godot", `GPUParticles2D/3D`, `CPUParticles`, `ParticleProcessMaterial`, explosion, sparks, rain, smoke, one-shot burst, particles vanish off-screen, colour ramp ignored, trails, sub-emitter |
 
 ### Unity (`skills/unity/`, target Unity 6.7 LTS / 6000.7, existing projects 6.3 LTS)
 

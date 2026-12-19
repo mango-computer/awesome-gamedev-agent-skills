@@ -399,6 +399,135 @@ class GodotExamplesTests(unittest.TestCase):
         """
         self.run_godot({"helper.gd": helper}, body, timeout=40)
 
+    def test_particle_checker_flags_invisible_and_broken_emitters(self):
+        scene = """\
+            [gd_scene format=3]
+            [sub_resource type="ParticleProcessMaterial" id="spark"]
+            gravity = Vector3(0, 98, 0)
+            initial_velocity_min = 40.0
+            initial_velocity_max = 60.0
+            [sub_resource type="ParticleProcessMaterial" id="smoke"]
+            gravity = Vector3(0, -2, 0)
+            color = Color(0.5, 0.5, 0.5, 1)
+            [sub_resource type="StandardMaterial3D" id="mat"]
+            vertex_color_use_as_albedo = true
+            billboard_mode = 3
+            [sub_resource type="QuadMesh" id="quad"]
+            material = SubResource("mat")
+            [node name="FX" type="Node3D"]
+            [node name="Sparks" type="GPUParticles2D" parent="."]
+            one_shot = true
+            explosiveness = 1.0
+            process_material = SubResource("spark")
+            [node name="Smoke" type="GPUParticles3D" parent="."]
+            process_material = SubResource("smoke")
+            draw_pass_1 = SubResource("quad")
+        """
+        asset = "godot-particles/assets/check_particles.gd"
+        self.assertIn("particle problems: 0, warnings: 0 (emitters: 2)",
+                      self.run_asset(asset, {"fx.tscn": scene}, "res://fx.tscn"))
+        cases = {
+            'process_material = SubResource("spark")\n': ("", "Sparks (GPUParticles2D) emits nothing"),
+            'draw_pass_1 = SubResource("quad")\n': ("", "draw_pass_1 needs a mesh"),
+            "vertex_color_use_as_albedo = true\n": ("", "so the colours are ignored"),
+            "initial_velocity_max = 60.0\n": ("initial_velocity_max = 60.0\nanim_speed_max = 1.0\n",
+                                              "flipbook does not animate"),
+            'draw_pass_1 = SubResource("quad")': ('draw_pass_1 = SubResource("quad")\nsub_emitter = NodePath("../Sparks")',
+                                                  "sub_emitter must be another GPUParticles3D"),
+        }
+        for old, (new, message) in cases.items():
+            with self.subTest(message=message):
+                broken = scene.replace(textwrap.indent(old, " " * 12), textwrap.indent(new, " " * 12))
+                self.assertNotEqual(broken, scene)
+                self.assertIn(message, self.run_asset(asset, {"fx.tscn": broken}, "res://fx.tscn", code=1))
+        far = scene.replace("initial_velocity_max = 60.0", "initial_velocity_max = 600.0")
+        log = self.run_asset(asset, {"fx.tscn": far}, "res://fx.tscn")
+        self.assertIn("still the default; they vanish", log)
+        self.run_asset(asset, {"fx.tscn": far}, "res://fx.tscn", "--strict", code=1)
+        trail = scene.replace('draw_pass_1 = SubResource("quad")', 'draw_pass_1 = SubResource("quad")\ntrail_enabled = true')
+        compat = 'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
+        log = self.run_asset(asset, {"fx.tscn": trail, "project.godot": compat}, "res://fx.tscn", code=1)
+        self.assertIn("Use Particle Trails off", log)
+        self.assertIn("Compatibility renderer does not draw", log)
+
+    def test_particle_patterns_burst_pool_intensity_and_conversion(self):
+        skill = "skills/godot/godot-particles/SKILL.md"
+        utils = "extends Node\n\n" + "\n".join(snippet(skill, heading) for heading in (
+            "### 3. Change intensity", "### 4. A 3D emitter from code", "### 5. Swap a GPU emitter"))
+        files = {
+            "burst.gd": snippet(skill, "### 1. A one-shot burst"),
+            "fx_pool.gd": snippet(skill, "### 2. A small pool"),
+            "utils.gd": utils,
+        }
+        body = """
+            var burst := GPUParticles2D.new()
+            burst.one_shot = true
+            burst.explosiveness = 1.0
+            burst.lifetime = 0.2
+            burst.emitting = false
+            burst.process_material = ParticleProcessMaterial.new()
+            burst.set_script(load("res://burst.gd"))
+            root.add_child(burst)
+            if not burst.emitting:
+                push_error("burst did not start in _ready()")
+            for i in 120:
+                await process_frame
+                if not is_instance_valid(burst):
+                    break
+            if is_instance_valid(burst):
+                push_error("one-shot burst did not free itself on finished")
+
+            var template := GPUParticles2D.new()
+            template.one_shot = true
+            template.process_material = ParticleProcessMaterial.new()
+            var effect := PackedScene.new()
+            effect.pack(template)
+            template.free()
+            var pool = load("res://fx_pool.gd").new()
+            pool.effect = effect
+            pool.size = 2
+            root.add_child(pool)
+            if pool.get_child_count() != 2 or pool.get_child(0).emitting:
+                push_error("pool did not prepare idle copies")
+            pool.play(Vector2(10, 20))
+            pool.play(Vector2(30, 40))
+            pool.play(Vector2(50, 60))
+            var first: GPUParticles2D = pool.get_child(0)
+            if first.global_position != Vector2(50, 60) or not first.emitting:
+                push_error("pool did not reuse its first copy: %s" % first.global_position)
+
+            var utils = load("res://utils.gd").new()
+            var rain := GPUParticles2D.new()
+            rain.name = "Rain"
+            rain.amount = 200
+            utils.add_child(rain)
+            root.add_child(utils)
+            utils.set_rain(1.5)
+            utils.set_rain(0.25)
+            if rain.amount_ratio != 0.25 or rain.amount != 200:
+                push_error("set_rain changed %s / %s" % [rain.amount_ratio, rain.amount])
+            var dust: GPUParticles3D = utils.make_dust()
+            var draw := dust.draw_pass_1.surface_get_material(0) as StandardMaterial3D
+            if draw == null or not draw.vertex_color_use_as_albedo or draw.billboard_mode != BaseMaterial3D.BILLBOARD_PARTICLES:
+                push_error("make_dust draw material is not set up for particle colour")
+            dust.free()
+            var gpu := GPUParticles2D.new()
+            gpu.name = "Sparks"
+            gpu.position = Vector2(30, 40)
+            gpu.amount = 40
+            var process := ParticleProcessMaterial.new()
+            process.initial_velocity_max = 120.0
+            gpu.process_material = process
+            utils.add_child(gpu)
+            var cpu: CPUParticles2D = utils.to_cpu(gpu)
+            await process_frame
+            if cpu.position != Vector2(30, 40) or cpu.name != "Sparks" or cpu.amount != 40:
+                push_error("to_cpu lost %s %s %s" % [cpu.position, cpu.name, cpu.amount])
+            if cpu.get_param_max(CPUParticles2D.PARAM_INITIAL_LINEAR_VELOCITY) != 120.0 or is_instance_valid(gpu):
+                push_error("to_cpu did not copy the velocity or free the GPU emitter")
+        """
+        self.run_godot(files, body, timeout=40)
+
     def test_bus_check_ignores_its_own_comments_and_reports_actual_references(self):
         asset = "godot-audio/assets/check_audio_buses.gd"
         files = {

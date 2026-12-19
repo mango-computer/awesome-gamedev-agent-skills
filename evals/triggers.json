@@ -1295,6 +1295,42 @@
     "notes": "near-miss for godot-navigation. near-miss: Godot enemy AI, but the decision layer, not pathfinding"
   },
   {
+    "id": "godot-particles.s1",
+    "prompt": "make an explosion with sparks and smoke in godot 4 when the barrel breaks, spawned where the barrel was and cleaned up afterwards",
+    "expected": [
+      "godot-particles"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-particles. one-shot burst from code"
+  },
+  {
+    "id": "godot-particles.s2",
+    "prompt": "GPUParticles3D: i set a color ramp on the process material but every particle is still plain white",
+    "expected": [
+      "godot-particles"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-particles. 3D draw material ignores vertex colour"
+  },
+  {
+    "id": "godot-particles.s3",
+    "prompt": "the rain in my godot game vanishes when the camera moves a little to the side",
+    "expected": [
+      "godot-particles"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-particles. symptom only: visibility rect"
+  },
+  {
+    "id": "godot-particles.nm",
+    "prompt": "write a godot shader_type particles shader that moves each particle along a spiral around the emitter",
+    "expected": [
+      "godot-shaders"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-particles. near-miss: particles, but custom particle shader code"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [
