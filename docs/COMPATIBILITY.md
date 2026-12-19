@@ -18,7 +18,7 @@ For step-by-step install commands, see [`INSTALLATION.md`](INSTALLATION.md).
   [many others](https://agentskills.io/clients) load the standard directly. Windsurf (Devin
   Desktop), Cline, Antigravity and Oh My Pi (omp) document native support in their own docs but
   are not listed in that client showcase.
-- **One installer covers most of them.** `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`
+- **One installer covers most of them.** `npx skills add mango-computer/awesome-gamedev-agent-skills -y`
   installs the library and router for detected agents. Claude.ai uploads and Oh My Pi use their own routes (see [`INSTALLATION.md`](INSTALLATION.md)).
 - **One line makes skills start on their own.** Agents often answer without opening a skill.
   Add the [router line](#make-skills-start-on-their-own) to the instruction file your agent
@@ -75,13 +75,13 @@ directory (`--copy` writes independent copies):
 
 ```bash
 # Install the full library and router for this project
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -y
+npx skills add mango-computer/awesome-gamedev-agent-skills -y
 
 # preview without installing
-npx skills add gamedev-skills/awesome-gamedev-agent-skills --list
+npx skills add mango-computer/awesome-gamedev-agent-skills --list
 
 # target a specific agent, and/or install globally for every project
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -a cursor -g
+npx skills add mango-computer/awesome-gamedev-agent-skills -a cursor -g
 ```
 
 The `skills` CLI finds the catalog under `skills/` and the master [`router/`](../router) skill

@@ -35,7 +35,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_SRC = Path(__file__).resolve().parent / "site"
 DEFAULT_OUT = REPO_ROOT / "_site"
 DEFAULT_BASE_URL = "https://gamedev-skills.github.io/awesome-gamedev-agent-skills"
-REPO_SLUG = "gamedev-skills/awesome-gamedev-agent-skills"
+UPSTREAM_SLUG = "gamedev-skills/awesome-gamedev-agent-skills"
+REPO_SLUG = UPSTREAM_SLUG  # --repo points links and install commands at a fork instead
 REPO_URL = f"https://github.com/{REPO_SLUG}"
 # Independent install counts for the repo (the hero's installs figure links here as proof).
 SKILLS_SH_URL = f"https://www.skills.sh/{REPO_SLUG}"
@@ -543,7 +544,8 @@ def unbreakable_slug(text: str) -> str:
     return text.replace(f"@{PLUGIN_MARKETPLACE}", f'@<wbr><span class="nw">{PLUGIN_MARKETPLACE}</span>')
 
 
-def install_box(cmd: str = INSTALL_CMD, size: str = "", label: str = "Copy install command") -> str:
+def install_box(cmd: str | None = None, size: str = "", label: str = "Copy install command") -> str:
+    cmd = cmd or INSTALL_CMD   # read at call time, after --repo
     parts = esc(cmd).split(" ")
     shown = f'<span class="nw">{" ".join(parts[:3])}</span> ' + " ".join(
         f'<span class="nw">{p}</span>' if p.startswith("--") or not p.count("/") else unbreakable_slug(p)
@@ -1013,6 +1015,15 @@ def build_index(out: Path, skills: list[Skill], base_url: str) -> None:
     )
 
     stars_k = f"{SOCIAL_STARS / 1000:.1f}".rstrip("0").rstrip(".") + "k"
+    if REPO_SLUG == UPSTREAM_SLUG:
+        hud = (f'<a class="hud-chip" href="{REPO_URL}">{icon("star")}<b data-stars>{stars_k}</b><span>stars'
+               '<span class="hud-long"> on GitHub</span></span></a>\n'
+               f'<a class="hud-chip" href="{SKILLS_SH_URL}" title="Installs on skills.sh, counted per skill">'
+               f'{icon("download")}<b data-installs="{SKILLS_SH_BADGE}">{SOCIAL_INSTALLS}</b><span>skill installs</span></a>')
+    else:
+        # A fork's site must not show the original's stars and installs as its own.
+        hud = (f'<a class="hud-chip" href="https://github.com/{UPSTREAM_SLUG}">{icon("github")}'
+               f'<span>Fork of <b>{esc(UPSTREAM_SLUG)}</b></span></a>')
     headline = '<span class="h1a">Game dev skills</span> <span class="h1b">for your AI coding agent</span>'
     body = f"""
 <section class="hero" data-hero data-drone="1.02,0.08" data-drone-sm="0.86,0,0,-16" data-drone-home>
@@ -1022,8 +1033,7 @@ def build_index(out: Path, skills: list[Skill], base_url: str) -> None:
 {new_line}
 {install_box()}
 <div class="hud">
-<a class="hud-chip" href="{REPO_URL}">{icon("star")}<b data-stars>{stars_k}</b><span>stars<span class="hud-long"> on GitHub</span></span></a>
-<a class="hud-chip" href="{SKILLS_SH_URL}" title="Installs on skills.sh, counted per skill">{icon("download")}<b data-installs="{SKILLS_SH_BADGE}">{SOCIAL_INSTALLS}</b><span>skill installs</span></a>
+{hud}
 </div>
 <div class="works"><span>Works with</span><div class="agent-logos">{logos}</div><a class="works-more" href="install/">and more</a></div>
 </div>
@@ -1679,15 +1689,34 @@ def prepare_output(out: Path, *, clean: bool) -> Path:
     return out
 
 
+def set_repo(slug: str) -> None:
+    """Point every repository link, badge and install command at `slug` (owner/name)."""
+    global REPO_SLUG, REPO_URL, SKILLS_SH_URL, GITHUB_BLOB, GITHUB_TREE, SKILLS_ADD, INSTALL_CMD, SKILLS_SH_BADGE
+    REPO_SLUG = slug
+    REPO_URL = f"https://github.com/{slug}"
+    SKILLS_SH_URL = f"https://www.skills.sh/{slug}"
+    GITHUB_BLOB = f"{REPO_URL}/blob/main"
+    GITHUB_TREE = f"{REPO_URL}/tree/main"
+    SKILLS_ADD = f"npx skills add {slug}"
+    INSTALL_CMD = f"{SKILLS_ADD} -y"
+    SKILLS_SH_BADGE = f"https://www.skills.sh/b/{slug}"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default=str(DEFAULT_OUT), help="output directory")
     ap.add_argument("--base-url", default=DEFAULT_BASE_URL, help="canonical base URL")
+    ap.add_argument("--repo", default=UPSTREAM_SLUG, metavar="OWNER/NAME",
+                    help="GitHub repository the site links to and installs from (default: the original)")
     ap.add_argument("--clean", action="store_true",
                     help="replace non-empty output only when it has this generator's marker")
     args = ap.parse_args()
 
     base_url = args.base_url.rstrip("/")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
+        print(f"FAILED — --repo must look like owner/name, got {args.repo!r}", file=sys.stderr)
+        return 1
+    set_repo(args.repo)
     skills = collect_skills()
     if not skills:
         print("No SKILL.md files found under skills/.")

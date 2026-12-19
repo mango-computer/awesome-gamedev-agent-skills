@@ -42,7 +42,7 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Generate pages from SKILL.md frontmatter
-        run: python scripts/generate-site.py --base-url "${{ steps.pages.outputs.base_url }}"
+        run: python scripts/generate-site.py --base-url "${{ steps.pages.outputs.base_url }}" --repo "${{ github.repository }}"
 
       - name: Build the project download
         run: python scripts/package-game-loop.py --out _site/downloads

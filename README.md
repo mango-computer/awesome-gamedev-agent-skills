@@ -55,7 +55,7 @@ Then start a new chat.
 </details>
 
 [Quick start](#quick-start) · [How Game Loop works](#game-loop) ·
-[Browse the skills](https://gamedev-skills.github.io/awesome-gamedev-agent-skills/) ·
+[Browse the skills](https://mango-computer.github.io/awesome-gamedev-agent-skills/) ·
 [Start without a terminal](docs/INSTALLATION.md#new-project-no-terminal)
 
 Open-source game development skills for AI coding agents. Created by
@@ -68,7 +68,7 @@ Open-source game development skills for AI coding agents. Created by
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Skills](https://img.shields.io/badge/skills-94%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
-[![Last commit](https://img.shields.io/github/last-commit/gamedev-skills/awesome-gamedev-agent-skills)](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/mango-computer/awesome-gamedev-agent-skills)](https://github.com/mango-computer/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
 
 ## What this fork adds

@@ -231,8 +231,8 @@ class RunGateCliTests(unittest.TestCase):
             shutil.copy(ROOT / "skills/godot/godot-gdscript/assets/check_scripts_compile.gd", tools)
             done = subprocess.run([sys.executable, str(tools / "run_gate.py"), directory, "--list"],
                                   capture_output=True, encoding="utf-8", timeout=60)
-            self.assertRegex(done.stdout, r"(?m)^static\s+\S*tools/check_godot_project\.py", done.stdout)
-            self.assertRegex(done.stdout, r"(?m)^compile\s+\S*tools/check_scripts_compile\.gd", done.stdout)
+            self.assertRegex(done.stdout, r"(?m)^static\s+\S*tools[\\/]check_godot_project\.py", done.stdout)
+            self.assertRegex(done.stdout, r"(?m)^compile\s+\S*tools[\\/]check_scripts_compile\.gd", done.stdout)
 
     def test_missing_godot_binary_is_exit_2(self):
         with tempfile.TemporaryDirectory() as directory:

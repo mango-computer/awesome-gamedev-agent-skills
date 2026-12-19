@@ -188,6 +188,24 @@ class GenerateSiteTests(unittest.TestCase):
         self.assertIn("Use it when", page)
         self.assertIn("Not for", page)
 
+    def test_repo_points_links_and_installs_at_a_fork(self) -> None:
+        self.addCleanup(generate_site.set_repo, generate_site.UPSTREAM_SLUG)
+        code, output = self.run_generator("--repo", "someone/fork-of-skills")
+        self.assertEqual(code, 0, output)
+        home = (self.out / "index.html").read_text(encoding="utf-8")
+        page = (self.out / "disciplines/test-skill/index.html").read_text(encoding="utf-8")
+        self.assertIn('href="https://github.com/someone/fork-of-skills"', home)
+        self.assertIn("https://github.com/someone/fork-of-skills/blob/main/skills/disciplines/test-skill/SKILL.md", page)
+        self.assertIn("Fork of <b>gamedev-skills/awesome-gamedev-agent-skills</b>", home)
+        self.assertNotIn("data-stars", home)          # the original's stars and installs are not the fork's
+        self.assertNotIn("data-installs", home)
+        self.assertNotIn("github.com/gamedev-skills/awesome-gamedev-agent-skills/blob", page)
+        self.assertEqual(self.run_generator("--clean")[0], 0)   # without --repo it is the original again
+        home = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-stars", home)
+        self.assertNotIn("Fork of", home)
+        self.assertEqual(self.run_generator("--clean", "--repo", "not a repo")[0], 1)
+
     def test_home_ships_the_pixel_world(self) -> None:
         self.assertEqual(self.run_generator()[0], 0)
         home = (self.out / "index.html").read_text(encoding="utf-8")

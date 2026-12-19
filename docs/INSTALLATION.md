@@ -7,7 +7,7 @@ your coding agent. The [skills CLI](https://github.com/vercel-labs/skills) needs
 Node.js 22.20 or later.
 
 ```bash
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -y
+npx skills add mango-computer/awesome-gamedev-agent-skills -y
 ```
 
 The installer detects your coding agents and adds **94 skills and the router** to
@@ -43,7 +43,7 @@ so the line matters most there.
 
 ### New project, no terminal
 
-[Download the project folder](https://gamedev-skills.github.io/awesome-gamedev-agent-skills/downloads/gamedev-skills.zip).
+[Download the project folder](https://mango-computer.github.io/awesome-gamedev-agent-skills/downloads/gamedev-skills.zip).
 Unzip it and open **My Game** in your coding agent. Keep the hidden folders inside.
 The download contains the same library and router as the command above, plus an
 `AGENTS.md` with the router line.
@@ -98,8 +98,8 @@ across this repository, so installing every skill into one flat directory is saf
 into the same skills directory as the other folders. For example, use
 `cp -R router .claude/skills/` after creating `.claude/skills/`. Individual skills also work on their own.
 
-First get the files: `git clone https://github.com/gamedev-skills/awesome-gamedev-agent-skills`,
-or download the [repository ZIP](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/archive/refs/heads/main.zip)
+First get the files: `git clone https://github.com/mango-computer/awesome-gamedev-agent-skills`,
+or download the [repository ZIP](https://github.com/mango-computer/awesome-gamedev-agent-skills/archive/refs/heads/main.zip)
 and unzip it. Run the examples below from that folder in a POSIX shell, and change the
 destination (such as `.claude/skills/`) to the matching folder in your project. On
 Windows, this PowerShell example copies a Godot skill and the router; change the
@@ -119,13 +119,13 @@ can also show the catalog, target an agent or install just one skill.
 
 ```bash
 # Preview the catalog
-npx skills add gamedev-skills/awesome-gamedev-agent-skills --list
+npx skills add mango-computer/awesome-gamedev-agent-skills --list
 
 # Choose a skill
-npx skills add gamedev-skills/awesome-gamedev-agent-skills --skill game-feel
+npx skills add mango-computer/awesome-gamedev-agent-skills --skill game-feel
 
 # Target one agent
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -a cursor
+npx skills add mango-computer/awesome-gamedev-agent-skills -a cursor
 ```
 
 By default, the CLI uses a shared project folder and links it to agent-specific
@@ -139,17 +139,17 @@ This repository also works as a [Claude Code marketplace](../.claude-plugin/mark
 To install the full library and router with the native plugin on Claude Code 2.1.292 or later, run
 
 ```bash
-claude plugin install gamedev --marketplace gamedev-skills/awesome-gamedev-agent-skills
+claude plugin install gamedev --marketplace mango-computer/awesome-gamedev-agent-skills
 ```
 
-Inside a Claude Code session, `/plugin install gamedev --marketplace gamedev-skills/awesome-gamedev-agent-skills`
+Inside a Claude Code session, `/plugin install gamedev --marketplace mango-computer/awesome-gamedev-agent-skills`
 works from 2.1.275. If you already installed the library with the skills CLI, you can skip
 this. Installing both can cause duplicate entries.
 
 For earlier versions, add the marketplace first.
 
 ```bash
-claude plugin marketplace add gamedev-skills/awesome-gamedev-agent-skills
+claude plugin marketplace add mango-computer/awesome-gamedev-agent-skills
 claude plugin install gamedev@awesome-gamedev-agent-skills
 ```
 
@@ -253,14 +253,14 @@ cp -R skills/godot/godot-tilemap .agents/skills/
 Gemini CLI and Codex can also be targeted by the universal CLI, no clone needed:
 
 ```bash
-npx skills add gamedev-skills/awesome-gamedev-agent-skills -a gemini-cli   # or: -a codex
+npx skills add mango-computer/awesome-gamedev-agent-skills -a gemini-cli   # or: -a codex
 ```
 
 Codex can also install the library as a native plugin. It reads this repository's
 Claude Code marketplace, so the bundles are the same:
 
 ```bash
-codex plugin marketplace add gamedev-skills/awesome-gamedev-agent-skills
+codex plugin marketplace add mango-computer/awesome-gamedev-agent-skills
 codex plugin add gamedev@awesome-gamedev-agent-skills   # or router@… plus godot@…, unity@…, web-engines@…
 ```
 
@@ -311,7 +311,7 @@ Upload the complete skill folder so bundled references, scripts, and assets rema
 ## Cursor / Windsurf / Cline (native skills)
 
 These editors read `SKILL.md` natively — there is no rule-file conversion. The simplest install is
-the universal CLI (`npx skills add gamedev-skills/awesome-gamedev-agent-skills -a cursor`; swap in
+the universal CLI (`npx skills add mango-computer/awesome-gamedev-agent-skills -a cursor`; swap in
 `devin` (writes `.devin/skills/`, which Devin Desktop prefers) or `cline`). To place files by hand:
 
 ```bash
@@ -339,8 +339,8 @@ skills into one of those directories as above, or use GitHub CLI 2.90.0 or later
 `gh skill` command is in public preview:
 
 ```bash
-gh skill install gamedev-skills/awesome-gamedev-agent-skills --all           # every skill + router
-gh skill install gamedev-skills/awesome-gamedev-agent-skills godot-tilemap   # one skill
+gh skill install mango-computer/awesome-gamedev-agent-skills --all           # every skill + router
+gh skill install mango-computer/awesome-gamedev-agent-skills godot-tilemap   # one skill
 ```
 
 `gh skill` writes source-tracking metadata into each installed `SKILL.md` so `gh skill update`
