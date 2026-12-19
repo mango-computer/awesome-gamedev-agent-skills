@@ -108,6 +108,9 @@ func _ready() -> void:
 - Read `references/presets-and-cli.md` for the `export_presets.cfg` layout, every useful CLI
   flag, feature tags, web, Android and Apple setup, PCK patches and DLC, and why PCK
   encryption needs custom templates.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  the C# patterns, which platforms a C# project exports to, its templates, solution and
+  publish step, the pack smoke test with `--path`, and the C# export traps.
 
 ## Related skills
 
@@ -132,6 +135,9 @@ were compile-checked on 4.8, with errors only for names your project supplies.
 - Web *Thread Support* is off by default since 4.3; web exports always use Compatibility.
 - 4.7 adds per-platform template downloads. Confidential export options have lived in
   `.godot/export_credentials.cfg` since at least 4.2.
+- C#: Godot 4.8 .NET with .NET 10; the blocks in `references/csharp.md` run, and its export
+  claims (solution file, publish step, `.mono` templates, no Web) are reproduced with the 4.8
+  CLI, in `tests/test_csharp_systems.py`.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [Exporting projects](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html),
   [Exporting for the Web](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html),
