@@ -137,7 +137,10 @@ func _physics_process(delta: float) -> void:
   `one_way_collision_direction`) and dropping through them, moving platforms,
   `move_and_collide()` bounces, acceleration ramps, input from a swappable "brain" so AI or a
   test can drive the same controller, and the main `CharacterBody2D` properties.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every controller above and in the recipes reference in C#, and the C# traps.
 - `assets/test_character_controller.gd` is the headless behaviour test used in step 6.
+  It runs unchanged on a C# player once the project is built.
 
 ## Related skills
 
@@ -162,6 +165,8 @@ Last verified: 2026-12-16 on Godot 4.8-stable: the controller patterns and
 were compile-checked on a 4.8 headless binary, with errors only for names your project supplies, and the notes below
 match the 4.8 class reference.
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs,
+  and the behaviour test passes on the C# controllers, in `tests/test_csharp_world.py`.
 - `CollisionShape2D`/`CollisionPolygon2D.one_way_collision_direction` is new in 4.7 (default
   `Vector2(0, 1)`); earlier versions always block from the shape's local up side.
 - `get_gravity()` on physics bodies exists since 4.3.

@@ -120,7 +120,10 @@ func build_floor(width: int, depth: int, item_id: int) -> void:
 - Read `references/scene-and-environment.md` for Transform3D math, camera projection and
   picking, the light table (including AreaLight3D costs), every Environment option, material
   fields, building a `MeshLibrary`, and baked or real-time GI.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the scene reference in C#, and the C# traps.
 - `assets/check_3d_scene.gd` is the headless check used in step 7.
+  It runs unchanged on a scene built by C# scripts, once the project is built.
 
 ## Related skills
 
@@ -149,6 +152,8 @@ headless test, its GDScript snippets were compile-checked on a 4.8 headless bina
 with errors only for names your project supplies, the notes below match the 4.8 class reference and renderer source, and the
 step 7 `xvfb-run ... --write-movie` command wrote PNG frames.
 
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs,
+  and the scene check passes on a C#-lit scene, in `tests/test_csharp_world.py`.
 - `AreaLight3D` and the dedicated MeshLibrary editor are new in 4.7.
 - The AgX tonemapper exists since 4.4.
 - No-environment ambient: Forward+/Mobile fall back to the default clear colour
