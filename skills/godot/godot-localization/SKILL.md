@@ -225,8 +225,11 @@ also exposes it.
   per-language resources (remaps), fonts, right-to-left and BiDi settings, pseudolocalization
   settings, number formatting, translation contexts on Controls, and translation domains for
   plugins.
+- Read [references/csharp.md](references/csharp.md) when the project uses C# (a `.csproj`
+  next to `project.godot`): Patterns 2 to 4 in C#, and the C# traps (named placeholders,
+  number formatting by OS culture, `Tr()` outside a `GodotObject`).
 - [assets/check_translations.gd](assets/check_translations.gd): the headless check used in
-  step 7.
+  step 7; it also reads `Tr()`/`TrN()` keys in `.cs` files.
 
 ## Related skills
 
@@ -252,3 +255,5 @@ like Pattern 1 were run headless; the importer warning, fallback, `.po` and
   (4.8 class reference).
 - The POT tab is named **Template Generation** in 4.8, and there is no command-line flag to
   generate it (https://docs.godotengine.org/en/4.8/tutorials/i18n/localization_using_gettext.html).
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` and the check on a
+  C# project run in `tests/test_csharp_presentation.py`.

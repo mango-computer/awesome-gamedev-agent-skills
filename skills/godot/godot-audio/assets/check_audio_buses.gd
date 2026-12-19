@@ -7,13 +7,15 @@
 #   godot --headless --path . --script /abs/path/to/check_audio_buses.gd
 # Exit code 0 means every name was found and 1 means at least one is unknown (stderr).
 # It scans .tscn/.tres/.gd text for `bus = "Name"`, `bus = &"Name"` and
-# `get_bus_index("Name")`; names built at runtime are not seen.
+# `get_bus_index("Name")`, and .cs text for `Bus = "Name"` and `GetBusIndex("Name")`;
+# names built at runtime are not seen.
 extends SceneTree
 
 # Skip comments and unrelated string literals. A real assignment/call consumes
 # its own opening quote, so a '#' inside a literal bus name still works.
 const PATTERN := r"""(?:#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')(*SKIP)(*FAIL)|(?:\bbus\s*=\s*|\bget_bus_index\(\s*)&?(["'])(.*?)\1"""
-
+# The same for C#, over the whole file so /* */ comments may span lines.
+const CS_PATTERN := r"""(?://.*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')(*SKIP)(*FAIL)|(?:\bBus\s*=\s*|\bGetBusIndex\(\s*)(")([^"\n]*)\1"""
 
 
 func _initialize() -> void:
@@ -21,17 +23,25 @@ func _initialize() -> void:
 	for i in AudioServer.get_bus_count():
 		known[AudioServer.get_bus_name(i)] = true
 	var regex := RegEx.create_from_string(PATTERN)
+	var cs_regex := RegEx.create_from_string(CS_PATTERN)
 	var unknown := 0
 	for path in project_files("res://"):
-		var lines := FileAccess.get_file_as_string(path).split("\n")
-		for n in lines.size():
-			if not path.ends_with(".gd") and lines[n].strip_edges().begins_with(";"):
-				continue
-			for found in regex.search_all(lines[n]):
-				var bus := found.get_string(2)
-				if not known.has(StringName(bus)):
-					unknown += 1
-					push_error("%s:%d: unknown audio bus \"%s\"" % [path, n + 1, bus])
+		var text := FileAccess.get_file_as_string(path)
+		var found_at := []  # [line, bus name]
+		if path.ends_with(".cs"):
+			for found in cs_regex.search_all(text):
+				found_at.append([text.substr(0, found.get_start()).count("\n") + 1, found.get_string(2)])
+		else:
+			var lines := text.split("\n")
+			for n in lines.size():
+				if not path.ends_with(".gd") and lines[n].strip_edges().begins_with(";"):
+					continue
+				for found in regex.search_all(lines[n]):
+					found_at.append([n + 1, found.get_string(2)])
+		for hit in found_at:
+			if not known.has(StringName(hit[1])):
+				unknown += 1
+				push_error("%s:%d: unknown audio bus \"%s\"" % [path, hit[0], hit[1]])
 	print("buses in layout: %s; unknown bus references: %d" % [", ".join(known.keys()), unknown])
 	quit(1 if unknown > 0 else 0)
 
@@ -41,7 +51,7 @@ func project_files(dir: String) -> PackedStringArray:
 	if FileAccess.file_exists(dir.path_join(".gdignore")):
 		return out
 	for file in DirAccess.get_files_at(dir):
-		if file.get_extension() in ["tscn", "tres", "gd"]:
+		if file.get_extension() in ["tscn", "tres", "gd", "cs"]:
 			out.append(dir.path_join(file))
 	for sub in DirAccess.get_directories_at(dir):
 		if not sub.begins_with("."):  # skips .godot/ and other hidden folders

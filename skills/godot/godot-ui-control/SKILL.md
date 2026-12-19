@@ -189,6 +189,9 @@ container) when the menu scrolls.
 - Read `references/layout-and-theming.md` when you need the anchor/offset maths, every
   Container type, size-flag values, building a Theme and StyleBox in code, focus neighbour
   wiring, offset transforms, the built-in `VirtualJoystick`, or common Control signals.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every example above and in the reference in C#, the layout test as a `[GodotTest]`, and the
+  C# traps (`FocusModeEnum`, theme item names).
 
 ## Related skills
 
@@ -214,6 +217,9 @@ with errors only for names your project supplies (API cheat sheets were checked 
 4.8 class reference).
 
 - `Control.offset_transform_*` and the `VirtualJoystick` node are new in 4.7.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs in
+  `tests/test_csharp_presentation.py`, including the layout test failing on an off-screen
+  menu.
 - Default base size is 1152x648 and default stretch mode is `disabled`, aspect `keep`.
 - `display/window/stretch/scale_mode` (`fractional` by default, or `integer`) exists since 4.2.
 - `--write-movie` with a `.png` path writes an image sequence (`menu00000000.png`, ...). The

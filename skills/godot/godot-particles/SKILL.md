@@ -223,7 +223,11 @@ section 6).
   `ParticleProcessMaterial` fields that shape an effect, recipes for common effects, 3D draw
   setup and flipbooks, sub-emitters, collision and attractors, trails, timing and replay
   settings, and what converting to CPU particles loses.
-- [assets/check_particles.gd](assets/check_particles.gd): the headless check used in step 6.
+- Read [references/csharp.md](references/csharp.md) when the project uses C# (a `.csproj`
+  next to `project.godot`): every pattern above in C#, and the C# traps (`GpuParticles2D`
+  names, casts when instancing an effect).
+- [assets/check_particles.gd](assets/check_particles.gd): the headless check used in step 6;
+  it runs unchanged on emitters with C# scripts.
 
 ## Related skills
 
@@ -247,3 +251,5 @@ compile-checked, and the 2D gravity rewrite was reproduced.
   four particle nodes (https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.7.html).
 - The 2D particle tutorial is marked as not yet updated for 4.8; the class reference was used
   where they differ (for example, `GPUParticles2D.draw_order` defaults to Lifetime).
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` and the check on
+  emitters with C# scripts run in `tests/test_csharp_presentation.py`.

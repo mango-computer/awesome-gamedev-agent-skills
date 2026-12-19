@@ -28,9 +28,10 @@ the bus wiring with a headless check. Targets **Godot 4.8**; check `config/featu
    `AudioStreamWAV.loop_mode`), not on the player.
 6. **Verify before you finish** (paths are relative to this skill's folder):
    - Run `godot --headless --path <project> --script <this skill>/assets/check_audio_buses.gd`.
-     It compares single-line literal `bus = "..."` and `get_bus_index("...")` uses with
-     the loaded bus layout. It skips comments and unrelated quoted strings. Check computed
-     names, multi-line strings and buses created during play separately.
+     It compares single-line literal `bus = "..."` and `get_bus_index("...")` uses (in C#,
+     `Bus = "..."` and `GetBusIndex("...")`) with the loaded bus layout. It skips comments
+     and unrelated quoted strings. Check computed names, multi-line strings and buses
+     created during play separately.
    - If `godot-nodes-scenes` is installed, run `python3 ../godot-nodes-scenes/scripts/check_godot_project.py <project>`
      to catch missing stream files.
    - Playback logic can be tested headless: the Dummy driver plays in real time, so
@@ -155,7 +156,11 @@ list in order. `random_pitch_semitones` sets the same range in semitones.
   API, the effect list, side-chain compression, `AudioStreamPolyphonic`,
   `AudioStreamInteractive` and friends, positional audio settings, and
   `AudioStreamGenerator`.
-- `assets/check_audio_buses.gd` is the headless bus check used in step 6.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every example above and in the reference in C#, and the C# traps (tween callbacks that
+  read a swapped field, renamed classes).
+- `assets/check_audio_buses.gd` is the headless bus check used in step 6; it also reads `.cs`
+  files.
 
 ## Related skills
 
@@ -175,6 +180,8 @@ with errors only for names your project supplies, and the notes below match the 
   `random_pitch_semitones` sits next to `random_pitch`.
 - Web exports use Sample playback (Web Audio API) by default since 4.3.
 - 4.7 changed `area_mask` on `AudioStreamPlayer2D`/`3D` to default 0 (GH-107679).
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` and the bus check
+  on a C# project run in `tests/test_csharp_presentation.py`.
 - Sources: [Godot releases](https://github.com/godotengine/godot/releases),
   [Upgrading to Godot 4.7](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.7.html),
   [Audio buses](https://docs.godotengine.org/en/stable/tutorials/audio/audio_buses.html),
