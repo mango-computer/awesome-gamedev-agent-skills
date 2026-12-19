@@ -149,6 +149,36 @@ class CheckGodotAndroidPerfTests(unittest.TestCase):
         self.assertIn(("fsr-without-forward-plus", "game/quality.gd", 3), warnings)
         self.assertEqual(self.run_checker().returncode, 1)
 
+    def test_csharp_scripts_that_pick_fsr(self) -> None:
+        self.project()
+        self.write("Game/Upscale.cs", "using Godot;\n\npublic partial class Upscale : Node\n{\n"
+                   "    public override void _Ready() =>\n"
+                   "        GetViewport().Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr2;\n}\n")
+        self.write("Game/Sharpen.cs", "using Godot;\n\npublic static class Sharpen\n{\n"
+                   "    public static void Set(Viewport vp) => vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Fsr;\n}\n")
+        self.write("Game/Bilinear.cs", "using Godot;\n\npublic static class Bilinear\n{\n"
+                   "    public static void Set(Viewport vp) => vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;\n}\n")
+        # Build output of a .NET project lives under .godot/mono and is never read.
+        self.write(".godot/mono/temp/obj/Debug/Generated.cs", "// Viewport.Scaling3DModeEnum.Fsr2\n")
+        report = self.json_report()
+        warnings = sorted((w["code"], w["file"], w["line"]) for w in report["warnings"])
+        self.assertEqual(warnings, [("fsr-without-forward-plus", "Game/Sharpen.cs", 5),
+                                    ("fsr-without-forward-plus", "Game/Upscale.cs", 6)])
+        self.assertTrue(all("RenderingServer.GetCurrentRenderingMethod()" in w["fix"] for w in report["warnings"]))
+        self.assertTrue(any(w["message"].startswith("sets Scaling3DModeEnum.Fsr2,") for w in report["warnings"]))
+
+    def test_published_csharp_code_passes(self) -> None:
+        """The C# quality preset and PerfProbe.cs, as a C# project copies them, raise nothing."""
+        self.project(rendering="textures/vram_compression/import_etc2_astc=true\n"
+                               "rendering_device/pipeline_cache/save_chunk_size_mb=0.25")
+        skill = CHECKER.parents[1]
+        section = (skill / "references" / "csharp.md").read_text(encoding="utf-8").split("## 1. One quality preset", 1)[1]
+        self.write("Quality.cs", section.split("```csharp\n", 1)[1].split("```", 1)[0])
+        self.write("PerfProbe.cs", (skill / "assets" / "PerfProbe.cs").read_text(encoding="utf-8"))
+        result = self.run_checker("--strict")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Summary: 0 errors, 0 warnings, 0 notes", result.stdout)
+
     def test_forward_plus_on_mobile_allows_fsr_and_skips_cache_note(self) -> None:
         self.project(rendering='renderer/rendering_method.mobile="forward_plus"\n'
                                "textures/vram_compression/import_etc2_astc=true\nscaling_3d/mode=1")

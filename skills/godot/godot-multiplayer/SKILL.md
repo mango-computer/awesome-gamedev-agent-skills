@@ -208,6 +208,8 @@ func _ready() -> void:
 - Read `references/replication-and-rpc.md` when you need the full `@rpc` argument rules,
   `MultiplayerSpawner` with a custom `spawn_function`, synchronizer visibility filters,
   `SceneMultiplayer` authentication, transfer-mode choices, or a lobby skeleton.
+- Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
+  every pattern above and in the replication reference in C#, and the C# traps.
 
 ## Related skills
 
@@ -227,6 +229,9 @@ against the 4.8 class reference).
   `property_set_replication_mode()`.
 - `MultiplayerSynchronizer.public_visibility` defaults to `true`; `MultiplayerSpawner.spawn()`
   errors without a `spawn_function`.
+- C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs,
+  with a server and a client in one process and as two instances, in
+  `tests/test_csharp_systems.py`.
 
 Sources: [SceneReplicationConfig @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/modules/multiplayer/doc_classes/SceneReplicationConfig.xml),
 [ENetMultiplayerPeer @ 4.8-stable](https://github.com/godotengine/godot/blob/4.8-stable/modules/enet/doc_classes/ENetMultiplayerPeer.xml),

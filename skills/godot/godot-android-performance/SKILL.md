@@ -291,7 +291,11 @@ the files. Android export also requires
   device, reading logcat and frame timing, profiling with simpleperf, reading exit reasons,
   inspecting `user://` with `run-as`, simulating a first launch, or testing on a device that
   blocks input injection.
-- [assets/perf_probe.gd](assets/perf_probe.gd): the autoload used in step 2.
+- [assets/perf_probe.gd](assets/perf_probe.gd): the autoload used in step 2;
+  [assets/PerfProbe.cs](assets/PerfProbe.cs) is the same probe for a C# project.
+- Read [references/csharp.md](references/csharp.md) when the project uses C# (a `.csproj` next
+  to `project.godot`): the patterns above in C#, how to register and use `PerfProbe.cs`, and the
+  C# traps.
 - [scripts/check_godot_android_perf.py](scripts/check_godot_android_perf.py): the checker
   used in step 1 (`--help` lists its codes and options).
 
@@ -324,3 +328,6 @@ by device; the method does not.
   number (https://developer.android.com/reference/android/app/ApplicationExitInfo).
 - The `AudioStreamWAV` loop crash was seen on one device with Godot 4.8 and has not yet been
   reduced to an upstream report. Re-test it before relying on it.
+- C#: Godot 4.8 .NET with .NET 10; `assets/PerfProbe.cs` and every block in
+  `references/csharp.md` build and run in `tests/test_csharp_systems.py` (desktop, headless).
+  The checker's C# cases are in `tests/test_check_godot_android_perf.py`.

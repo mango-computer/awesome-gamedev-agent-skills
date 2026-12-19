@@ -23,7 +23,8 @@ WARNINGS (probably costing frame time, memory or size; might still be intended)
                            adds a full copy of the engine (and .NET runtime) to the APK.
   fsr-without-forward-plus 3D scaling is set to FSR or FSR2 while Android renders with the
                            Mobile or Compatibility renderer, which only scale bilinearly.
-                           Also reported for scripts that set SCALING_3D_MODE_FSR(2).
+                           Also reported for GDScript that sets SCALING_3D_MODE_FSR(2)
+                           and C# that sets Scaling3DModeEnum.Fsr(2).
 
 NOTES (informational, never affect the exit status)
   texture-3d-large         A 3D texture over --max-texture-size px with no
@@ -308,10 +309,11 @@ def check_scaling(scan: Scan, project: dict, code_files: list[Path], renderer: s
         match = FSR_IN_CODE_RE.search(text)
         if match:
             line = text.count("\n", 0, match.start()) + 1
+            query = "GetCurrentRenderingMethod" if path.suffix.lower() == ".cs" else "get_current_rendering_method"
             scan.add(
                 "warning", "fsr-without-forward-plus", path, line,
                 f"sets {match.group(0)}, which the {renderer} renderer on Android does not support",
-                'pick the mode per renderer: FSR only when RenderingServer.get_current_rendering_method() is "forward_plus"',
+                f'pick the mode per renderer: FSR only when RenderingServer.{query}() is "forward_plus"',
             )
 
 
