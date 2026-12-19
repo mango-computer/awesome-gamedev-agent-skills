@@ -136,6 +136,7 @@ func pop_in(node: Control) -> void:
 ## Related skills
 
 - `godot-2d-movement`: the velocity and floor state that choose animations.
+- `godot-state-machines`: the gameplay state machine whose `enter()` starts each clip.
 - `game-feel`: which easing, squash and timing to use.
 - `godot-ui-control`: the UI that tweens animate.
 - `godot-3d-essentials`: 3D character scenes driven by AnimationTree.

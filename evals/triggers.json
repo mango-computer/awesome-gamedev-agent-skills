@@ -1367,6 +1367,42 @@
     "notes": "near-miss for godot-localization. near-miss: translated text, but Control layout"
   },
   {
+    "id": "godot-state-machines.s1",
+    "prompt": "my godot player script has is_jumping is_dashing is_crouching bools everywhere and adding a dash broke the wall jump, how do i turn it into a state machine",
+    "expected": [
+      "godot-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-state-machines. flag soup in a player controller"
+  },
+  {
+    "id": "godot-state-machines.s2",
+    "prompt": "reusable state machine node for godot 4 with enter and exit, states as child nodes, how do i switch states without typos in the state names",
+    "expected": [
+      "godot-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-state-machines. node-based FSM"
+  },
+  {
+    "id": "godot-state-machines.s3",
+    "prompt": "godot 4.8 pause and dialogue should interrupt the current state and then go back to it, pushdown or hierarchical state machine?",
+    "expected": [
+      "godot-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-state-machines. pushdown and nested states. AMBIGUOUS: game-ai covers hierarchical FSM choice"
+  },
+  {
+    "id": "godot-state-machines.nm",
+    "prompt": "should my stealth guard use a behaviour tree or a state machine? patrol, investigate noise, chase, search",
+    "expected": [
+      "game-ai"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-state-machines. choosing the decision model, no engine"
+  },
+  {
     "id": "godot-multiplayer.s1",
     "prompt": "add 2 player online coop to my godot 4.7 game, ENet host/join and spawn a player for each peer",
     "expected": [

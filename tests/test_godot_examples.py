@@ -43,7 +43,7 @@ class GodotDiagnosticError(AssertionError):
 
 @unittest.skipUnless(ENGINE, "Godot required; set GODOT_BIN to run GDScript examples")
 class GodotExamplesTests(unittest.TestCase):
-    def run_godot(self, files, body, timeout=20, complete=True, import_first=False):
+    def run_godot(self, files, body, timeout=20, complete=True, import_first=False, project_settings=""):
         """Use an isolated project; Godot can exit zero after a script/runtime error.
 
         import_first builds the global class cache, so published `class_name` scripts can
@@ -57,7 +57,7 @@ class GodotExamplesTests(unittest.TestCase):
             project = Path(directory)
             (project / "project.godot").write_text(
                 'config_version=5\n[application]\nconfig/name="Example tests"\n'
-                '[rendering]\nrenderer/rendering_method="gl_compatibility"\n',
+                '[rendering]\nrenderer/rendering_method="gl_compatibility"\n' + project_settings,
                 encoding="utf-8",
             )
             for name, source in {**files, "runner.gd": runner}.items():
@@ -103,17 +103,20 @@ class GodotExamplesTests(unittest.TestCase):
                 output += result.stdout + result.stderr
         return result.returncode, output
 
-    def run_asset(self, relative, files, *args, code=0):
+    def run_asset(self, relative, files, *args, code=0, project_settings="", import_first=False):
         """Exercise the published runner in the project as a user would copy it."""
         script = ROOT / "skills/godot" / relative
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
-            (project / "project.godot").write_text('config_version=5\n', encoding="utf-8")
+            (project / "project.godot").write_text('config_version=5\n' + project_settings, encoding="utf-8")
             for name, content in files.items():
                 path = project / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(textwrap.dedent(content), encoding="utf-8")
             shutil.copyfile(script, project / script.name)
+            if import_first:
+                subprocess.run([ENGINE, "--headless", "--path", directory, "--import"],
+                               capture_output=True, timeout=25)
             command = [ENGINE, "--headless", "--path", directory, "--script", "res://" + script.name]
             if args:
                 command.extend(["--", *args])
@@ -1318,6 +1321,407 @@ class GodotExamplesTests(unittest.TestCase):
             for node in [outer, sprite, player, slider, button]:
                 node.free()
         """)
+
+    # godot-state-machines: the templates, the player family and the checker.
+    FSM_SKILL = "skills/godot/godot-state-machines/SKILL.md"
+    FSM_REF = "skills/godot/godot-state-machines/references/advanced-states.md"
+    FSM_INPUT = (
+        '[input]\n'
+        'move_left={"deadzone": 0.2, "events": []}\n'
+        'move_right={"deadzone": 0.2, "events": []}\n'
+        'jump={"deadzone": 0.2, "events": []}\n'
+        'dash={"deadzone": 0.2, "events": []}\n'
+    )
+
+    def fsm_templates(self):
+        assets = ROOT / "skills/godot/godot-state-machines/assets"
+        return {name: (assets / name).read_text(encoding="utf-8") for name in ("state.gd", "state_machine.gd")}
+
+    def fsm_player_files(self):
+        """The full player from SKILL.md Pattern 3 and the reference, as a project would hold it."""
+        files = self.fsm_templates()
+        files["player_state.gd"] = snippet(self.FSM_SKILL, "### 3. A typed family", index=0)
+        files["states/jump.gd"] = snippet(self.FSM_SKILL, "### 3. A typed family", index=1)
+        for index, name in enumerate(["player.gd", "states/idle.gd", "states/run.gd", "states/fall.gd", "states/dash.gd"]):
+            files[name] = snippet(self.FSM_REF, "## The full player", index=index)
+        states = "".join(
+            f'[ext_resource type="Script" path="res://states/{name.lower()}.gd" id="{name}"]\n'
+            for name in ("Idle", "Run", "Jump", "Fall", "Dash"))
+        nodes = "".join(
+            f'[node name="{name}" type="Node" parent="Player/StateMachine"]\n'
+            f'unique_name_in_owner = true\nscript = ExtResource("{name}")\n'
+            for name in ("Idle", "Run", "Jump", "Fall", "Dash"))
+        files["tests/flat_floor.tscn"] = (
+            '[gd_scene format=3]\n'
+            '[ext_resource type="Script" path="res://player.gd" id="player"]\n'
+            '[ext_resource type="Script" path="res://state_machine.gd" id="machine"]\n' + states +
+            '[sub_resource type="RectangleShape2D" id="floor_shape"]\nsize = Vector2(400, 20)\n'
+            '[sub_resource type="RectangleShape2D" id="body_shape"]\nsize = Vector2(16, 16)\n'
+            '[node name="Level" type="Node2D"]\n'
+            '[node name="Floor" type="StaticBody2D" parent="."]\n'
+            '[node name="Shape" type="CollisionShape2D" parent="Floor"]\nshape = SubResource("floor_shape")\n'
+            '[node name="Player" type="CharacterBody2D" parent="."]\nposition = Vector2(0, -19)\n'
+            'script = ExtResource("player")\n'
+            '[node name="Shape" type="CollisionShape2D" parent="Player"]\nshape = SubResource("body_shape")\n'
+            '[node name="StateMachine" type="Node" parent="Player" node_paths=PackedStringArray("initial_state")]\n'
+            'script = ExtResource("machine")\ninitial_state = NodePath("Fall")\ndrive_physics = false\n' + nodes)
+        return files
+
+    def test_state_machine_template_queues_locks_forces_and_forwards(self):
+        files = self.fsm_templates()
+        files["probe.gd"] = textwrap.dedent("""\
+            extends State
+            var events: Array = []
+            var on_enter: State
+            var on_tick: State
+            var ticks := 0
+            func enter(previous: State) -> void:
+                events.append("enter %s<-%s" % [name, previous.name if previous else "-"])
+                if on_enter:
+                    var next := on_enter
+                    on_enter = null
+                    machine.transition_to(next)
+                    events.append("after request in %s" % name)
+            func exit(next: State) -> void:
+                events.append("exit %s->%s" % [name, next.name if next else "-"])
+            func physics_update(_delta: float) -> State:
+                ticks += 1
+                var next := on_tick
+                on_tick = null
+                return next
+            func handle_input(event: InputEvent) -> State:
+                return get_parent().get_node("C") if event.is_action_pressed("ui_accept") else null
+        """)
+        self.run_godot(files, """
+            var events = []
+            var actor = Node.new()
+            var machine = load("res://state_machine.gd").new()
+            actor.add_child(machine)
+            var states = {}
+            for state_name in ["A", "B", "C"]:
+                var state = load("res://probe.gd").new()
+                state.name = state_name
+                state.events = events
+                machine.add_child(state)
+                states[state_name] = state
+            machine.initial_state = states["A"]
+            states["A"].on_enter = states["B"]
+            var changes = []
+            machine.state_changed.connect(func(from, to): changes.append([str(from.name) if from else "-", str(to.name)]))
+            root.add_child(actor)
+            assert(machine.current == null and machine.actor == actor)
+            await process_frame
+            assert(events == ["enter A<--", "after request in A", "exit A->B", "enter B<-A"])
+            assert(changes == [["-", "A"], ["A", "B"]])
+            assert(machine.current == states["B"] and machine.previous == states["A"])
+            await physics_frame
+            await physics_frame
+            assert(states["B"].ticks >= 1 and states["A"].ticks == 0 and states["C"].ticks == 0)
+            states["B"].on_tick = states["C"]
+            await physics_frame
+            assert(machine.current == states["C"] and machine.time_in_state < 0.02)
+            machine.transition_to(states["C"])
+            assert(events[-1] == "enter C<-B")
+            machine.transition_to(states["C"], true)
+            assert(events.slice(-2) == ["exit C->C", "enter C<-C"])
+            machine.locked = true
+            machine.transition_to(states["A"])
+            assert(machine.current == states["C"])
+            machine.transition_to(states["A"], true)
+            assert(machine.current == states["A"])
+            machine.locked = false
+            var press = InputEventAction.new()
+            press.action = &"ui_accept"
+            press.pressed = true
+            Input.parse_input_event(press)
+            await process_frame
+            await process_frame
+            assert(machine.current == states["C"])
+            machine.stop()
+            assert(machine.current == null and events[-1] == "exit C->-")
+            actor.free()
+        """, import_first=True)
+
+    def test_enum_state_machine_lands_jumps_falls_and_runs(self):
+        source = snippet(self.FSM_SKILL, "### 1. A few states with enum and match")
+        self.run_godot({"player.gd": source}, """
+            for action in ["move_left", "move_right", "jump"]:
+                InputMap.add_action(action)
+            var floor_body = StaticBody2D.new()
+            var floor_shape = CollisionShape2D.new()
+            floor_shape.shape = RectangleShape2D.new()
+            floor_shape.shape.size = Vector2(400, 20)
+            floor_body.add_child(floor_shape)
+            root.add_child(floor_body)
+            var player = load("res://player.gd").new()
+            var body_shape = CollisionShape2D.new()
+            body_shape.shape = RectangleShape2D.new()
+            body_shape.shape.size = Vector2(16, 16)
+            player.add_child(body_shape)
+            player.position = Vector2(0, -19)
+            var states = []
+            player.state_changed.connect(func(to): states.append(to))
+            root.add_child(player)
+            var S = load("res://player.gd").State
+            for i in 10:
+                await physics_frame
+            assert(states == [S.IDLE])
+            Input.action_press("jump")
+            for i in 2:
+                await physics_frame
+            Input.action_release("jump")
+            for i in 90:
+                await physics_frame
+            assert(states == [S.IDLE, S.JUMP, S.FALL, S.IDLE])
+            Input.action_press("move_right")
+            for i in 5:
+                await physics_frame
+            Input.action_release("move_right")
+            assert(states[-1] == S.RUN and player.velocity.x > 0.0)
+        """)
+
+    def test_player_states_run_jump_dash_and_coyote_jump(self):
+        files = self.fsm_player_files()
+        body = """
+            var level = load("res://tests/flat_floor.tscn").instantiate()
+            root.add_child(level)
+            var player = level.get_node("Player")
+            var machine = level.get_node("Player/StateMachine")
+            var path = []
+            machine.state_changed.connect(func(_from, to): path.append(str(to.name)))
+            for i in 10:
+                await physics_frame
+            assert(path == ["Fall", "Idle"])
+            Input.action_press("move_right")
+            for i in 10:
+                await physics_frame
+            assert(machine.current.name == "Run" and player.velocity.x > 0.0)
+            Input.action_release("move_right")
+            for i in 3:
+                await physics_frame
+            assert(machine.current.name == "Idle")
+            path.clear()
+            Input.action_press("jump")
+            for i in 2:
+                await physics_frame
+            Input.action_release("jump")
+            for i in 90:
+                await physics_frame
+            assert(path == ["Jump", "Fall", "Idle"])
+            path.clear()
+            Input.action_press("dash")
+            for i in 2:
+                await physics_frame
+            Input.action_release("dash")
+            assert(machine.current.name == "Dash" and absf(player.velocity.x) == player.dash_speed)
+            for i in 30:
+                await physics_frame
+            assert(path[0] == "Dash" and machine.current.name == "Idle")
+            player.position = Vector2(190, -19)
+            player.reset_physics_interpolation()
+            for i in 3:
+                await physics_frame
+            Input.action_press("move_right")
+            var waited = 0
+            while machine.current.name != "Fall" and waited < 60:
+                await physics_frame
+                waited += 1
+            Input.action_release("move_right")
+            assert(machine.current.name == "Fall")
+            Input.action_press("jump")
+            for i in 2:
+                await physics_frame
+            Input.action_release("jump")
+            assert(machine.current.name == "Jump")
+            level.free()
+        """
+        self.run_godot(files, body, import_first=True, timeout=40, project_settings=self.FSM_INPUT)
+
+    def test_pattern_4_transition_test_passes_on_the_published_player(self):
+        files = self.fsm_player_files()
+        files["tests/test_player_states.gd"] = snippet(self.FSM_SKILL, "### 4. Headless test")
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            (project / "project.godot").write_text("config_version=5\n" + self.FSM_INPUT, encoding="utf-8")
+            for name, content in files.items():
+                (project / name).parent.mkdir(parents=True, exist_ok=True)
+                (project / name).write_text(content, encoding="utf-8")
+            subprocess.run([ENGINE, "--headless", "--path", directory, "--import"], capture_output=True, timeout=25)
+            result = subprocess.run([ENGINE, "--headless", "--path", directory, "--script", "res://tests/test_player_states.gd"],
+                                    capture_output=True, timeout=25, encoding="utf-8", errors="replace")
+        log = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, log)
+        self.assertNotRegex(log, r"(?m)^\s*(SCRIPT ERROR|ERROR):")
+
+    def test_pushdown_pause_and_nested_grounded_machine(self):
+        files = self.fsm_player_files()
+        for index, name in enumerate(["stack_state_machine.gd", "playing.gd", "paused.gd"]):
+            files[name] = snippet(self.FSM_REF, "## Pushdown interruptions", index=index)
+        files["level.tscn"] = '[gd_scene format=3]\n[node name="Level" type="Node2D"]\n'
+        files["grounded.gd"] = snippet(self.FSM_REF, "## A nested machine", index=0)
+        files["grounded_idle.gd"] = snippet(self.FSM_REF, "## A nested machine", index=1)
+        files["grounded_run.gd"] = (
+            "extends PlayerState\n\nfunc physics_update(_delta: float) -> State:\n"
+            "    player.velocity.x = player.move_axis() * player.speed\n"
+            "    return idle if player.move_axis() == 0.0 else null\n")
+        files["nested_fall.gd"] = files["states/fall.gd"].replace(
+            "return idle if axis == 0.0 else run", "return %Grounded")
+        self.assertNotEqual(files["nested_fall.gd"], files["states/fall.gd"])
+        body = """
+            var flow = load("res://stack_state_machine.gd").new()
+            flow.process_mode = Node.PROCESS_MODE_ALWAYS
+            var playing_state = load("res://playing.gd").new()
+            playing_state.name = "Playing"
+            playing_state.level_path = "res://level.tscn"
+            var pause_state = load("res://paused.gd").new()
+            pause_state.name = "Paused"
+            for state in [playing_state, pause_state]:
+                flow.add_child(state)
+                state.owner = flow
+                state.unique_name_in_owner = true
+            flow.initial_state = playing_state
+            root.add_child(flow)
+            await process_frame
+            await process_frame
+            var level = current_scene
+            assert(level != null and level.name == "Level")
+            var escape = InputEventAction.new()
+            escape.action = &"ui_cancel"
+            escape.pressed = true
+            Input.parse_input_event(escape)
+            await process_frame
+            await process_frame
+            assert(flow.current == pause_state and paused)
+            Input.parse_input_event(escape)
+            await process_frame
+            await process_frame
+            assert(flow.current == playing_state and not paused and current_scene == level)
+            flow.free()
+            # Nested: Grounded runs Idle and Run in its own machine.
+            var scene = load("res://tests/flat_floor.tscn").instantiate()
+            var outer = scene.get_node("Player/StateMachine")
+            for state_name in ["Idle", "Run"]:
+                outer.get_node(state_name).free()
+            var grounded = load("res://grounded.gd").new()
+            grounded.name = "Grounded"
+            outer.add_child(grounded)
+            grounded.owner = scene
+            grounded.unique_name_in_owner = true
+            var sub = load("res://state_machine.gd").new()
+            sub.name = "StateMachine"
+            sub.autostart = false
+            sub.drive_physics = false
+            grounded.add_child(sub)
+            sub.owner = scene
+            for pair in [["Idle", "res://grounded_idle.gd"], ["Run", "res://grounded_run.gd"]]:
+                var state = load(pair[1]).new()
+                state.name = pair[0]
+                sub.add_child(state)
+                state.owner = scene
+                state.unique_name_in_owner = true
+            sub.initial_state = sub.get_node("Idle")
+            outer.get_node("Fall").set_script(load("res://nested_fall.gd"))
+            var player = scene.get_node("Player")
+            root.add_child(scene)
+            var outer_path = []
+            var sub_path = []
+            outer.state_changed.connect(func(_from, to): outer_path.append(str(to.name)))
+            sub.state_changed.connect(func(_from, to): sub_path.append(str(to.name)))
+            for i in 10:
+                await physics_frame
+            assert(outer.current == grounded and sub.current.name == "Idle")
+            Input.action_press("move_right")
+            for i in 5:
+                await physics_frame
+            Input.action_release("move_right")
+            assert(sub.current.name == "Run" and player.velocity.x > 0.0)
+            Input.action_press("jump")
+            for i in 2:
+                await physics_frame
+            Input.action_release("jump")
+            assert(outer.current.name == "Jump" and sub.current == null)
+            for i in 90:
+                await physics_frame
+            assert(outer.current == grounded and sub.current.name == "Idle")
+            assert(outer_path.slice(-3) == ["Jump", "Fall", "Grounded"])
+            scene.free()
+        """
+        self.run_godot(files, body, import_first=True, timeout=40, project_settings=self.FSM_INPUT)
+
+    def test_await_sequence_stops_when_the_state_is_left_and_debug_label(self):
+        files = self.fsm_player_files()
+        files["states/charge.gd"] = snippet(self.FSM_REF, "## Timed steps with await")
+        files["state_label.gd"] = snippet(self.FSM_REF, "## A debug label")
+        files["states/hold.gd"] = "extends State\n"  # leaves velocity alone, so a late lunge shows
+        body = """
+            var level = load("res://tests/flat_floor.tscn").instantiate()
+            var machine = level.get_node("Player/StateMachine")
+            var charge = load("res://states/charge.gd").new()
+            charge.name = "Charge"
+            var hold = load("res://states/hold.gd").new()
+            hold.name = "Hold"
+            for state in [charge, hold]:
+                machine.add_child(state)
+                state.owner = level
+            var label = load("res://state_label.gd").new()
+            label.machine = machine
+            level.add_child(label)
+            root.add_child(level)
+            var player = level.get_node("Player")
+            for i in 10:
+                await physics_frame
+            assert(label.text == "Idle")
+            machine.transition_to(charge)
+            await create_timer(0.05).timeout
+            machine.transition_to(hold)
+            await create_timer(0.3).timeout
+            assert(player.velocity.x == 0.0 and label.text == "Hold")
+            machine.transition_to(charge)
+            await create_timer(0.3).timeout
+            assert(machine.current == charge and player.velocity.x == player.dash_speed)
+            level.free()
+        """
+        self.run_godot(files, body, import_first=True, timeout=40, project_settings=self.FSM_INPUT)
+
+    def test_state_machine_checker_reports_setup_problems_and_paths(self):
+        asset = "godot-state-machines/assets/check_state_machine.gd"
+        files = self.fsm_player_files()
+        log = self.run_asset(asset, files, "res://tests/flat_floor.tscn", project_settings=self.FSM_INPUT,
+                             import_first=True)
+        self.assertIn("Player/StateMachine: Fall -> Idle", log)
+        self.assertIn("Results: 0 error(s), 0 warning(s)", log)
+        files = self.fsm_templates()
+        files["leaky.gd"] = "extends State\nvar ticks := 0\nfunc _physics_process(_delta: float) -> void:\n\tticks += 1\n"
+        files["flip.gd"] = ("extends State\n@export var other: State\n"
+                            "func physics_update(_delta: float) -> State:\n\treturn other\n")
+        files["bad.tscn"] = """\
+            [gd_scene format=3]
+            [ext_resource type="Script" path="res://state_machine.gd" id="machine"]
+            [ext_resource type="Script" path="res://leaky.gd" id="leaky"]
+            [ext_resource type="Script" path="res://flip.gd" id="flip"]
+            [node name="Bad" type="Node2D"]
+            [node name="Machine" type="Node" parent="."]
+            script = ExtResource("machine")
+            [node name="Stray" type="Node" parent="Machine"]
+            [node name="Leaky" type="Node" parent="Machine"]
+            script = ExtResource("leaky")
+            [node name="Flicker" type="Node" parent="." node_paths=PackedStringArray("initial_state")]
+            script = ExtResource("machine")
+            initial_state = NodePath("Ping")
+            [node name="Ping" type="Node" parent="Flicker" node_paths=PackedStringArray("other")]
+            script = ExtResource("flip")
+            other = NodePath("../Pong")
+            [node name="Pong" type="Node" parent="Flicker" node_paths=PackedStringArray("other")]
+            script = ExtResource("flip")
+            other = NodePath("../Ping")
+        """
+        log = self.run_asset(asset, files, "res://bad.tscn", code=1, import_first=True)
+        self.assertIn("Machine: initial_state is empty", log)
+        self.assertIn("Machine/Stray is not a state", log)
+        self.assertIn("Machine/Leaky defines _physics_process()", log)
+        self.assertIn("Machine: never entered a state", log)
+        self.assertRegex(log, r"Flicker: \d+ transitions in 2\.0 s")  # Ping and Pong undo each other
+        self.assertIn("usage:", self.run_asset(asset, {}, "--help"))
 
     def test_harness_requires_completion_marker(self):
         with self.assertRaisesRegex(AssertionError, "GODOT_EXAMPLES_COMPLETE"):

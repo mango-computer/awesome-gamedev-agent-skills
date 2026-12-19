@@ -4,8 +4,8 @@ description: >
   Designs engine-neutral enemy and NPC AI: picks FSM, behavior tree, utility or GOAP, and builds
   perception, steering and A* pathfinding. Use for patrol and chase, "find a path to the player",
   agents stuck on corners or AI that sees through walls. Not for BT or utility code
-  (`ai-behavior-trees-utility-ai`), Unreal AI (`unreal-behavior-trees`) or Unity NavMesh
-  (`unity-navmesh`).
+  (`ai-behavior-trees-utility-ai`), Godot state machine nodes (`godot-state-machines`), Unreal AI
+  (`unreal-behavior-trees`) or Unity NavMesh (`unity-navmesh`).
 ---
 
 # Game AI architecture
@@ -21,7 +21,8 @@ a state that raycasts, a pathfinder called every frame, steering that ignores th
 - Build or debug an FSM, perception, steering, A* on a grid or graph, or a flow field.
 - Diagnose agents that get stuck, oscillate, react unfairly fast or see through walls.
 
-**Not this skill:** BT and utility runtimes go to `ai-behavior-trees-utility-ai`; Unreal
+**Not this skill:** BT and utility runtimes go to `ai-behavior-trees-utility-ai`; building the
+chosen FSM in Godot (node states, player controllers, game flow) goes to `godot-state-machines`; Unreal
 `BehaviorTree`, EQS and StateTree go to `unreal-behavior-trees`; Unity `NavMeshSurface` and
 `NavMeshAgent` go to `unity-navmesh`. Movement and collision feel go to `physics-tuning`.
 
@@ -37,6 +38,8 @@ a state that raycasts, a pathfinder called every frame, steering that ignores th
 
 Common shipping mix: an FSM for the top mode (Idle, Combat, Dead) with a BT inside Combat.
 Start with the FSM; promote a state to a BT when its transitions stop fitting on one screen.
+In Godot, build the FSM with `godot-state-machines` (State nodes, pushdown and nested states);
+the `RefCounted` machine in this skill's reference suits many agents without a node per state.
 
 ## Workflow
 
@@ -117,6 +120,7 @@ Start with the FSM; promote a state to a BT when its transitions stop fitting on
 ## Related skills
 
 - `ai-behavior-trees-utility-ai`: BT and utility runtimes once the model is chosen.
+- `godot-state-machines`: the chosen FSM as Godot `StateMachine`/`State` nodes, with a checker.
 - `unity-navmesh`, `unreal-behavior-trees`: engine navigation and AI assets.
 - `physics-tuning`: agent radius, movement and collision response.
 - `procedural-gen`: the level graph the AI navigates.

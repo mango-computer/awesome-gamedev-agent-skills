@@ -167,7 +167,8 @@ smoothest arc but is the hardest to reason about. Pick one; mixing two doubles t
 
 Related: `level-design` (teaching order, pacing), `camera-systems` (platformer camera
 deadzone and look-ahead), `game-feel` (landing dust, squash, hit-stop), `input-systems`
-(rebinding, gamepad, generic input buffers).
+(rebinding, gamepad, generic input buffers), `godot-state-machines` (idle, run, jump, fall and
+dash states in Godot).
 
 ## Version notes
 

@@ -145,6 +145,7 @@ func _physics_process(delta: float) -> void:
 - `godot-physics`: collision layers and masks, areas, raycasts, rigid bodies, 3D characters.
 - `physics-tuning`: engine-neutral tunnelling and jitter diagnosis.
 - `godot-animation`: driving sprites and state machines from `velocity` and floor state.
+- `godot-state-machines`: idle, run, jump, fall and dash states once flags start piling up.
 - `camera-systems`: a follow camera for this character.
 - `godot-gdscript-headless-testing`: running the controller test in CI.
 

@@ -8,7 +8,7 @@
     {
       "name": "gamedev",
       "source": "./",
-      "description": "Everything: the master router plus all 87 game-dev skills across every engine, discipline, genre, and workflow.",
+      "description": "Everything: the master router plus all 88 game-dev skills across every engine, discipline, genre, and workflow.",
       "strict": false,
       "skills": [
         "./router",
@@ -33,6 +33,7 @@
         "./skills/godot/godot-navigation",
         "./skills/godot/godot-particles",
         "./skills/godot/godot-localization",
+        "./skills/godot/godot-state-machines",
         "./skills/unity/unity-csharp-scripting",
         "./skills/unity/unity-input-system",
         "./skills/unity/unity-physics",
@@ -125,7 +126,7 @@
       "name": "godot",
       "source": "./",
       "strict": false,
-      "description": "Godot 4.8 engine skills (GDScript, C#, scenes, signals, 2D and 3D, physics, navigation, particles, UI, localization, shaders, multiplayer, export, headless tests).",
+      "description": "Godot 4.8 engine skills (GDScript, C#, scenes, signals, state machines, 2D and 3D, physics, navigation, particles, UI, localization, shaders, multiplayer, export, headless tests).",
       "skills": [
         "./skills/godot/godot-gdscript",
         "./skills/godot/godot-nodes-scenes",
@@ -147,7 +148,8 @@
         "./skills/godot/godot-android-performance",
         "./skills/godot/godot-navigation",
         "./skills/godot/godot-particles",
-        "./skills/godot/godot-localization"
+        "./skills/godot/godot-localization",
+        "./skills/godot/godot-state-machines"
       ]
     },
     {

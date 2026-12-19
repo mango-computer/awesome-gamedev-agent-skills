@@ -28,6 +28,13 @@ and releases use [semantic versioning](https://semver.org/).
   files, a saved language setting, text that follows language changes, pseudolocalization,
   font fallbacks and right-to-left layout. A headless check reports missing translations,
   mismatched placeholders, unknown keys in scripts and scenes, and unregistered CSV files.
+- `godot-state-machines`: state machines in Godot 4.8, from `enum` and `match` to reusable
+  `StateMachine` and `State` nodes. States return the next state, transitions requested from
+  `enter()` wait their turn, and `locked` and `force` cover cutscenes and restarts. A full
+  player (idle, run, jump, fall, dash with coyote time), pause pushed on top of play, a nested
+  Grounded state and timed steps with `await` are included. A headless check reports machines
+  that never start, states that run while inactive and states that flip back and forth.
+  `game-ai` still chooses between FSM, behaviour tree and utility AI, and now links here.
 
 ### Changed
 

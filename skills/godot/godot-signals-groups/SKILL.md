@@ -259,7 +259,7 @@ instead; every holder can then connect to its `changed` signal.
 - `godot-gdscript` for signal and `await` syntax.
 - `godot-nodes-scenes` for autoloads used as global event buses, and the checker.
 - `godot-gdscript-headless-testing` to keep Pattern 4 in CI.
-- `game-ai` for state machines that drive and consume these events.
+- `game-ai` and `godot-state-machines` for state machines that drive and consume these events.
 
 ## Version notes
 
