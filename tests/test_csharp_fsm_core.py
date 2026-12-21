@@ -147,6 +147,8 @@ public class PlayerExtraTests
         var attacker = new Area2D();
         t.Scratch.AddChild(attacker);
         hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
+        t.Equal(("move", 3), (player.Brain.Current, player.Health), "stored until the next tick");
+        await t.PhysicsFrames(2);
         t.Equal(("hurt", 2), (player.Brain.Current, player.Health), "first hit");
         hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
         hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
@@ -244,6 +246,66 @@ public class FsmTelemetryTests
 """
 
 
+SWING_TESTS = """\
+using Fsm;
+using Xunit;
+
+public sealed class ComboState : State<IPlayer> { }
+
+public class SwingTests
+{
+    private const double Frame = 1.0 / 60.0;
+
+    private static void Run(StateMachine<IPlayer> brain, double seconds)
+    {
+        for (int i = 0; i < (int)System.Math.Round(seconds / Frame); i++)
+            brain.Tick(Frame);
+    }
+
+    private static StateMachine<IPlayer> Combo(FakePlayer player)
+    {
+        StateMachine<IPlayer> brain = new StateMachineBuilder<IPlayer>("combo")
+            .Add<MoveState>()
+            .Add<ComboState>(combo => combo.Add<Swing1State>().Add<Swing2State>().Add<Swing3State>().Initial<Swing1State>())
+            .Initial<ComboState>()
+            .Build(player);
+        brain.Start();
+        return brain;
+    }
+
+    [Fact]
+    public void EachPressChainsTheNextMemberOfTheFamily()
+    {
+        var player = new FakePlayer();
+        StateMachine<IPlayer> brain = Combo(player);
+        player.AttackPressed = true;
+        Run(brain, 0.3);
+        Assert.Equal("combo/swing2", brain.CurrentPath);
+        Assert.True(brain.IsIn<ComboState>());
+        Assert.False(brain.IsIn<SwingState>());
+        player.AttackPressed = true;
+        Run(brain, 0.3);
+        Assert.Equal("swing3", brain.Current);
+        player.AttackPressed = true;
+        Run(brain, 0.5);
+        Assert.Equal("swing1>swing2>swing3>move", brain.Log.Path());
+        Assert.False(player.HitboxOn);
+    }
+
+    [Fact]
+    public void LeavingMidSwingTurnsTheHitboxOff()
+    {
+        var player = new FakePlayer();
+        StateMachine<IPlayer> brain = Combo(player);
+        brain.Tick(Frame);
+        Assert.True(player.HitboxOn);
+        brain.Stop();
+        Assert.False(player.HitboxOn);       // SwingState.Exit() ran
+    }
+}
+"""
+
+
 class CoreUnderXunit(DotnetExampleCase):
     def test_core_suite_passes_without_godot(self):
         suite = asset("tests/FsmCoreTests.cs")
@@ -267,7 +329,15 @@ class CoreUnderXunit(DotnetExampleCase):
         files = core_files()
         files["BossLogic.cs"] = csharp_snippet(MIGRATION, "## A boss with a dozen states")
         files["BossTests.cs"] = csharp_snippet(MIGRATION, "## Testing the boss")
-        self.run_xunit(files, expect_passed=1)
+        self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", files["BossTests.cs"]))
+
+    def test_state_family_example(self):
+        files = core_files()
+        files.update(player_logic())
+        files["actors/player/logic/SwingStates.cs"] = csharp_snippet(RULES, "## A family of similar states")
+        files["FakePlayer.cs"] = csharp_snippet(TESTING, "## A fake actor")
+        files["SwingTests.cs"] = SWING_TESTS
+        self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", SWING_TESTS))
 
     def test_renamed_state_keeps_its_id(self):
         files = core_files()
@@ -292,7 +362,6 @@ class CoreUnderXunit(DotnetExampleCase):
                 public bool ConsumeAttack() => false;
                 public bool ConsumeDash() => false;
                 public void Walk() { }
-                public void Halt() { }
                 public void BeginDash() { }
                 public void DashStep() { }
                 public void EndDash() { }
@@ -370,7 +439,8 @@ class GodotLayer(DotnetExampleCase):
             "debug/MachineDump.cs": csharp_snippet(LAYER, "## Seeing the state while the game runs"),
             "tests/PlayerSceneTests.cs": csharp_snippet(TESTING, "## The engine tests"),
         })
-        log = self.run_csharp(files, PLAYER_EXTRA_TESTS, expect_passed=1 + count(r"^\s*\[GodotTest\]", PLAYER_EXTRA_TESTS),
+        expected = count(r"^\s*\[GodotTest\]", files["tests/PlayerSceneTests.cs"], PLAYER_EXTRA_TESTS)
+        log = self.run_csharp(files, PLAYER_EXTRA_TESTS, expect_passed=expected,
                               project_settings=input_actions("move_left", "move_right", "move_up", "move_down",
                                                              "attack", "dash"))
         self.assertIn("flowchart LR", log)

@@ -1,8 +1,8 @@
 # The Godot layer: StateMachineNode, signals, debugging and telemetry (Godot 4.8 .NET)
 
-Contents: the player scene · the rest of the player · StateMachineNode members · signal timing and
-payloads · listening without leaks · editor connections to Fire · pausing and tick modes · seeing
-the state while the game runs · FsmTelemetry · a loop in the log
+Contents: the player scene · the rest of the player · the actor's tick · StateMachineNode members ·
+signal timing and payloads · listening without leaks · editor connections to Fire · pausing and
+tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log
 
 ## The player scene
 
@@ -40,8 +40,6 @@ public partial class Player
         Velocity = _input * WalkSpeed;
     }
 
-    public void Halt() => Velocity = Vector2.Zero;
-
     public void BeginDash()
     {
         _dashDirection = _facing;
@@ -63,8 +61,32 @@ public partial class Player
 }
 ```
 
-`SetDeferred` for `Monitoring`: physics callbacks may be flushing area overlaps when a state
-changes, and Godot refuses to change monitoring then.
+`SetDeferred` for `Monitoring` keeps the hitbox safe if a transition ever runs inside a physics
+callback after all; the actor's tick below makes sure the player's hits never do.
+
+## The actor's tick
+
+`Mode = Manual` hands the order to the actor, and the order is part of the design:
+
+1. Read input into intent (`_input`, the press buffers) and tick the timers that cross states.
+2. Deliver what physics signals stored since the last tick: damage first, then `Send(new Hurt(...))`.
+3. Zero the velocity the states own: all of it top-down, the horizontal part with gravity.
+4. `Tick(delta)`: the state sets the velocity it wants this tick and picks the next state.
+5. Add what the actor owns (gravity, knockback), then one `MoveAndSlide()`.
+6. Send what the move found (`Landed`, `HitWall`), only when it changes.
+
+- **Physics callbacks only store.** `area_entered` and `body_entered` run while Godot flushes
+  collision queries. A transition sent from there runs `Exit()` and `Enter()` at that moment, and
+  Godot logs `ERROR:` for a hitbox shape turned off, a `Monitorable` change, a new area or a
+  carried body reparented (`Can't change this state while flushing queries`). Queue the hit in
+  the callback and send it in step 2: every hook then runs in the tick, and a hit always reaches
+  the machine before the state decides.
+- **The intent to move lasts one tick** (step 3). A state that never calls `Walk()` (hurt, use a
+  lever, dead) would otherwise keep the velocity the state before it set. Unit tests cannot see
+  this, the fake has no velocity; an engine test with the real body can (`testing.md`).
+- **Knockback belongs to the actor.** A push that `HurtState` set once would be zeroed in step 3
+  on the next tick. Keep it on the actor (the `Hurt` event can carry its direction), decay it
+  there and add it in step 5.
 
 ## StateMachineNode members
 
@@ -148,8 +170,8 @@ method on the actor that sends a typed event instead. Data such as dialogue comm
 - The node ticks only while it processes: with the default Process Mode (`Inherit` under a
   `Pausable` root), pausing the tree stops the machine and `TimeInState` with it.
 - A pause menu needs its own machine (`Mode = Process`, Process Mode `WhenPaused` or `Always`).
-- `Manual` keeps the actor's order: read input and tick its timers, `Tick(delta)`, one
-  `MoveAndSlide()`, then send post-move facts (`Landed`, `HitWall`) only when they change.
+- `Manual` keeps the actor's order (The actor's tick, above): input and timers, stored hits,
+  zero the states' velocity, `Tick(delta)`, one `MoveAndSlide()`, then post-move facts.
 - Hit-stop or slow motion: tick with the scaled delta the actor already uses; the core never reads
   a clock of its own.
 

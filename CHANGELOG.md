@@ -15,7 +15,11 @@ and releases use [semantic versioning](https://semver.org/).
   ticks the machine and emits `StateEntered`, `StateExited`, `StateChanged` and
   `TransitionBlocked`; editor connections reach it through `Fire(name)`. The core ships with its
   own xUnit suite that runs without Godot, a transition log, metrics, a Mermaid diagram, a debug
-  label and `fsm_` telemetry events. `godot-state-machines` links to it for C# projects.
+  label and `fsm_` telemetry events. `godot-state-machines` links to it for C# projects. What a
+  3D test bench built on it taught is folded in: the actor's tick order (hits stored by physics
+  callbacks are delivered at the start of the tick, and the velocity the states own is zeroed
+  before it), state families on an abstract base, a state that arrives pushed or not, and
+  consuming a buffered press only when the transition will be tried.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

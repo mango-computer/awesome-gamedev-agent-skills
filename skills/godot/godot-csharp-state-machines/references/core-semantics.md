@@ -100,6 +100,11 @@ refusal gives the reason. A refusal changes nothing, is logged as a `Blocked` re
 - Leaving the pushed part any other way drops the push, and the suspended states exit (innermost
   first) before the target is entered: death while Hurt is pushed over Attack runs
   `AttackState.Exit()`. `Stop()` exits suspended states too.
+- A state that can arrive both ways (a stun that a hit pushes over an attack, and that a crash
+  enters with `To`) reads how it came in `Enter()`: `_pushed = t.Kind == TransitionKind.Push`.
+  It then leaves the matching way, `_pushed ? Pop() : To<ChaseState>()`. A `Pop()` after a plain
+  entry has nothing to resume and is refused with `empty_stack` on every tick; a `To` after a push
+  exits the suspended states. The boss's `StunnedState` in `migration.md` does this.
 - The stack holds 4 pushes by default (`Limits(maxStack: ...)`). One more drops the oldest, with
   its `Exit()` calls, and counts it in `Metrics.StackDrops`.
 

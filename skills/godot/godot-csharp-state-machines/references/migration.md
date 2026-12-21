@@ -33,7 +33,8 @@ boss · from godot-state-machines node states · from a hand-made generic core
 An eleven-case `switch` in one 300-line class usually hides two levels: sleeping or at peace
 versus fighting, and inside the fight a cycle of chase, wind-up, attack and recovery. The fight
 composite owns the exits all fight states share; a stagger pushes a stun inside the fight, so the
-attack it interrupted resumes with its timer where it stopped.
+attack it interrupted resumes with its timer where it stopped. A charge that crashes into a wall
+enters the same stun with a plain `To`, and with nothing to resume it goes back to the chase.
 
 ```csharp
 // actors/boss/logic/BossLogic.cs (one file per type in a real project)
@@ -96,7 +97,7 @@ public sealed class ChargeState : State<IBoss>, IHandles<Crashed>
         return TimeInState >= 1.2 ? To<RecoverState>() : Stay;
     }
 
-    public Next Handle(in Crashed e) => To<RecoverState>();
+    public Next Handle(in Crashed e) => To<StunnedState>();   // the charge is over: nothing to resume
 }
 
 public sealed class RecoverState : State<IBoss>
@@ -106,11 +107,23 @@ public sealed class RecoverState : State<IBoss>
     public override Next Tick(double dt) => TimeInState >= 0.6 ? To<ChaseState>() : Stay;
 }
 
+/// <summary>Pushed by a stagger (resume the interrupted state) or entered from a crash (chase again).</summary>
 public sealed class StunnedState : State<IBoss>
 {
-    public override void Enter(in TransitionRecord t) => Ctx.Halt();
+    private bool _pushed;
 
-    public override Next Tick(double dt) => TimeInState >= 0.5 ? Pop() : Stay;
+    public override void Enter(in TransitionRecord t)
+    {
+        _pushed = t.Kind == TransitionKind.Push;
+        Ctx.Halt();
+    }
+
+    public override Next Tick(double dt)
+    {
+        if (TimeInState < 0.5)
+            return Stay;
+        return _pushed ? Pop() : To<ChaseState>();
+    }
 }
 
 public sealed class PeaceState : State<IBoss>
@@ -187,6 +200,20 @@ public class BossTests
         Assert.True(boss.Get<ChargeState>().TimeInState > charged);
         boss.Fire("boss_peace");
         Assert.Equal("peace", boss.Current);
+    }
+
+    [Fact]
+    public void ACrashStunsWithoutAPushAndTheChaseStartsAgain()
+    {
+        StateMachine<IBoss> boss = BossBrain.Define().Build(new FakeBoss());
+        boss.Start();
+        boss.Fire("boss_fight");
+        Run(boss, 2.2);
+        Assert.Equal(SendResult.Transitioned, boss.Send(new Crashed()));
+        Assert.Equal(("stunned", 0), (boss.Current, boss.StackDepth));
+        Run(boss, 0.6);
+        Assert.Equal("chase", boss.Current);
+        Assert.False(boss.Metrics.Blocked.ContainsKey("empty_stack"));
     }
 }
 ```

@@ -68,7 +68,6 @@ public sealed class FakePlayer : IPlayer
     }
 
     public void Walk() { }
-    public void Halt() { }
     public void BeginDash() => DashCooldownLeft = 0.55;
     public void DashStep() { }
     public void EndDash() { }
@@ -172,12 +171,18 @@ using Godot;
 
 public class PlayerSceneTests
 {
-    [GodotTest]
-    public static async Task AnAttackPressReachesTheMachineAndTheHitbox(TestContext t)
+    private static async Task<Player> Spawn(TestContext t)
     {
         var player = t.Load<PackedScene>("res://actors/player/player.tscn").Instantiate<Player>();
         t.Scratch.AddChild(player);
         await t.PhysicsFrames(2);
+        return player;
+    }
+
+    [GodotTest]
+    public static async Task AnAttackPressReachesTheMachineAndTheHitbox(TestContext t)
+    {
+        Player player = await Spawn(t);
         Input.ActionPress("attack");
         await t.PhysicsFrames(2);                       // the press is read on the next tick
         Input.ActionRelease("attack");
@@ -186,8 +191,27 @@ public class PlayerSceneTests
         await t.PhysicsFrames(30);
         t.Equal("move>attack>move", player.Brain.Log.Path(), "path");
     }
+
+    [GodotTest]
+    public static async Task AStateThatNeverMovesLeavesTheBodyStill(TestContext t)
+    {
+        Player player = await Spawn(t);
+        Input.ActionPress("move_right");
+        await t.PhysicsFrames(5);                       // walking right
+        Input.ActionPress("attack");                    // swing while still holding right
+        await t.PhysicsFrames(2);
+        Input.ActionRelease("attack");
+        Vector2 start = player.Position;
+        await t.PhysicsFrames(5);
+        Input.ActionRelease("move_right");
+        t.Equal("attack", player.Brain.Current, "state");
+        t.Equal(start, player.Position, "AttackState never calls Walk(), so the body stands still");
+    }
 }
 ```
+
+The second test is one xUnit cannot write: the fake has no velocity, so only the real body shows
+a state that keeps the speed of the state before it.
 
 ## CI order
 
@@ -207,6 +231,8 @@ if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:)' import.log test.log; then exit 
 
 Before trusting a new test, break the thing it checks and watch it fail: delete
 `Ctx.SetAttackHitbox(false)` from `AttackState.Exit()` and `AHitMidSwingStillTurnsTheHitboxOff`
-must fail; remove the `Guard<DashState>` line and `DashIsRefusedDuringItsCooldown` must fail.
+must fail; remove the `Guard<DashState>` line and `DashIsRefusedDuringItsCooldown` must fail;
+delete `Velocity = Vector2.Zero;` from `Player._PhysicsProcess()` and
+`AStateThatNeverMovesLeavesTheBodyStill` must fail.
 Restore the code and see it pass. For the core, `FsmCoreTests.cs` already covers the semantics;
 run it after any change to `fsm/core/`.

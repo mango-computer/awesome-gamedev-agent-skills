@@ -1,7 +1,8 @@
 # Design rules: patterns, growth, ids and layout
 
 Contents: the patterns and why · patterns left out · adding a state · splitting a god state ·
-ids and versioning · file layout and naming · when this core is too much
+a family of similar states · ids and versioning · file layout and naming · when this core is too
+much
 
 ## The patterns and why
 
@@ -46,6 +47,76 @@ Signs: a state over about 150 lines, more than about 6 ways out, a boolean field
 - A fight phase (enraged below half health) is either data the states read (`Ctx.Enraged`) or a
   second composite; prefer data when only numbers change.
 
+## A family of similar states
+
+The hits of a combo, or the shots of a burst, behave the same and differ only in numbers and in
+where they lead. Write the behaviour once in an abstract base; each member is a short class with
+its data:
+
+```csharp
+// actors/player/logic/SwingStates.cs: a three-hit combo. Only the concrete classes are added.
+using Fsm;
+
+public readonly record struct SwingTiming(double Active, double Total);
+
+public abstract class SwingState : State<IPlayer>
+{
+    private bool _queued;
+
+    protected abstract SwingTiming Timing { get; }
+
+    /// <summary>Where a press during this swing leads.</summary>
+    protected abstract Next Following();
+
+    public override void Enter(in TransitionRecord t)
+    {
+        _queued = false;
+        Ctx.SetAttackHitbox(true);
+    }
+
+    public override Next Tick(double dt)
+    {
+        if (TimeInState >= Timing.Active)
+        {
+            Ctx.SetAttackHitbox(false);
+            _queued |= Ctx.ConsumeAttack();
+        }
+        if (TimeInState < Timing.Total)
+            return Stay;
+        return _queued ? Following() : To<MoveState>();
+    }
+
+    public override void Exit(in TransitionRecord t) => Ctx.SetAttackHitbox(false);
+}
+
+public sealed class Swing1State : SwingState
+{
+    protected override SwingTiming Timing => new(0.10, 0.26);
+    protected override Next Following() => To<Swing2State>();
+}
+
+public sealed class Swing2State : SwingState
+{
+    protected override SwingTiming Timing => new(0.10, 0.26);
+    protected override Next Following() => To<Swing3State>();
+}
+
+public sealed class Swing3State : SwingState
+{
+    protected override SwingTiming Timing => new(0.16, 0.40);   // the finisher: slower, no follow-up
+    protected override Next Following() => To<MoveState>();
+}
+```
+
+- Add the members, never the base. Ids come from the concrete classes (`swing1`, `swing2`,
+  `swing3`), so animation, the log and telemetry tell the hits apart.
+- The machine finds states by their exact type, so `IsIn<SwingState>()` is always false. When
+  other code asks "is it attacking", or the family shares exits, put it in a composite
+  (`Add<ComboState>(combo => combo.Add<Swing1State>()...Initial<Swing1State>())`) and ask
+  `IsIn<ComboState>()`.
+- Tuning lives in the data (`SwingTiming`); a base that tests `this is Swing3State` has lost the
+  point of the family.
+
 ## Ids and versioning
 
 Ids are public: listeners compare them, telemetry stores them, save files may hold a snapshot.
@@ -79,6 +150,10 @@ tests/                       GodotTestRunner.cs, StateMachineNodeTests.cs, Signa
 ```
 
 - `logic/` is the line the compiler checks: everything in it builds without Godot.
+- The examples use no namespace. A project that adds one gives the logic a namespace that is not
+  the actor's class name: `namespace FsmLab.Player` beside `class Player` fails with CS0101 when
+  the class is in `FsmLab`, and with CS0118 (`'Player' is a namespace but is used like a type`) in
+  any other `FsmLab.*` namespace when it is not. Use `FsmLab.PlayerLogic`.
 - States end in `State` (`DashState`); the machine strips the suffix for the id.
 - Events are `readonly record struct`s named for what happened (`Hurt`, `Landed`, `MadePeace`).
 - Directors are `XxxBrain` with one static `Define()`; machine names are short and lowercase

@@ -50,8 +50,10 @@ or utility AI → `game-ai`. Which clip plays and how it blends → `godot-anima
 5. **One director per actor** (`PlayerBrain.Define()`): the builder that lists the states, rules,
    guards and triggers. The game and the tests build from the same definition.
 6. **Host it.** Add a `StateMachineNode` under the actor; in `_Ready()` build the machine and call
-   `Run()`. A body that moves sets `Mode = Manual` and ticks in this order: read input, `Tick()`,
-   one `MoveAndSlide()`, then send what the move found (landed, hit a wall) as events.
+   `Run()`. A body that moves sets `Mode = Manual` and ticks in this order: read input, deliver
+   what physics signals stored since the last tick (hits), zero the velocity the states own,
+   `Tick()`, one `MoveAndSlide()`, then send what the move found (landed, hit a wall) as events.
+   Physics callbacks only store; they never send to the machine.
 7. **Connect listeners with `Connect()`**, send events with `Send()`, and wire editor signals or
    data commands to `Fire(name)`.
 8. **Test first:** a failing xUnit test for each new transition (Pattern 6), then the state.
@@ -86,8 +88,7 @@ public interface IPlayer
     bool ConsumeDash();
     double DashCooldownLeft { get; }   // ticked by the actor, so it survives state changes
     int Health { get; }
-    void Walk();
-    void Halt();
+    void Walk();                       // moves this tick only: the actor zeroes Velocity first
     void BeginDash();
     void DashStep();
     void EndDash();
@@ -113,9 +114,7 @@ public sealed class MoveState : State<IPlayer>
         if (Ctx.ConsumeDash())
             return To<DashState>();          // refused during the cooldown (a guard)
         if (Ctx.HasMoveInput)
-            Ctx.Walk();
-        else
-            Ctx.Halt();
+            Ctx.Walk();                      // no Walk() this tick: the body stands still
         return Stay;
     }
 }
@@ -129,7 +128,6 @@ public sealed class AttackState : State<IPlayer>
     public override void Enter(in TransitionRecord t)
     {
         _comboQueued = false;                // per-visit data starts over on every entry
-        Ctx.Halt();
         Ctx.SetAttackHitbox(true);
     }
 
@@ -167,19 +165,14 @@ public sealed class HurtState : State<IPlayer>
 {
     private double _stagger;
 
-    public override void Enter(in TransitionRecord t)
-    {
-        Ctx.Halt();
+    public override void Enter(in TransitionRecord t) =>
         _stagger = TryGetEvent(out Hurt hit) && hit.Damage >= 2 ? 0.4 : 0.22;   // heavy hits stagger longer
-    }
 
     public override Next Tick(double dt) => TimeInState >= _stagger ? To<MoveState>() : Stay;
 }
 
 public sealed class DeadState : State<IPlayer>, IHandles<Respawned>
 {
-    public override void Enter(in TransitionRecord t) => Ctx.Halt();
-
     public Next Handle(in Respawned e) => To<MoveState>();
 
     public override void Exit(in TransitionRecord t) => Ctx.Revive();   // or hp_zero sends it straight back
@@ -241,6 +234,7 @@ public partial class Player : CharacterBody2D, IPlayer
     private Vector2 _dashDirection;
     private double _attackBuffer;
     private double _dashBuffer;
+    private int _pendingDamage;
 
     public override void _Ready()
     {
@@ -257,17 +251,23 @@ public partial class Player : CharacterBody2D, IPlayer
         _attackBuffer = Input.IsActionJustPressed("attack") ? BufferTime : Mathf.Max(_attackBuffer - delta, 0.0);
         _dashBuffer = Input.IsActionJustPressed("dash") ? BufferTime : Mathf.Max(_dashBuffer - delta, 0.0);
         DashCooldownLeft = Mathf.Max(DashCooldownLeft - delta, 0.0);
+        DeliverHits();                       // what the hurtbox stored since the last tick
+        Velocity = Vector2.Zero;             // the intent to move lasts one tick
         _machine.Tick(delta);                // the state sets Velocity and picks the next state
         MoveAndSlide();                      // then the body moves, once
     }
 
-    /// <summary>The hurtbox calls this. Damage first, then the event: the rules read Health.</summary>
-    public void TakeHit(int damage)
+    /// <summary>The hurtbox calls this from a physics callback: store the hit, deliver it in the tick.</summary>
+    public void TakeHit(int damage) => _pendingDamage += damage;
+
+    private void DeliverHits()
     {
-        if (Health <= 0 || Brain.IsIn<DashState>())
+        int damage = _pendingDamage;
+        _pendingDamage = 0;
+        if (damage == 0 || Health <= 0 || Brain.IsIn<DashState>())
             return;                          // dashing is invulnerable
         Health = Mathf.Max(Health - damage, 0);
-        Brain.Send(new Hurt(damage));
+        Brain.Send(new Hurt(damage));        // damage first, then the event: the rules read Health
     }
 }
 ```
@@ -374,9 +374,24 @@ public class PlayerStatesTests
 - **Cleanup is skipped when the state is interrupted** (a hitbox stays on after a hit) → the undo
   lives at the end of `Tick()` or in a hit handler. Put it in `Exit()`: it runs on every way out,
   including a dropped push and `Stop()`.
+- **A state that never moves keeps the last state's speed** (a hurt player walks on and cancels
+  the knockback) → `Velocity` lives on the body and survives the transition; xUnit cannot see it
+  (the fake has no velocity). The intent to move lasts one tick: the actor zeroes the velocity the
+  states own before `Tick()` (only the horizontal part with gravity; knockback stays on the actor),
+  so the body moves only when this tick's state asks. With acceleration, zero the wished velocity
+  and steer `Velocity` toward it after `Tick()`.
+- **`ERROR: Can't change this state while flushing queries`** (or `Function blocked during in/out
+  signal`) when a hit lands → the hurtbox's `area_entered` sent the event at once, so `Exit()` and
+  `Enter()` changed shapes, areas or a carried body while Godot was flushing collisions. Store the
+  hit in the callback and deliver it at the start of the next tick (Pattern 3).
 - **One press triggers two transitions** → two states read the same "just pressed" input. States
   never read `Input`; the actor buffers presses and the state that acts calls `ConsumeX()`. The
   state a transition enters ticks only on the next frame.
+- **A buffered press vanishes without doing anything** → the state consumed it before a check
+  that said no: `ConsumeInteract() && Nearby == Lever` eats the press when no lever is near.
+  Consume last, only when the transition will be tried: `Nearby == Lever && ConsumeInteract()`. A
+  guard refuses after the consume, so a dash pressed during its cooldown is lost; keep that when a
+  `TransitionBlocked` listener says why, or test the cooldown first to let the press wait.
 - **`TransitionBlocked` fires every frame** → an any-state rule's target has a guard that keeps
   refusing. Put that condition in the rule's `when` instead.
 - **`dotnet test` says "Test host process crashed"** → a state or the context interface touched a
@@ -429,7 +444,7 @@ public class PlayerStatesTests
 
 ## Version notes
 
-Last verified 2026-12-21 on Godot 4.8-stable .NET (Linux x86_64), .NET SDK 10.0.405, xUnit 2.9.3.
+Last verified 2026-12-22 on Godot 4.8-stable .NET (Linux x86_64), .NET SDK 10.0.405, xUnit 2.9.3.
 The core's suite (`FsmCoreTests.cs`), every C# block here and in the references, and the node's
 engine tests run in `tests/test_csharp_fsm_core.py`; the core compiles there without any Godot
 package.
@@ -439,4 +454,7 @@ package.
 - `[Signal]` parameters must be Variant-compatible (GD0202), so signals carry `StringName` ids and
   the full `TransitionRecord` travels on a C# event. Typed `EmitSignalX()` exists since 4.4.
 - `Connect()` to a listener's method is removed when the listener is freed (checked on 4.8).
+- Inside `area_entered` (checked on 4.8): the emitting area's own `Monitoring`, any `Monitorable`,
+  a shape's `Disabled`, a new area and a reparented body log `ERROR:`; another area's `Monitoring`
+  does not. The same changes on the next physics tick log nothing.
 - `CurrentState` updating live in the Remote tree was not checked headless.
