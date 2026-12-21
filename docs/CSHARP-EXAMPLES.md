@@ -5,6 +5,10 @@ is the contract for the C# half. The reference implementation is
 [`godot-state-machines`](../skills/godot/godot-state-machines/): its
 `references/csharp.md`, `assets/*.cs` and `tests/test_csharp_state_machines.py`.
 
+Three skills are C# only and have no GDScript twin: `godot-csharp`,
+`godot-csharp-headless-testing` and `godot-csharp-state-machines`. Their examples follow the
+same rules and live in their own `SKILL.md` and references.
+
 ## Where the C# goes
 
 - One `references/csharp.md` per skill holds the C# version of every GDScript block in that
@@ -79,6 +83,8 @@ class AudioCSharpExamples(DotnetExampleCase):
   check is checked for C# too. `expect_passed` must equal the number of `[GodotTest]` methods.
 - `self.dotnet_project(files, project_settings)` yields a built and imported project for
   anything that is not a `[GodotTest]` (running a `check_*.gd` tool, a smoke run).
+- `self.run_xunit(files, expect_passed)` runs `dotnet test` on a net10.0 xUnit project with no
+  Godot package, for engine-free code; a `using Godot` in `files` fails its build.
 - `input_actions("jump", ...)` declares the actions the code reads.
 - Prove each new test can fail: break the example on purpose, see the test fail, restore it.
 

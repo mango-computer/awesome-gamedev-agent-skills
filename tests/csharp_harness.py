@@ -127,6 +127,52 @@ class DotnetExampleCase(unittest.TestCase):
             if ERROR_LINE.match(line) and not (allowed_errors and re.search(allowed_errors, line)):
                 self.fail(f"unexpected engine error line {line!r}:\n{log}")
 
+    def run_xunit(self, files, expect_passed, timeout=300):
+        """Run `dotnet test` on an xUnit project (net10.0) made of `files`, with no Godot package.
+
+        For engine-free code: the project references no GodotSharp, so a `using Godot` in `files`
+        fails the build. Packages come from nuget.org or the local NuGet cache. Fails unless every
+        test passed and the run counted `expect_passed` tests. Returns the log.
+        """
+        project_files = {
+            "Unit.csproj": textwrap.dedent("""\
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <IsPackable>false</IsPackable>
+                    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+                    <PackageReference Include="xunit" Version="2.9.3" />
+                    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+                  </ItemGroup>
+                </Project>
+            """),
+            "NuGet.Config": ('<configuration><packageSources><clear/>'
+                             '<add key="nuget.org" value="https://api.nuget.org/v3/index.json"/>'
+                             '</packageSources></configuration>\n'),
+        }
+        project_files.update(files)
+        env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
+        with tempfile.TemporaryDirectory() as directory:
+            for name, content in project_files.items():
+                path = Path(directory) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            try:
+                done = subprocess.run(["dotnet", "test", "Unit.csproj", "--disable-build-servers", "-nologo"],
+                                      cwd=directory, capture_output=True, env=env, encoding="utf-8",
+                                      errors="replace", timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                self.fail(f"dotnet test timed out after {timeout}s: {error.stdout!r} {error.stderr!r}")
+        log = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 0, "dotnet test failed:\n" + log)
+        counts = re.search(r"Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", log)
+        self.assertIsNotNone(counts, log)
+        self.assertEqual((0, expect_passed, 0), (int(counts[1]), int(counts[2]), int(counts[3])), log)
+        return log
+
     def run_csharp(self, files, tests=None, expect_passed=None, filter_=None, project_settings="",
                    allowed_errors=None, timeout=180):
         """Build `files` (+ `tests`, saved as tests/ExampleTests.cs) and run GodotTestRunner.cs.

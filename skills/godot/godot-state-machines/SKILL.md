@@ -5,7 +5,8 @@ description: >
   State nodes with enter/exit and queued transitions, player states (idle, run, jump, fall, dash),
   pushdown and nested states, game flow, and a headless checker. Use when a controller piles up
   is_jumping/is_dashing flags, adding a dash breaks the wall jump, or an enemy, door, menu or game
-  needs states. Not for choosing FSM vs behaviour tree (`game-ai`), AnimationTree graphs
+  needs states. Not for an engine-free C# core with xUnit tests and telemetry
+  (`godot-csharp-state-machines`), choosing FSM vs behaviour tree (`game-ai`), AnimationTree graphs
   (`godot-animation`) or jump feel (`platformer`).
 ---
 
@@ -25,7 +26,8 @@ templates need 4.5+ for `@abstract`. Check `config/features` in `project.godot` 
 **Not this skill:** whether an AI should be an FSM, a behaviour tree or utility scoring, and
 perception or steering → `game-ai`; which animation plays and how clips blend →
 `godot-animation` (`AnimationTree`); jump arcs, coyote time and buffering numbers →
-`platformer`; `CharacterBody2D` mechanics → `godot-2d-movement`.
+`platformer`; `CharacterBody2D` mechanics → `godot-2d-movement`. A C# project that wants one
+engine-free machine for every actor, unit-tested with `dotnet test`, → `godot-csharp-state-machines`.
 
 ## Workflow
 
@@ -70,6 +72,7 @@ perception or steering → `game-ai`; which animation plays and how clips blend 
 | Pushdown (stack) | An interruption must return to whatever it interrupted | hurt, stagger, pause, dialogue (reference) |
 | Nested machine in a state | Several states share exits: every grounded state can jump or fall | Grounded with Idle and Run inside (reference) |
 | `RefCounted` states | Hundreds of agents with no node per state | crowds, AI agents: `game-ai` |
+| Engine-free C# core | A C# project shares one tested machine across actors, with signals and telemetry | `godot-csharp-state-machines` |
 | `AnimationTree` state machine | Choosing and blending clips | `godot-animation`; it follows the logic machine |
 
 One script is not a failure: Celeste's player keeps its states in one large class on purpose,
@@ -282,6 +285,7 @@ func _run() -> void:
 
 - `game-ai`: choosing FSM, behaviour tree or utility AI, plus perception and steering.
 - `ai-behavior-trees-utility-ai`: behaviour trees and utility scoring once states stop fitting.
+- `godot-csharp-state-machines`: plain C# states, xUnit tests, signals and telemetry for C# projects.
 - `godot-2d-movement`: the `CharacterBody2D` calls the movement states make.
 - `godot-animation`: `AnimationTree` state machines that play the clips.
 - `platformer`: coyote time, jump buffering and jump arcs on top of these states.

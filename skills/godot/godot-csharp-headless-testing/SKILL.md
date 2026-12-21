@@ -198,6 +198,7 @@ thrown inside engine callbacks, which never reach the test (see Gotchas). Read
 ## Related skills
 
 - `godot-csharp`: C# scripts, the `.csproj`, build and export errors.
+- `godot-csharp-state-machines`: a state machine core whose xUnit suite follows this split.
 - `godot-gdscript-headless-testing`: the same job for GDScript projects.
 - `godot-dev-cycle`: the test-first iteration cycle and the gate that runs this runner with
   the build, import and smoke stages.

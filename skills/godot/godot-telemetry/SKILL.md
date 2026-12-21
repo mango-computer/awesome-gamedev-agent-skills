@@ -279,6 +279,7 @@ them. With fewer than `--min-sessions` (3) sessions a level gets no rate finding
   adds `experience_` events such as hints and survey answers.
 - `adaptive-difficulty`: sends its `difficulty_` events through `Telemetry.track`.
 - `interactive-drama`: logs choices and endings as `drama_` events.
+- `godot-csharp-state-machines`: records state machines as `fsm_transition` and `fsm_summary` events.
 
 ## Version notes
 

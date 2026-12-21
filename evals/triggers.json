@@ -1412,6 +1412,51 @@
     "notes": "near-miss for godot-state-machines. choosing the decision model, no engine"
   },
   {
+    "id": "godot-csharp-state-machines.s1",
+    "prompt": "godot 4.8 c# project: i want one state machine core in plain c# that the player, the enemies and the game flow all share, with xunit tests that run without the engine",
+    "expected": [
+      "godot-csharp-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-state-machines. shared engine-free core with unit tests"
+  },
+  {
+    "id": "godot-csharp-state-machines.s2",
+    "prompt": "my godot C# player is an enum State plus a giant switch in _PhysicsProcess, the dash cleanup lives in SetState and the boss has 11 states in one class. how do i turn this into testable state classes?",
+    "expected": [
+      "godot-csharp-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-state-machines. enum and switch god class in C#. AMBIGUOUS: godot-state-machines has a C# twin of its node states"
+  },
+  {
+    "id": "godot-csharp-state-machines.s3",
+    "prompt": "godot c# state machine: how do i emit a signal on every state change so the animation player, the HUD and telemetry react without the states knowing about them",
+    "expected": [
+      "godot-csharp-state-machines"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-state-machines. signals out of a C# machine"
+  },
+  {
+    "id": "godot-csharp-state-machines.nm",
+    "prompt": "gdscript state machine with a StateMachine node and one child node per state, the inactive states keep running _physics_process",
+    "expected": [
+      "godot-state-machines"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-csharp-state-machines. near-miss: node states in GDScript"
+  },
+  {
+    "id": "godot-csharp-state-machines.nm2",
+    "prompt": "godot c# enemy: should the guard be a behaviour tree, utility ai or a finite state machine for patrol, investigate and chase?",
+    "expected": [
+      "game-ai"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-csharp-state-machines. near-miss: choosing the decision model, not building the machine"
+  },
+  {
     "id": "godot-dev-cycle.s1",
     "prompt": "i want to build my godot 4.8 platformer one feature at a time with tests so nothing breaks, how do i set that up",
     "expected": [

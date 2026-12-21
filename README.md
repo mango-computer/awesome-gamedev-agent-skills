@@ -11,13 +11,13 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[94 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[95 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
 > **This is a Godot-focused fork** of
 > [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills),
-> maintained by [mango-computer](https://github.com/mango-computer). It adds 12 skills, a tested
+> maintained by [mango-computer](https://github.com/mango-computer). It adds 13 skills, a tested
 > C# version of every Godot example and a Godot 4.8 check of every Godot fact.
 > See [what this fork adds](#what-this-fork-adds).
 
@@ -66,7 +66,7 @@ Open-source game development skills for AI coding agents. Created by
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-94%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-95%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/mango-computer/awesome-gamedev-agent-skills)](https://github.com/mango-computer/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -80,15 +80,16 @@ Godot 4.8 and a test was seen failing once.
 
 | | Original | This fork |
 |---|---|---|
-| Skills | 82 + router | 94 + router |
-| Godot skills | 16 | 25 |
+| Skills | 82 + router | 95 + router |
+| Godot skills | 16 | 26 |
 | Godot examples in C# | none | every Godot skill, tested on the 4.8 .NET editor |
-| Test modules | 24 | 52 |
+| Test modules | 24 | 53 |
 
 **New skills**
 
 - Godot: `godot-state-machines` (from `enum` and `match` to reusable `StateMachine`/`State`
-  nodes, with a checker), `godot-dev-cycle` (one tested element per iteration and a gate that
+  nodes, with a checker), `godot-csharp-state-machines` (an engine-free C# core with typed
+  events, guards, pushdown and nested states, signals, xUnit tests and telemetry), `godot-dev-cycle` (one tested element per iteration and a gate that
   builds, imports, compiles, runs the GDScript and C# tests and smoke-runs the game),
   `godot-telemetry` (consented JSON Lines events and an analyzer for deaths, quits, funnels and
   frame times), `godot-agent-playtest` (bots that play the game headless and report softlocks,
@@ -326,12 +327,12 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-94 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+95 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
 
-#### Godot — 25 ([`skills/godot/`](skills/godot/)) · Godot 4.8
+#### Godot — 26 ([`skills/godot/`](skills/godot/)) · Godot 4.8
 
 | Skill | Scope |
 |-------|-------|
@@ -360,6 +361,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-telemetry`](skills/godot/godot-telemetry/SKILL.md) | Gameplay telemetry in GDScript or C#: versioned JSONL events in `user://` with consent, sampling and flush on quit, a frame-time sampler, and an analyzer for per-level funnels, deaths, quits and hitches |
 | [`godot-agent-playtest`](skills/godot/godot-agent-playtest/SKILL.md) | Bots that play the game headless in GDScript or C#: route replay, seeded explorer, navigation goal seeker, stuck and softlock detection, JSONL run log, a report with performance, functionality and experience-proxy verdicts |
 | [`godot-state-machines`](skills/godot/godot-state-machines/SKILL.md) | `enum` and node-based state machines: enter/exit, queued transitions, player states, pushdown and nested states, game flow, headless checker |
+| [`godot-csharp-state-machines`](skills/godot/godot-csharp-state-machines/SKILL.md) | C# state machines on an engine-free core: typed events, guards, any-state rules, pushdown and nested states, a node that emits signals, xUnit tests without the engine, transition log and telemetry |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
 
@@ -527,7 +529,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        94 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        95 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results

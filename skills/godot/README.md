@@ -1,7 +1,8 @@
 # Godot skills
 
-Twenty-five Agent Skills targeting Godot 4.8 — GDScript and C#, a test-first development
-cycle, telemetry, agent playtests, scenes, movement, state machines, tilemaps, physics, navigation, UI, animation, particles, shaders, 3D,
+Twenty-six Agent Skills targeting Godot 4.8 — GDScript and C#, a test-first development
+cycle, telemetry, agent playtests, scenes, movement, state machines (node-based and an
+engine-free C# core), tilemaps, physics, navigation, UI, animation, particles, shaders, 3D,
 resources, audio, localization, multiplayer, export, headless tests and Android performance.
 
 Each subdirectory is one skill. Existing projects keep the version declared by

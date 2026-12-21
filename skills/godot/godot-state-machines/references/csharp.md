@@ -1,7 +1,8 @@
 # godot-state-machines in C# (Godot 4.8 .NET)
 
 Every pattern from `SKILL.md` and `references/advanced-states.md` in C#, under the same
-headings. Read this when the project has a `.csproj` next to `project.godot`. Targets Godot 4.8
+headings. For plain C# states without a node per state, unit-tested with xUnit, use the
+`godot-csharp-state-machines` skill instead. Read this when the project has a `.csproj` next to `project.godot`. Targets Godot 4.8
 .NET with .NET 10; build with `dotnet build` before every headless run, because Godot loads the
 last compiled assembly.
 

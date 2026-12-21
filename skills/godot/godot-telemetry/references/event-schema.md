@@ -133,7 +133,7 @@ most, and 50 error lines at most; `session_end.errors` counts every error. In re
 - Use the envelope unchanged and put everything in `data`.
 - Name new events with the owning skill's prefix: `playtest_` (`godot-agent-playtest`),
   `difficulty_` (`adaptive-difficulty`), `experience_` (`player-experience`), `drama_`
-  (`interactive-drama`).
+  (`interactive-drama`), `fsm_` (`godot-csharp-state-machines`).
   Core names (the tables above) are reserved.
 - Record them through the same autoload (`Telemetry.track("difficulty_adjusted", {...})`), so
   they share session, seq, clocks, consent, sampling and flushing.

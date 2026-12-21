@@ -10,7 +10,7 @@ Node.js 22.20 or later.
 npx skills add mango-computer/awesome-gamedev-agent-skills -y
 ```
 
-The installer detects your coding agents and adds **94 skills and the router** to
+The installer detects your coding agents and adds **95 skills and the router** to
 this project. Omit `-y` to choose individual skills or review updates before
 replacing matching files.
 

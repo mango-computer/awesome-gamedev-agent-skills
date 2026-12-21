@@ -181,6 +181,7 @@ gd.Connect("died", Callable.From(OnDied));
 
 - `godot-gdscript`: the GDScript equivalents of these patterns.
 - `godot-csharp-headless-testing`: C# tests that run headless and in CI, plus xUnit.
+- `godot-csharp-state-machines`: state machines as engine-free C# with a node that emits signals.
 - `godot-signals-groups`: signal architecture, language-neutral.
 - `godot-resources`: data resources; `[GlobalClass]` is C#'s `class_name`.
 - `godot-export`: presets and command-line exports.

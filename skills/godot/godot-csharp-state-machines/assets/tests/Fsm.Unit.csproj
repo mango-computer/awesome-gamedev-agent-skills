@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- tests/Unit/Fsm.Unit.csproj: the core and the actors' logic folders, without Godot.
+       Run with: dotnet test tests/Unit. The game .csproj needs <Compile Remove="tests/Unit/**" />,
+       and an empty tests/Unit/.gdignore keeps bin/ and obj/ out of the editor. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Linked files, not a reference to the game: a `using Godot` in any of them fails this build. -->
+    <Compile Include="../../fsm/core/**/*.cs" LinkBase="fsm/core" />
+    <Compile Include="../../actors/**/logic/**/*.cs" LinkBase="logic" />
+  </ItemGroup>
+</Project>
