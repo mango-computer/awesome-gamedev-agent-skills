@@ -1267,6 +1267,22 @@
     "notes": "near-miss for godot-csharp-bug-patterns. tests, but the runner and CI belong to the testing skill"
   },
   {
+    "id": "godot-csharp-bug-patterns.s4",
+    "prompt": "godot 4 c#: died to the boss, pressed retry, and now the arena walls are shut with me on the outside. how do i make sure this never comes back",
+    "expected": [
+      "godot-csharp-bug-patterns"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-bug-patterns. symptom only: retry leaves an encounter locked. held out when the description was scored"
+  },
+  {
+    "id": "godot-csharp-bug-patterns.nm2",
+    "prompt": "review my godot gdscript platformer for bugs before i ship it, list them by severity",
+    "expected": [],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-csharp-bug-patterns. a bug review, but GDScript: the patterns and tests are C#"
+  },
+  {
     "id": "godot-csharp-headless-testing.nm2",
     "prompt": "all my godot c# tests pass but players can collect the same reward twice and only the first gamepad works. what tests would have caught this?",
     "expected": [
