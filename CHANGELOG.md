@@ -108,6 +108,13 @@ and releases use [semantic versioning](https://semver.org/).
   an undeclared exit) is reported and the next true entry gets its turn, where it used to end the
   step's decision (a dash refused for stamina kept a tired player running). A loaded machine is
   started before a state is removed from it, so its snapshot never names a state that is gone.
+- `godot-csharp-bug-patterns`: nine bug patterns from a review of a finished Godot 4.8 C# game
+  (36 confirmed bugs behind a green test suite). The patterns are values outside their range,
+  autosaves in the middle of a beat, events a state drops, delayed work that outlives its context,
+  a retry that leaves an encounter locked, one-shot rewards and dead actors, content the interpreter
+  skips, engine defaults that are not neutral, and what `_Ready` sees. Each pattern has a rule, plus
+  Bad, Fixed and `[GodotTest]` code in which the test fails on Bad and passes on Fixed. A read-only
+  checker flags the shapes that grep can find.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`. The runner collects and finalizes the
