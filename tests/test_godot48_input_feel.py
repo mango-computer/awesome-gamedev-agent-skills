@@ -20,6 +20,9 @@ PROJECT = ('config_version=5\n[application]\nconfig/name="Input and feel checks"
            '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
 
 # check() collects failures with a message; the watchdog ends a run whose coroutine died.
+# _run starts on the first process frame: a deferred call lands inside a physics step whenever
+# startup takes longer than one tick (a busy CI runner), and the body then reads input as
+# _physics_process would.
 RUNNER = '''extends SceneTree
 
 var failures := 0
@@ -33,7 +36,7 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
     create_timer(25.0, true, false, true).timeout.connect(_watchdog)
-    call_deferred("_run")
+    process_frame.connect(_run, CONNECT_ONE_SHOT)
 
 
 func _watchdog() -> void:

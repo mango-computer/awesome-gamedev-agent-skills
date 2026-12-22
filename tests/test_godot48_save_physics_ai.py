@@ -336,7 +336,7 @@ class PhysicsTuningTests(unittest.TestCase):
         runner = textwrap.dedent("""\
             extends SceneTree
             func _initialize() -> void:
-                call_deferred("_run")
+                process_frame.connect(_run, CONNECT_ONE_SHOT)
             func _run() -> void:
                 var mover = load("res://mover.gd").new()
                 root.add_child(mover)
@@ -452,7 +452,7 @@ class GameAiTests(unittest.TestCase):
             extends SceneTree
             var sensor
             func _initialize() -> void:
-                call_deferred("_run")
+                process_frame.connect(_run, CONNECT_ONE_SHOT)
             func box(size: Vector3, pos: Vector3) -> StaticBody3D:
                 var body := StaticBody3D.new()
                 var shape := CollisionShape3D.new()
