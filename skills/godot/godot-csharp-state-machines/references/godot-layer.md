@@ -215,6 +215,8 @@ autoload, and add it as a child of the `StateMachineNode`. Events use the `fsm_`
   the player or the game flow in playtest builds (`telemetry/detail=2`), not for every enemy.
 - `fsm_summary` is written when the machine stops or the node leaves the tree (an enemy dies, a
   level unloads). All durations are integer milliseconds of game time.
+- The stats module has its own bridge, `StatsTelemetry` (`fsm_modifier`, `fsm_stats`), in
+  `stats-and-modifiers.md`.
 - Loop errors reach the log through `GD.PushError`, which the telemetry error logger already
   records as an `error` event.
 

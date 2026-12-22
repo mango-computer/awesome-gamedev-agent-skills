@@ -23,8 +23,13 @@ and releases use [semantic versioning](https://semver.org/).
   reach it through `Fire(name)`. The core ships with its own xUnit suite that runs without Godot,
   a transition log, metrics, a Mermaid diagram, a debug label and `fsm_` telemetry events; each
   actor's logic is tested with xUnit through a small simulated body, without fakes.
-  `godot-state-machines` links to it for C# projects. A 3D test bench (a player with two
-  machines, abilities and weapons; an enemy put to sleep by injecting a state) shaped it: hits
+  `godot-state-machines` links to it for C# projects. An optional stats module sits beside the
+  machine: a `StatSheet` of stats and pools by id (speed, gravity, health, stamina...), modifiers
+  (flat, percent, multiplier, and `Decorate`, a function that wraps the value) that states own
+  from `Enter()` to `Exit()` or that last a few seconds (pickups), optional features injected by
+  id (sanity with panic), metrics, a `StatsNode` that emits signals once per step and a
+  `StatsTelemetry` bridge (`fsm_modifier`, `fsm_stats`). A 3D test bench (a player with two
+  machines, abilities, weapons and stats; an enemy put to sleep by injecting a state) shaped it: hits
   recorded by physics callbacks are handed to the next step, one-off orders given between steps
   wait until a step hands them out, a family of states is one class under several ids, a state
   that arrives pushed or not leaves the matching way, and a buffered press is consumed only when

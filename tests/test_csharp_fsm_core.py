@@ -18,6 +18,7 @@ LAYER = "skills/godot/godot-csharp-state-machines/references/godot-layer.md"
 TESTING = "skills/godot/godot-csharp-state-machines/references/testing.md"
 RULES = "skills/godot/godot-csharp-state-machines/references/design-rules.md"
 MIGRATION = "skills/godot/godot-csharp-state-machines/references/migration.md"
+STATS = "skills/godot/godot-csharp-state-machines/references/stats-and-modifiers.md"
 TELEMETRY = ROOT / "skills/godot/godot-telemetry/assets"
 
 
@@ -27,6 +28,14 @@ def asset(path):
 
 def core_files(prefix="fsm/core/"):
     return {prefix + path.name: path.read_text(encoding="utf-8") for path in sorted((ASSETS / "core").glob("*.cs"))}
+
+
+def stats_files():
+    return {"stats/core/" + path.name: path.read_text(encoding="utf-8") for path in sorted((ASSETS / "stats/core").glob("*.cs"))}
+
+
+def stats_godot_files(*names):
+    return {f"stats/godot/{name}": asset(f"stats/godot/{name}") for name in names}
 
 
 def godot_files(*names):
@@ -321,6 +330,74 @@ public class SwingTests
 """
 
 
+STATS_NODE_TESTS = """\
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using GameStats;
+using Godot;
+
+public class StatsNodeTests
+{
+    [GodotTest]
+    public static void SignalsFollowEachFlushAndTelemetryRecordsThem(TestContext t)
+    {
+        var sheet = new StatSheet();
+        sheet.Add("speed", 4.5f, min: 0f);
+        sheet.AddPool("stamina", 100f);
+        sheet.Flush();
+        var node = new StatsNode { Name = "Stats" };
+        var actor = new Node { Name = "Runner" };
+        actor.AddChild(node);
+        node.AddChild(new StatsTelemetry { Modifiers = true });
+        t.Scratch.AddChild(actor);
+        node.Run(sheet);
+        var seen = new List<string>();
+        node.Connect(StatsNode.SignalName.ModifierAdded,
+            Callable.From<StringName, StringName, double>((id, stat, seconds) => seen.Add($"added {id} {seconds}")));
+        node.Connect(StatsNode.SignalName.ModifierRemoved,
+            Callable.From<StringName, StringName, StringName>((id, stat, reason) => seen.Add($"removed {id} {reason}")));
+        node.Connect(StatsNode.SignalName.StatChanged, Callable.From<StringName, float>((stat, value) => seen.Add($"stat {stat} {value}")));
+        node.Connect(StatsNode.SignalName.PoolChanged,
+            Callable.From<StringName, float, float>((pool, current, max) => seen.Add($"pool {pool} {current}/{max}")));
+        sheet.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 1f, Seconds: 0.5, Source: "pickup", Label: "Speed"));
+        sheet.Drain("stamina", 10f);
+        sheet.Drain("stamina", 10f);
+        t.Equal(0, seen.Count, "nothing before the flush");
+        sheet.Flush();
+        t.Equal("added boost 0.5,stat speed 9,pool stamina 80/100", string.Join(",", seen), "one signal per change, in order");
+        seen.Clear();
+        sheet.Tick(0.6);
+        sheet.Flush();
+        t.Equal("removed boost expired,stat speed 4.5", string.Join(",", seen), "expiry");
+        actor.QueueFree();
+        Telemetry.Instance.Flush();
+    }
+
+    [GodotTest]
+    public static async System.Threading.Tasks.Task TheSummaryIsWrittenWhenTheNodeLeaves(TestContext t)
+    {
+        await t.ProcessFrames(1);
+        Telemetry.Instance.Flush();
+        var events = new List<JsonElement>();
+        foreach (string line in System.IO.File.ReadAllLines(ProjectSettings.GlobalizePath(Telemetry.Instance.FilePath)))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            if (document.RootElement.GetProperty("event").GetString().StartsWith("fsm_"))
+                events.Add(document.RootElement.Clone());
+        }
+        var modifiers = events.Where(e => e.GetProperty("event").GetString() == "fsm_modifier").ToList();
+        t.Equal("added,removed", string.Join(",", modifiers.Select(e => e.GetProperty("data").GetProperty("change").GetString())), "fsm_modifier changes");
+        JsonElement summary = events.Single(e => e.GetProperty("event").GetString() == "fsm_stats").GetProperty("data");
+        t.Equal("runner", summary.GetProperty("actor").GetString(), "actor");
+        t.Equal(1, summary.GetProperty("modifiers").GetProperty("boost").GetProperty("applied").GetInt32(), "applied");
+        t.Equal(500, summary.GetProperty("modifiers").GetProperty("boost").GetProperty("ms").GetInt32(), "ms in effect");
+        t.Equal(80.0, summary.GetProperty("pools").GetProperty("stamina").GetProperty("lowest").GetDouble(), "lowest stamina");
+    }
+}
+"""
+
+
 class CoreUnderXunit(DotnetExampleCase):
     def test_core_suite_passes_without_godot(self):
         suite = asset("tests/FsmCoreTests.cs")
@@ -339,6 +416,25 @@ class CoreUnderXunit(DotnetExampleCase):
         files.update(player_logic())
         files.update(player_tests())
         self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", *player_tests().values()))
+
+    def test_stats_suite_passes_without_godot(self):
+        suite = asset("tests/StatSheetTests.cs")
+        files = stats_files()
+        files["StatSheetTests.cs"] = suite
+        self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", suite))
+
+    def test_stats_files_never_use_godot(self):
+        for path in (ASSETS / "stats/core").glob("*.cs"):
+            source = path.read_text(encoding="utf-8")
+            self.assertNotRegex(source, r"(?m)^\s*using Godot", path.name)
+            self.assertTrue(source.startswith("// godot-csharp-state-machines stats v1."), path.name)
+
+    def test_runner_stats_example(self):
+        files = core_files()
+        files.update(stats_files())
+        files["actors/runner/logic/Runner.cs"] = csharp_snippet(STATS, "## A runner with stats")
+        files["RunnerTests.cs"] = csharp_snippet(STATS, "## Testing the stats")
+        self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", files["RunnerTests.cs"]))
 
     def test_boss_migration_example(self):
         files = core_files()
@@ -439,3 +535,12 @@ class GodotLayer(DotnetExampleCase):
         log = self.run_csharp(files, TELEMETRY_TESTS, expect_passed=2, filter_="FsmTelemetryTests",
                               project_settings=settings, allowed_errors=r"stopped a transition loop")
         self.assertRegex(log, r"(?m)^\s*ERROR:.*machine 'lamp' stopped a transition loop")
+
+    def test_stats_node_signals_and_telemetry(self):
+        files = stats_files()
+        files.update(stats_godot_files("StatsNode.cs", "StatsTelemetry.cs"))
+        for name in ("Telemetry.cs", "TelemetryFrameStats.cs", "TelemetryErrorLogger.cs"):
+            files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
+        settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
+                    "[telemetry]\nrequire_consent.editor=false\ndetail=2\n")
+        self.run_csharp(files, STATS_NODE_TESTS, expect_passed=2, filter_="StatsNodeTests", project_settings=settings)

@@ -5,7 +5,8 @@ description: >
   core (generic StateMachine; states injected by id that declare their own entries, guards and
   priorities; typed events, pushdown and nested states; states added and removed while the game
   runs), a model and a Step(input, senses) per actor, a thin actor that only applies orders, a
-  StateMachineNode that emits [Signal]s, xUnit tests and telemetry. Use when a Godot .NET project
+  StateMachineNode that emits [Signal]s, an optional stats module (modifiers, timed boosts,
+  features), xUnit tests and telemetry. Use when a Godot .NET project
   wants one tested FSM for player, enemies and game flow, abilities or levels that add states at
   run time, player rules tested with dotnet test without the engine, a C# enum and switch
   controller grown into a god class, or state changes sent to animation, HUD and audio through
@@ -25,20 +26,17 @@ node without the engine. Targets **Godot 4.8 .NET** with **.NET 10**; read the `
 
 ## When to use
 
-- Several actors (player, enemies, a boss, game flow, menus) should share one tested machine.
-- Transitions and the rules around them (buffers, cooldowns, invulnerability, health) must be
-  unit-tested in milliseconds, without scenes or fakes.
-- A C# controller grew an `enum State` plus a `switch`, with exit cleanup scattered through
+- Player, enemies, a boss, game flow or menus should share one machine, unit-tested in
+  milliseconds with their rules (buffers, cooldowns, health), without scenes or fakes.
+- A C# controller grew an `enum State` plus a `switch`, with cleanup scattered through
   `SetState()` and hit handlers, timers per state, and states nobody can test.
-- Abilities, levels or achievements add and remove states while the game runs (a double jump
-  picked up, a level without dashing, an enemy put to sleep from a debug button).
-- Animation, HUD, audio, debug views and telemetry must follow state changes without the states
-  knowing about them.
+- Abilities, levels or pickups add states or timed modifiers while the game runs (a double jump,
+  a speed boost for 10 s, an enemy put to sleep from a debug button).
+- Animation, HUD, audio and telemetry must follow states and stats through signals.
 
-**Not this skill:** a GDScript project, or node states edited in the scene tree →
-`godot-state-machines` (it also has the C# twin of its node states). Three to five tightly coupled
-states in one actor stay an `enum` + `switch` (that skill's Pattern 1). FSM versus behaviour tree
-or utility AI → `game-ai`. Which clip plays and how it blends → `godot-animation`.
+**Not this skill:** GDScript, or node states edited in the scene tree → `godot-state-machines` (with
+a C# twin); three to five tightly coupled states stay an `enum` + `switch` (its Pattern 1). FSM
+versus behaviour tree → `game-ai`; which clip plays and how it blends → `godot-animation`.
 
 ## Workflow
 
@@ -478,8 +476,9 @@ More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, re
 - `references/design-rules.md`: patterns used and rejected, adding a state or an ability, two
   machines on one model, a family of states, ids and saves, file layout.
 - `references/migration.md`: from an `enum` + `switch`, a boss with a dozen states, or node states.
-- `assets/core/` and `assets/godot/` are the templates for step 2; `assets/tests/` holds
-  `Fsm.Unit.csproj`, the core's suite (`FsmCoreTests.cs`) and the node's engine tests.
+- `references/stats-and-modifiers.md`: speed, health, stamina and any stat with modifiers that
+  states own, timed boosts, function decorators, features by id, signals (`assets/stats/`).
+- `assets/`: the templates (`core/`, `godot/`, `stats/`) and the suites in `tests/`.
 
 ## Related skills
 
@@ -490,10 +489,11 @@ More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, re
 - `godot-telemetry`: the `Telemetry` autoload that `FsmTelemetry` writes through.
 - `godot-dev-cycle`: one tested element per iteration; a state is one element.
 - `game-ai`: choosing FSM, behaviour tree or utility AI for an enemy.
+- `rpg`: the stat formulas and numbers the stats module computes.
 
 ## Version notes
 
-Last verified 2026-12-22 on Godot 4.8-stable .NET (Linux x86_64), .NET SDK 10.0.405, xUnit 2.9.3:
-`tests/test_csharp_fsm_core.py` runs the core v2 suite, every C# block here and in the references,
-and the node's engine tests. A 3D test bench (two machines per player, abilities, weapons) ran the
-same core under 99 xUnit and 38 engine tests. Godot facts: end of `references/godot-layer.md`.
+Last verified 2026-12-22 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
+runs the core v2 and stats suites, every C# block here and in the references, and the engine
+tests. A 3D test bench (two machines, abilities, weapons, stats) ran them under 124 xUnit and 42
+engine tests. Godot facts: end of `references/godot-layer.md`.

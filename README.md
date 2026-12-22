@@ -361,7 +361,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-telemetry`](skills/godot/godot-telemetry/SKILL.md) | Gameplay telemetry in GDScript or C#: versioned JSONL events in `user://` with consent, sampling and flush on quit, a frame-time sampler, and an analyzer for per-level funnels, deaths, quits and hitches |
 | [`godot-agent-playtest`](skills/godot/godot-agent-playtest/SKILL.md) | Bots that play the game headless in GDScript or C#: route replay, seeded explorer, navigation goal seeker, stuck and softlock detection, JSONL run log, a report with performance, functionality and experience-proxy verdicts |
 | [`godot-state-machines`](skills/godot/godot-state-machines/SKILL.md) | `enum` and node-based state machines: enter/exit, queued transitions, player states, pushdown and nested states, game flow, headless checker |
-| [`godot-csharp-state-machines`](skills/godot/godot-csharp-state-machines/SKILL.md) | C# state machines on an engine-free core that manages states it does not know: states injected by id with their own entries, added and removed while the game runs (abilities), typed events, guards, pushdown and nested states, a node that emits signals, xUnit tests without the engine, transition log and telemetry |
+| [`godot-csharp-state-machines`](skills/godot/godot-csharp-state-machines/SKILL.md) | C# state machines on an engine-free core that manages states it does not know: states injected by id with their own entries, added and removed while the game runs (abilities), typed events, guards, pushdown and nested states, a node that emits signals, an optional stats module with timed modifiers, xUnit tests without the engine, transition log and telemetry |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
 

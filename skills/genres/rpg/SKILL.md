@@ -114,7 +114,8 @@ same rule everywhere; otherwise swapping gear becomes a free heal.
 Related: `dialogue-systems` (conversations gated on quest state), `save-systems`,
 `godot-resources` or `unity-scriptableobjects` (content as data), `game-ai` (enemy behaviour),
 `roguelike` Pattern 1 (energy scheduler, the base of CTB and ATB turn order), `game-ui-ux`
-(inventory and character screens).
+(inventory and character screens), `godot-csharp-state-machines` (an engine-free C# StatSheet
+with this modifier stack, timed buffs and signals).
 
 ## Version notes
 
