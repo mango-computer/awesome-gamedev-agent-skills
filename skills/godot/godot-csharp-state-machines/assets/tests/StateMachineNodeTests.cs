@@ -1,4 +1,4 @@
-// godot-csharp-state-machines godot layer v1: engine tests for StateMachineNode. Copy to
+// godot-csharp-state-machines godot layer v2: engine tests for StateMachineNode. Copy to
 // res://tests/ with godot-csharp-headless-testing's GodotTestRunner.cs, build, then run
 // godot --headless --path . --script res://tests/GodotTestRunner.cs -- --filter StateMachineNodeTests
 using System.Threading.Tasks;
@@ -17,7 +17,7 @@ public readonly record struct Toggle;
 
 public sealed class OffState : State<Lamp>, IHandles<Toggle>
 {
-    public Next Handle(in Toggle e) => To<LitState>();
+    public Next Handle(in Toggle e) => To("lit");
 }
 
 public sealed class LitState : State<Lamp>
@@ -26,18 +26,22 @@ public sealed class LitState : State<Lamp>
 
 public sealed class GlowState : State<Lamp>, IHandles<Toggle>
 {
-    public override Next Tick(double dt) => TimeInState >= Ctx.OnSeconds ? To<OffState>() : Stay;
+    public override Next Tick(double dt) => TimeInState >= Ctx.OnSeconds ? To("off") : Stay;
 
-    public Next Handle(in Toggle e) => To<OffState>();
+    public Next Handle(in Toggle e) => To("off");
 }
 
-public static class LampBrain
+public static class LampStates
 {
-    public static StateMachineBuilder<Lamp> Define() => new StateMachineBuilder<Lamp>("lamp")
-        .Add<OffState>()
-        .Add<LitState>(lit => lit.Add<GlowState>().Initial<GlowState>())
-        .Trigger<Toggle>("toggle")
-        .Initial<OffState>();
+    public static StateMachine<Lamp> Compose(Lamp lamp)
+    {
+        var machine = new StateMachine<Lamp>("lamp", lamp);
+        machine.Add("off", new OffState());
+        machine.Add("lit", new LitState());
+        machine.Add("glow", new GlowState(), parent: "lit");
+        machine.Trigger("toggle", new Toggle());
+        return machine;
+    }
 }
 
 public class StateMachineNodeTests
@@ -46,7 +50,7 @@ public class StateMachineNodeTests
     {
         var node = new StateMachineNode { Mode = mode };
         t.Scratch.AddChild(node);
-        StateMachine<Lamp> machine = LampBrain.Define().Build(new Lamp());
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
         node.Run(machine);
         return (node, machine);
     }
@@ -59,7 +63,7 @@ public class StateMachineNodeTests
         var log = new SignalLog();
         t.Scratch.AddChild(log);
         log.Listen(node);
-        node.Run(LampBrain.Define().Build(new Lamp()));
+        node.Run(LampStates.Compose(new Lamp()));
         node.Fire("toggle");
         t.Equal("entered off | changed >off start | exited off | entered lit | entered glow | changed off>glow toggle",
             string.Join(" | ", log.Lines), "signals");
@@ -117,7 +121,7 @@ public class StateMachineNodeTests
         Node root = packed.Instantiate();
         t.Scratch.AddChild(root);
         var node = root.GetNode<StateMachineNode>("Machine");
-        StateMachine<Lamp> machine = LampBrain.Define().Build(new Lamp());
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
         node.Run(machine);
         root.GetNode<Button>("Button").EmitSignal(BaseButton.SignalName.Pressed);
         t.Equal("glow", machine.Current, "pressed fired the trigger");

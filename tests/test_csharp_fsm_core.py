@@ -42,15 +42,15 @@ def player_logic():
     return {
         "actors/player/logic/PlayerIO.cs": csharp_snippet(MD, "### 1. Input, senses and orders"),
         "actors/player/logic/PlayerModel.cs": csharp_snippet(MD, "### 2. The model"),
-        "actors/player/logic/PlayerStates.cs": csharp_snippet(MD, "### 3. One class per state"),
-        "actors/player/logic/PlayerCore.cs": csharp_snippet(MD, "### 4. The director and the core"),
+        "actors/player/logic/PlayerStates.cs": csharp_snippet(MD, "### 3. States bring their own entries"),
+        "actors/player/logic/PlayerCore.cs": csharp_snippet(MD, "### 4. The composition and the core"),
     }
 
 
 def player_tests():
-    """SKILL.md Pattern 7 and references/testing.md: the player's unit tests and its simulated body."""
+    """references/testing.md: the player's unit tests and its simulated body."""
     return {
-        "PlayerCoreTests.cs": csharp_snippet(MD, "### 7. Unit test of the whole player"),
+        "PlayerCoreTests.cs": csharp_snippet(TESTING, "## A first test of the whole player"),
         "PlayerSim.cs": csharp_snippet(TESTING, "## A simulated body"),
         "PlayerRulesTests.cs": csharp_snippet(TESTING, "## More player tests"),
     }
@@ -127,6 +127,7 @@ public class PlayerExtraTests
     public static async Task ARefusedDashShowsOnTheLabel(TestContext t)
     {
         Player player = await Spawn(t);
+        t.Check(player.Unlock(Ability.Dash), "the dash is an ability");
         var label = new DashNotReady { Machine = player.GetNode<StateMachineNode>("StateMachine") };
         t.Scratch.AddChild(label);
         await Press(t, "dash");
@@ -173,7 +174,7 @@ public class PlayerExtraTests
         var label = new StateDebugLabel { Machine = machine };
         t.Scratch.AddChild(label);
         await Press(t, "attack");
-        t.Equal("attack\\nmove > attack  tick\\n > move  start", label.Text, "debug label");
+        t.Equal("attack\\nmove > attack  entry\\n > move  start", label.Text, "debug label");
         var dump = new MachineDump { Machine = machine };
         t.Scratch.AddChild(dump);
         dump._UnhandledInput(new InputEventKey { Pressed = true, Keycode = Key.F9 });
@@ -198,7 +199,7 @@ public class FsmTelemetryTests
         var node = new StateMachineNode { Mode = TickMode.Manual };
         node.AddChild(new FsmTelemetry { Transitions = true });
         t.Scratch.AddChild(node);
-        StateMachine<Lamp> machine = LampBrain.Define().Build(new Lamp());
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
         node.Run(machine);
         node.Fire("toggle");
         node.Tick(0.3);
@@ -230,7 +231,7 @@ public class FsmTelemetryTests
     {
         var node = new StateMachineNode();
         t.Scratch.AddChild(node);
-        StateMachine<Lamp> machine = LampBrain.Define().Build(new Lamp());
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
         node.Run(machine);
         var reasons = new List<string>();
         node.Connect(StateMachineNode.SignalName.TransitionBlocked,
@@ -257,8 +258,6 @@ using System.Numerics;
 using Fsm;
 using Xunit;
 
-public sealed class ComboState : State<PlayerModel> { }
-
 public class SwingTests
 {
     private const double Frame = 1.0 / 60.0;
@@ -279,11 +278,9 @@ public class SwingTests
 
     private static StateMachine<PlayerModel> Combo(PlayerModel model)
     {
-        StateMachine<PlayerModel> brain = new StateMachineBuilder<PlayerModel>("combo")
-            .Add<MoveState>()
-            .Add<ComboState>(combo => combo.Add<Swing1State>().Add<Swing2State>().Add<Swing3State>().Initial<Swing1State>())
-            .Initial<ComboState>()
-            .Build(model);
+        var brain = new StateMachine<PlayerModel>("combo", model);
+        brain.Add(PlayerIds.Move, new MoveState());
+        ComboComposition.Add(brain);
         brain.Start();
         return brain;
     }
@@ -293,17 +290,20 @@ public class SwingTests
     {
         var model = new PlayerModel();
         StateMachine<PlayerModel> brain = Combo(model);
-        Step(brain, model, attack: true);
-        Run(brain, model, 0.3);
+        Step(brain, model, attack: true);                  // the combo's entry
+        Assert.Equal("combo/swing1", brain.CurrentPath);
+        Run(brain, model, 0.12);
+        Step(brain, model, attack: true);                  // after swing1's active window
+        Run(brain, model, 0.2);
         Assert.Equal("combo/swing2", brain.CurrentPath);
-        Assert.True(brain.IsIn<ComboState>());
-        Assert.False(brain.IsIn<SwingState>());
+        Assert.True(brain.IsIn("combo"));
+        Run(brain, model, 0.07);
         Step(brain, model, attack: true);
-        Run(brain, model, 0.3);
+        Run(brain, model, 0.2);
         Assert.Equal("swing3", brain.Current);
-        Step(brain, model, attack: true);
+        Step(brain, model, attack: true);                  // the finisher has no follow-up
         Run(brain, model, 0.5);
-        Assert.Equal("swing1>swing2>swing3>move", brain.Log.Path());
+        Assert.Equal("move>swing1>swing2>swing3>move", brain.Log.Path());
         Assert.False(model.HitboxOn);
     }
 
@@ -312,7 +312,7 @@ public class SwingTests
     {
         var model = new PlayerModel();
         StateMachine<PlayerModel> brain = Combo(model);
-        Step(brain, model);
+        Step(brain, model, attack: true);
         Assert.True(model.HitboxOn);
         brain.Stop();
         Assert.False(model.HitboxOn);       // SwingState.Exit() ran
@@ -332,7 +332,7 @@ class CoreUnderXunit(DotnetExampleCase):
         for path in (ASSETS / "core").glob("*.cs"):
             source = path.read_text(encoding="utf-8")
             self.assertNotRegex(source, r"(?m)^\s*using Godot", path.name)
-            self.assertTrue(source.startswith("// godot-csharp-state-machines core v1."), path.name)
+            self.assertTrue(source.startswith("// godot-csharp-state-machines core v2."), path.name)
 
     def test_player_logic_and_its_tests(self):
         files = core_files()
@@ -352,24 +352,6 @@ class CoreUnderXunit(DotnetExampleCase):
         files["actors/player/logic/SwingStates.cs"] = csharp_snippet(RULES, "## A family of similar states")
         files["SwingTests.cs"] = SWING_TESTS
         self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", SWING_TESTS))
-
-    def test_renamed_state_keeps_its_id(self):
-        files = core_files()
-        files["PlayerIO.cs"] = csharp_snippet(MD, "### 1. Input, senses and orders")
-        files["PlayerModel.cs"] = csharp_snippet(MD, "### 2. The model")
-        files["DashState.cs"] = csharp_snippet(RULES, "## Ids and versioning")
-        files["IdTests.cs"] = textwrap.dedent("""\
-            using Fsm;
-            using Xunit;
-
-            public class IdTests
-            {
-                [Fact]
-                public void TheOverrideWins() => Assert.Equal("dodge", new StateMachineBuilder<PlayerModel>("ids")
-                    .Add<DashState>().Initial<DashState>().Build(new PlayerModel()).Get<DashState>().Id);
-            }
-        """)
-        self.run_xunit(files, expect_passed=1)
 
 
 class UnitProjectTemplate(DotnetExampleCase):

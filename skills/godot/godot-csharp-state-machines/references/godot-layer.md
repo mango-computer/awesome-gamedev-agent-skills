@@ -2,7 +2,8 @@
 
 Contents: the player scene · the actor's step · listening: the animation · StateMachineNode
 members · signal timing and payloads · listening without leaks · editor connections to Fire ·
-pausing and tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log
+pausing and tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log ·
+gotchas of the node · Godot facts it relies on
 
 ## The player scene
 
@@ -90,7 +91,7 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | `Run(machine)` | Observe the machine and start it (once, from the actor's `_Ready()`) |
 | `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine) |
 | `Tick(delta)` | One tick, for `Manual` without a core of its own (a door, a menu) |
-| `Fire(name)` | Send the event registered with `Trigger<T>(name)`; returns a `SendResult` |
+| `Fire(name)` | Send the event registered with `Trigger(name, value)`; returns a `SendResult` |
 | `Machine` | The `IStateMachine`: `Current`, `CurrentPath`, `Send()`, `Log`, `Metrics`, `Snapshot()`, `ToMermaid()` |
 | `CurrentState` | Path of the active state, read-only in the Inspector |
 | `Transitioned` | C# event with the full `TransitionRecord` (kind, in-state milliseconds); not a signal |
@@ -102,7 +103,7 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | `StateExited(state)` | state id | one per level left, innermost first |
 | `StateEntered(state)` | state id | one per level entered, outermost first |
 | `StateChanged(from, to, cause)` | innermost ids, cause | once per transition, after the two above |
-| `TransitionBlocked(from, to, reason)` | ids, reason | a guard's reason, `empty_stack`, `already_active`, `suspended`, `loop` |
+| `TransitionBlocked(from, to, reason)` | ids, reason | a guard's reason, `missing`, `empty_stack`, `already_active`, `suspended`, `loop` |
 
 - All four are emitted after the transition is complete, so `Machine.Current` already equals `to`
   in every handler. A handler that sends an event or fires a trigger is queued; it never runs
@@ -113,6 +114,9 @@ public partial class PlayerAnimation : AnimatedSprite2D
   `StateChanged(current, "", "stop")`.
 - Push emits `StateEntered` for the pushed states only; the suspended ones get no `StateExited`.
   Pop emits `StateExited` for the popped ones and `StateChanged(popped, resumed, cause)`.
+- Removing the active state (`Remove(id)` on the machine) is a normal change with cause
+  `removed`; removing a state that is only suspended under a push emits its `StateExited` and no
+  `StateChanged`.
 - `StringName` compares with a string literal: `if (to == "attack")`.
 
 ## Listening without leaks
@@ -176,8 +180,9 @@ method on the actor that sends a typed event instead. Data such as dialogue comm
   blocked ones. It only listens, so deleting it changes nothing.
 - `CurrentState` is shown read-only in the Inspector; in a running game, select the node in the
   Remote scene tree.
-- `Machine.ToMermaid()` returns a flowchart: composites as subgraphs, any-state rules as dotted
-  edges, and every transition taken so far with its count. Print it from a debug key:
+- `Machine.ToMermaid()` returns a flowchart: composites as subgraphs, entries as dotted edges from
+  their sources (or from `any`), and every transition taken so far with its count. Print it from
+  a debug key:
 
 ```csharp
 // Debug only: F9 prints the player's machine as Mermaid; paste it into a Markdown file.
@@ -219,3 +224,28 @@ autoload, and add it as a child of the `StateMachineNode`. Events use the `fsm_`
 16 transitions (`Limits(maxChain: ...)`). Typical causes: a listener that sends an event on every
 `StateChanged`, or two event handlers that hand the same event back and forth. The machine kept
 the last state it reached and dropped the rest of that step; read `Machine.Log` for the chain.
+
+## Gotchas of the node
+
+- **`ERROR: Can't change this state while flushing queries`** (or `Function blocked during in/out
+  signal`) when a hit lands → the hurtbox's `area_entered` sent the event at once, so `Exit()` and
+  `Enter()` changed shapes, areas or a carried body while Godot was flushing collisions. The
+  callback only records the hit; the next `Step()` delivers it (Pattern 5).
+- **`ObjectDisposedException` in a signal handler after a HUD was freed** → it subscribed with `+=`
+  to a `StateMachineNode` signal, a plain C# event that Godot does not clean up. Use `Connect()`, or
+  pair `+=` in `_EnterTree()` with `-=` in `_ExitTree()`.
+- **The machine never moves, or the node emits nothing** → the actor never calls `Step()`,
+  `Run(core.Brain)` was never called, or the run used the previous build (`dotnet build` first).
+- **A state ends when its animation ends, and sometimes never** → looping clips never emit
+  `animation_finished`. Time states with `TimeInState`; animation only follows `StateChanged`.
+
+## Godot facts it relies on
+
+- Since 4.3 a node script may derive from a generic `Node` base, but the attached script must be a
+  closed non-generic class (GD0402 also rejects generic `[GlobalClass]`): hence `StateMachineNode`.
+- `[Signal]` parameters must be Variant-compatible (GD0202), so signals carry `StringName` ids and
+  the full `TransitionRecord` travels on a C# event. Typed `EmitSignalX()` exists since 4.4.
+- `Connect()` to a listener's method is removed when the listener is freed (checked on 4.8).
+- Inside `area_entered` (4.8): changing `Monitorable`, a shape's `Disabled`, adding an area or
+  reparenting a body logs `ERROR:`; the same change in the next tick does not.
+- `CurrentState` updating live in the Remote tree was not checked headless.

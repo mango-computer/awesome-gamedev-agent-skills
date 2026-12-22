@@ -1,4 +1,4 @@
-// godot-csharp-state-machines core v1. Engine-free: never add `using Godot` to this folder.
+// godot-csharp-state-machines core v2. Engine-free: never add `using Godot` to this folder.
 using System;
 
 namespace Fsm;

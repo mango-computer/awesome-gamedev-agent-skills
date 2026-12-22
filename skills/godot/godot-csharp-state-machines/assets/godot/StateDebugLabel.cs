@@ -1,4 +1,4 @@
-// godot-csharp-state-machines godot layer v1 (Godot 4.8 .NET). Needs StateMachineNode.cs.
+// godot-csharp-state-machines godot layer v2 (Godot 4.8 .NET). Needs StateMachineNode.cs.
 using System;
 using System.Text;
 using Godot;

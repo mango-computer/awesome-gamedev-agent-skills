@@ -1,33 +1,29 @@
-// godot-csharp-state-machines core v1. Engine-free: never add `using Godot` to this folder.
+// godot-csharp-state-machines core v2. Engine-free: never add `using Godot` to this folder.
 using System;
 using System.Collections.Generic;
 
 namespace Fsm;
 
 /// <summary>
-/// One state of a <see cref="StateMachine{TContext}"/>. Override only the hooks the state needs.
-/// A state reaches the world only through <see cref="Ctx"/> (an interface the actor implements),
-/// never keeps references to other states or to nodes, and changes state by returning a
-/// <see cref="Next"/> from Tick() or Handle(). The machine calls the hooks; a state never calls
-/// its own Enter() or Exit().
+/// One state of a <see cref="StateMachine{TContext}"/>, injected into it under an id. Override only
+/// the hooks the state needs. A state reaches the world only through <see cref="Ctx"/> (the
+/// model), declares in <see cref="Entries"/> how it is entered, and names other states only by
+/// id. The machine calls the hooks; a state never calls its own Enter() or Exit().
 /// </summary>
 public abstract class State<TContext> where TContext : class
 {
-    private string _id;
     private StateMachine<TContext> _machine;
 
     internal readonly List<State<TContext>> Children = new();
+    internal readonly List<EntryRule<TContext>> Rules = new();
     internal readonly List<(Func<TContext, bool> Allow, string Reason)> Guards = new();
     internal State<TContext> InitialChild;
     internal int Depth;
     internal int ExitStamp;
     internal bool Suspended;
 
-    /// <summary>
-    /// Stable id for signals, logs, telemetry and saves: DashState becomes "dash". Override it to
-    /// keep the old id when the class is renamed.
-    /// </summary>
-    public virtual string Id => _id ??= Naming.StateId(GetType());
+    /// <summary>The id it was added under: signals, logs, telemetry and saves use it.</summary>
+    public string Id { get; private set; }
 
     /// <summary>The composite state this one sits in, or null at the top level.</summary>
     public State<TContext> Parent { get; private set; }
@@ -38,8 +34,14 @@ public abstract class State<TContext> where TContext : class
     /// <summary>Seconds of Tick() since this state was entered. Frozen while suspended by a push.</summary>
     public double TimeInState { get; internal set; }
 
-    /// <summary>The actor, seen through the interface it implements. A fake in unit tests.</summary>
+    /// <summary>The model the machine runs on. A plain C# object, so tests use the real one.</summary>
     protected TContext Ctx { get; private set; }
+
+    /// <summary>
+    /// How this state is entered: from which states, on what condition or event, with what
+    /// guards. Read once when the state is added, so no other state has to know this one.
+    /// </summary>
+    protected virtual void Entries(StateEntries<TContext> enter) { }
 
     /// <summary>The state became active. Reset per-visit data here.</summary>
     public virtual void Enter(in TransitionRecord t) { }
@@ -66,43 +68,52 @@ public abstract class State<TContext> where TContext : class
 
     protected static Next Pass => Next.Pass;
 
-    protected static Next To<T>() where T : State<TContext> => new(NextKind.To, typeof(T));
+    /// <summary>Finished: back to the parent's initial state (the machine's initial one at the top level).</summary>
+    protected static Next Done => new(NextKind.Done, null);
+
+    protected static Next To(string id) => new(NextKind.To, id);
 
     protected static Next Restart() => new(NextKind.Restart, null);
 
-    protected static Next Push<T>() where T : State<TContext> => new(NextKind.Push, typeof(T));
+    protected static Next Push(string id) => new(NextKind.Push, id);
 
     protected static Next Pop() => new(NextKind.Pop, null);
 
-    internal void Bind(StateMachine<TContext> machine, TContext context, State<TContext> parent)
+    internal void DeclareEntries(StateEntries<TContext> enter) => Entries(enter);
+
+    internal void Bind(StateMachine<TContext> machine, TContext context, string id, State<TContext> parent)
     {
         if (_machine != null)
             throw new InvalidOperationException(
-                $"{GetType().Name} already belongs to machine '{_machine.Name}': a builder factory must return a new state each time");
+                $"this {GetType().Name} already belongs to machine '{_machine.Name}' as \"{Id}\": inject a new instance");
         _machine = machine;
         Ctx = context;
+        Id = id;
         Parent = parent;
         Depth = parent == null ? 0 : parent.Depth + 1;
-        Path = parent == null ? Id : parent.Path + "/" + Id;
+        Path = parent == null ? id : parent.Path + "/" + id;
     }
 
-    public override string ToString() => Path ?? Id;
+    /// <summary>Remove(): the instance is free to be added again (its Entries() are read again).</summary>
+    internal void Unbind()
+    {
+        _machine = null;
+        Ctx = null;
+        Parent = null;
+        Path = null;
+        Children.Clear();
+        Rules.Clear();
+        Guards.Clear();
+        InitialChild = null;
+        Suspended = false;
+        TimeInState = 0.0;
+    }
+
+    public override string ToString() => Path ?? GetType().Name;
 }
 
 internal static class Naming
 {
-    /// <summary>DashState -> "dash", ChargeWindupState -> "charge_windup".</summary>
-    public static string StateId(Type type)
-    {
-        string name = type.Name;
-        int tick = name.IndexOf('`');
-        if (tick >= 0)
-            name = name[..tick];
-        if (name.Length > 5 && name.EndsWith("State", StringComparison.Ordinal))
-            name = name[..^5];
-        return Snake(name);
-    }
-
     /// <summary>HitWall -> "hit_wall".</summary>
     public static string Snake(string name)
     {

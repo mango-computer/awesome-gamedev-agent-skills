@@ -1,6 +1,6 @@
 # Testing state machines: xUnit without the engine, GodotTestRunner with it (Godot 4.8 .NET)
 
-Contents: two layers · the unit project · a simulated body · more player tests · driving time ·
+Contents: two layers · the unit project · a first test of the whole player · a simulated body · more player tests · driving time ·
 checking coverage · the engine tests · CI order · proving a test can fail
 
 ## Two layers
@@ -20,10 +20,10 @@ the measurements are right, the orders are applied.
 
 ```
 res://fsm/core/*.cs                 copied from assets/core/
-res://actors/player/logic/*.cs      IO, model, states, PlayerBrain, PlayerCore: no Godot
+res://actors/player/logic/*.cs      IO, ids, model, states, PlayerCore (with the composition): no Godot
 tests/Unit/Fsm.Unit.csproj          copied from assets/tests/
 tests/Unit/FsmCoreTests.cs          copied from assets/tests/
-tests/Unit/PlayerCoreTests.cs       SKILL.md Pattern 7 and the tests below
+tests/Unit/PlayerCoreTests.cs       the first test below
 tests/Unit/PlayerSim.cs             the simulated body below
 tests/Unit/.gdignore                empty
 ```
@@ -38,10 +38,44 @@ must leave the unit tests out:
 </ItemGroup>
 ```
 
+**`dotnet test` says "Test host process crashed"** → a state or the model touched a Godot type
+(`GD.Print`, a `Node`, `Godot.Vector2`). Keep `logic/` free of Godot: use `System.Numerics` and
+convert in the actor.
+
 When a project's `NuGet.Config` clears nuget.org (an offline Godot feed), give `tests/Unit/` its
 own `NuGet.Config` that adds it back: xUnit is not in the editor's feed. The logic uses
 `System.Numerics` vectors, so it needs no Godot package; anything that calls the engine would
 crash the test host anyway.
+
+## A first test of the whole player
+
+```csharp
+// tests/Unit/PlayerCoreTests.cs: no Godot package and no fake; the test plays the body.
+using System.Collections.Generic;
+using System.Numerics;
+using Xunit;
+
+public class PlayerCoreTests
+{
+    private static PlayerOrders Step(PlayerCore core, bool attack = false) => core.Step(
+        new PlayerInput(Vector2.Zero, attack, false), new PlayerSenses(Vector2.Zero, new List<HitInfo>()), 1.0 / 60.0);
+
+    [Fact]
+    public void APressDuringTheSwingChainsTheCombo()
+    {
+        var core = new PlayerCore();
+        Step(core, attack: true);
+        for (int i = 0; i < 9; i++)
+            Step(core);                      // past the active window
+        Step(core, attack: true);
+        PlayerOrders last = default;
+        for (int i = 0; i < 36; i++)
+            last = Step(core);
+        Assert.Equal("move>attack>attack>move", core.Brain.Log.Path());
+        Assert.False(last.HitboxOn);
+    }
+}
+```
 
 ## A simulated body
 
@@ -99,12 +133,29 @@ using Xunit;
 public class PlayerRulesTests
 {
     [Fact]
-    public void TheDefinitionBuilds() => PlayerBrain.Define().Build(new PlayerModel());
+    public void TheCompositionStarts() => PlayerComposition.Compose(new PlayerModel()).Start();
+
+    [Fact]
+    public void TheDashExistsOnlyWhileUnlockedAndLeavesMidDash()
+    {
+        var sim = new PlayerSim();
+        sim.Dash();
+        sim.Step();
+        Assert.Equal("move", sim.Core.Brain.Current);       // no dash state yet: the press does nothing
+        Assert.True(sim.Core.Unlock(Ability.Dash));
+        sim.Dash();
+        sim.Step();
+        Assert.Equal("dash", sim.Core.Brain.Current);
+        Assert.True(sim.Core.Forget(Ability.Dash));          // taken away mid-dash
+        Assert.Equal(("move", false), (sim.Core.Brain.Current, sim.Core.Model.Dashing));   // Exit() ran
+        Assert.False(sim.Core.Brain.Has(PlayerIds.Dash));
+    }
 
     [Fact]
     public void ADashIgnoresHitsAndItsCooldownRefusesTheNextOne()
     {
         var sim = new PlayerSim();
+        sim.Core.Unlock(Ability.Dash);
         sim.Dash();
         sim.Step();
         sim.HitFrom(new Vector2(10f, 0f));
@@ -174,7 +225,7 @@ public class PlayerRulesTests
 ## Checking coverage
 
 `brain.Log.Path()` is the visited path, for one scenario. `brain.Metrics.Edges` counts every
-transition taken since `Build()`; after a scripted run, a test can assert that the edges it cares
+transition taken since the machine was created; after a scripted run, a test can assert that the edges it cares
 about were taken, and `brain.ToMermaid()` draws them for a review. `Metrics.Unhandled` lists
 events nobody handled, which often means a missing `IHandles<T>`.
 
@@ -256,7 +307,8 @@ Before trusting a new test, break the thing it checks and watch it fail:
 |---|---|
 | Delete `Ctx.SetAttackHitbox(false)` from `AttackState.Exit()` | `AHitWhileWalkingLeavesOnlyThePushAndTurnsTheHitboxOff` |
 | Delete `_wished = Vector2.Zero;` from `PlayerModel.Sense()` | `AHitWhileWalkingLeavesOnlyThePushAndTurnsTheHitboxOff` |
-| Remove the `Guard<DashState>` line | `ADashIgnoresHitsAndItsCooldownRefusesTheNextOne` |
+| Remove the `enter.Guard(...)` line from `DashState.Entries()` | `ADashIgnoresHitsAndItsCooldownRefusesTheNextOne` |
+| Make `Forget()` return `Brain.Has(...)` instead of removing the state | `TheDashExistsOnlyWhileUnlockedAndLeavesMidDash` |
 | Clear `_teleport` in `Sense()` instead of `TakeOrders()` | `ARespawnFiredBetweenStepsTeleportsOnTheNextOne` |
 | In `Player._PhysicsProcess()`, set `Velocity` only when the order is not zero | `AStateThatNeverMovesLeavesTheBodyStill` |
 

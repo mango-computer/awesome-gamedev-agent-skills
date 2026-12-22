@@ -1,4 +1,4 @@
-// godot-csharp-state-machines core v1: the core's own xUnit suite. Copy it to tests/Unit/ next
+// godot-csharp-state-machines core v2: the core's own xUnit suite. Copy it to tests/Unit/ next
 // to Fsm.Unit.csproj and keep it green when you change anything in fsm/core/. Engine-free.
 using System;
 using System.Collections.Generic;
@@ -30,19 +30,17 @@ public readonly record struct Hurt(int Damage);
 
 public readonly record struct Respawned;
 
-/// <summary>Records its hooks; Tick() follows Probe.Plan; Handle(Poke) obeys pokes addressed to it.</summary>
-public abstract class Scripted : State<Probe>, IHandles<Poke>
+/// <summary>
+/// One class for every test state: the id comes from Add(). Records its hooks, Tick() follows
+/// Probe.Plan, Handle(Poke) obeys pokes addressed to it, and the entries are injected too.
+/// </summary>
+public class Scripted : State<Probe>, IHandles<Poke>
 {
-    private static readonly Dictionary<string, Func<Next>> Commands = new()
-    {
-        ["to:a"] = () => To<AState>(), ["to:b"] = () => To<BState>(), ["to:c"] = () => To<CState>(),
-        ["to:c1"] = () => To<C1State>(), ["to:c2"] = () => To<C2State>(), ["to:c21"] = () => To<C21State>(),
-        ["to:c22"] = () => To<C22State>(), ["to:d"] = () => To<DState>(), ["to:d2"] = () => To<D2State>(),
-        ["to:p"] = () => To<PState>(), ["to:q2"] = () => To<Q2State>(), ["to:dead"] = () => To<DeadState>(),
-        ["push:p"] = () => Push<PState>(), ["push:q"] = () => Push<QState>(), ["push:d2"] = () => Push<D2State>(),
-        ["push:a"] = () => Push<AState>(), ["push:c"] = () => Push<CState>(), ["push:c1"] = () => Push<C1State>(),
-        ["restart"] = Restart, ["pop"] = Pop, ["stay"] = () => Stay, ["pass"] = () => Pass,
-    };
+    private readonly Action<StateEntries<Probe>> _entries;
+
+    public Scripted(Action<StateEntries<Probe>> entries = null) => _entries = entries;
+
+    protected override void Entries(StateEntries<Probe> enter) => _entries?.Invoke(enter);
 
     public override void Enter(in TransitionRecord t)
     {
@@ -59,29 +57,28 @@ public abstract class Scripted : State<Probe>, IHandles<Poke>
     public override Next Tick(double dt)
     {
         Ctx.Ticks.Add(Id);
-        return Ctx.Plan.Remove(Id, out string command) ? Commands[command]() : Stay;
+        return Ctx.Plan.Remove(Id, out string command) ? Command(command) : Stay;
     }
 
-    public Next Handle(in Poke e) => e.At == Id ? Commands[e.Command]() : Pass;
-}
+    public Next Handle(in Poke e) => e.At == Id ? Command(e.Command) : Pass;
 
-public sealed class AState : Scripted { }
-public sealed class BState : Scripted { }
-public sealed class CState : Scripted { }
-public sealed class C1State : Scripted { }
-public sealed class C2State : Scripted { }
-public sealed class C21State : Scripted { }
-public sealed class C22State : Scripted { }
-public sealed class DState : Scripted { }
-public sealed class D1State : Scripted { }
-public sealed class D2State : Scripted { }
-public sealed class PState : Scripted { }
-public sealed class QState : Scripted { }
-public sealed class Q1State : Scripted { }
-public sealed class Q2State : Scripted { }
+    private static Next Command(string command) => command switch
+    {
+        "restart" => Restart(),
+        "pop" => Pop(),
+        "stay" => Stay,
+        "pass" => Pass,
+        "done" => Done,
+        _ when command.StartsWith("to:", StringComparison.Ordinal) => To(command[3..]),
+        _ when command.StartsWith("push:", StringComparison.Ordinal) => Push(command[5..]),
+        _ => throw new ArgumentException("unknown command " + command),
+    };
+}
 
 public sealed class HurtState : Scripted
 {
+    public HurtState(Action<StateEntries<Probe>> entries) : base(entries) { }
+
     public override void Enter(in TransitionRecord t)
     {
         base.Enter(in t);
@@ -91,37 +88,55 @@ public sealed class HurtState : Scripted
 
 public sealed class DeadState : Scripted, IHandles<Respawned>
 {
-    public Next Handle(in Respawned e) => To<AState>();
-}
+    public DeadState(Action<StateEntries<Probe>> entries) : base(entries) { }
 
-public sealed class ChargeWindupState : Scripted { }
-
-public sealed class RenamedState : Scripted
-{
-    public override string Id => "old_name";
+    public Next Handle(in Respawned e) => To("a");
 }
 
 public class FsmCoreTests
 {
     // a, b, c{c1, c2{c21, c22}}, d{d1, d2}, p, q{q1, q2}, hurt, dead
-    private static StateMachineBuilder<Probe> Tree() => new StateMachineBuilder<Probe>("test")
-        .Add<AState>()
-        .Add<BState>()
-        .Add<CState>(c => c
-            .Add<C1State>()
-            .Add<C2State>(c2 => c2.Add<C21State>().Add<C22State>().Initial<C21State>())
-            .Initial<C1State>())
-        .Add<DState>(d => d.Add<D1State>().Add<D2State>().Initial<D1State>())
-        .Add<PState>()
-        .Add<QState>(q => q.Add<Q1State>().Add<Q2State>().Initial<Q1State>())
-        .Add<HurtState>()
-        .Add<DeadState>()
-        .Initial<AState>();
+    private static StateMachine<Probe> Tree(Probe probe, string initial = "a",
+        Dictionary<string, Action<StateEntries<Probe>>> entries = null, int maxChain = 16, int maxStack = 4, int logSize = 64)
+    {
+        var machine = new StateMachine<Probe>("test", probe, maxChain, maxStack, logSize);
+        Action<StateEntries<Probe>> Of(string id) => entries != null && entries.TryGetValue(id, out var e) ? e : null;
+        void Add(string id, string parent = null)
+        {
+            State<Probe> state = id switch
+            {
+                "hurt" => new HurtState(Of(id)),
+                "dead" => new DeadState(Of(id)),
+                _ => new Scripted(Of(id)),
+            };
+            machine.Add(id, state, parent, initial: id == initial);
+        }
+        Add("a");
+        Add("b");
+        Add("c");
+        Add("c1", "c");
+        Add("c2", "c");
+        Add("c21", "c2");
+        Add("c22", "c2");
+        Add("d");
+        Add("d1", "d");
+        Add("d2", "d");
+        Add("p");
+        Add("q");
+        Add("q1", "q");
+        Add("q2", "q");
+        Add("hurt");
+        Add("dead");
+        return machine;
+    }
 
-    private static (StateMachine<Probe> M, Probe P) Run(StateMachineBuilder<Probe> builder = null, string at = null)
+    private static (StateMachine<Probe> M, Probe P) Run(string at = null, string initial = "a",
+        Dictionary<string, Action<StateEntries<Probe>>> entries = null, Action<StateMachine<Probe>> setup = null,
+        int maxChain = 16, int maxStack = 4, int logSize = 64)
     {
         var probe = new Probe();
-        StateMachine<Probe> machine = (builder ?? Tree()).Build(probe);
+        StateMachine<Probe> machine = Tree(probe, initial, entries, maxChain, maxStack, logSize);
+        setup?.Invoke(machine);
         probe.Machine = machine;
         machine.Start();
         if (at != null)
@@ -134,60 +149,76 @@ public class FsmCoreTests
 
     private static SendResult Go(StateMachine<Probe> m, string command) => m.Send(new Poke(m.Current, command));
 
-    // --- Building --------------------------------------------------------------------------
+    private static IReadOnlyList<string> Errors(Action change) => Assert.Throws<FsmConfigException>(change).Errors;
+
+    // --- Composition --------------------------------------------------------------------------
 
     [Fact]
-    public void BuildReportsEveryProblemAtOnce()
+    public void AddRefusesWhatCannotWorkAndChangesNothing()
     {
-        var builder = new StateMachineBuilder<Probe>("broken")
-            .Add<AState>()
-            .Add<AState>()
-            .Add<CState>(c => c.Add<C1State>())
-            .AnyState<DeadState>(p => p.Dying, "hp_zero")
-            .Guard<PState>(p => true, "")
-            .Trigger<Respawned>("respawn")
-            .Trigger<Respawned>("respawn");
-        var error = Assert.Throws<FsmConfigException>(() => builder.Build(new Probe()));
-        Assert.Equal(7, error.Errors.Count);
-        Assert.Contains("AState is added twice", error.Errors);
-        Assert.Contains("CState has no Initial<T>()", error.Errors);
-        Assert.Contains("the top level has no Initial<T>()", error.Errors);
-        Assert.Contains("AnyState<DeadState>: DeadState is not added to this machine", error.Errors);
-        Assert.Contains("Guard<PState>: PState is not added to this machine", error.Errors);
-        Assert.Contains("Guard<PState> reason is empty", error.Errors);
-        Assert.Contains("Trigger \"respawn\" is declared twice", error.Errors);
+        var machine = new StateMachine<Probe>("bad", new Probe());
+        var shared = new Scripted();
+        machine.Add("a", shared);
+        Assert.Contains("the id \"a\" is already used by Scripted", Errors(() => machine.Add("a", new Scripted())));
+        Assert.Contains("the id \"x y\" contains '/', '>' or a space", Errors(() => machine.Add("x y", new Scripted())));
+        Assert.Contains("Add(\"n\"): the state is null", Errors(() => machine.Add("n", null)));
+        Assert.Contains("Add(\"k\"): the parent \"zzz\" is not in this machine",
+            Errors(() => machine.Add("k", new Scripted(), parent: "zzz")));
+        machine.Add("b", new Scripted(), initial: true);
+        Assert.Contains("Add(\"c\"): the top level already has an initial state, \"b\"",
+            Errors(() => machine.Add("c", new Scripted(), initial: true)));
+        var other = new StateMachine<Probe>("other", new Probe());
+        Assert.Contains("already belongs to machine 'bad' as \"a\"", Errors(() => other.Add("a", shared)).Single());
+        Assert.Equal(new[] { "a", "b" }, machine.States.OrderBy(id => id));
+        Assert.Empty(other.States);
     }
 
     [Fact]
-    public void AFactoryMustReturnANewStateEachBuild()
+    public void EntriesAreCheckedWhenTheStateIsAdded()
     {
-        var shared = new AState();
-        var builder = new StateMachineBuilder<Probe>("shared").Add(() => shared).Initial<AState>();
-        builder.Build(new Probe());
-        var error = Assert.Throws<FsmConfigException>(() => builder.Build(new Probe()));
-        Assert.Contains("already belongs to machine 'shared'", error.Message);
+        var machine = new StateMachine<Probe>("entries", new Probe());
+        IReadOnlyList<string> errors = Errors(() => machine.Add("a", new Scripted(enter =>
+        {
+            enter.FromAny();                                     // neither When() nor On<T>()
+            enter.FromAny().When(probe => true).On<Hurt>();      // both
+            enter.From().When(null);
+            enter.Guard(probe => true, "");
+        })));
+        Assert.Equal(5, errors.Count);
+        Assert.Contains("\"a\": an entry needs When() or On<T>()", errors);
+        Assert.Contains("\"a\": an entry takes When() or On<T>(), not both", errors);
+        Assert.Contains("\"a\": When(): the condition is null", errors);
+        Assert.False(machine.Has("a"));
     }
 
     [Fact]
-    public void OneDefinitionBuildsIndependentMachines()
+    public void StartReportsEveryMissingSourceAtOnce()
     {
-        StateMachineBuilder<Probe> definition = Tree();
-        var (first, _) = Run(definition);
-        var (second, _) = Run(definition);
-        Go(first, "to:b");
-        Assert.Equal("b", first.Current);
-        Assert.Equal("a", second.Current);
-        Assert.NotSame(first.Get<AState>(), second.Get<AState>());
-    }
-
-    [Fact]
-    public void IdsComeFromClassNamesAndCanBeFrozen()
-    {
-        var machine = new StateMachineBuilder<Probe>("ids")
-            .Add<ChargeWindupState>().Add<RenamedState>().Initial<ChargeWindupState>().Build(new Probe());
+        Assert.Equal(new[] { "no states: call Add() at least once" }, Errors(new StateMachine<Probe>("empty", new Probe()).Start));
+        var machine = new StateMachine<Probe>("refs", new Probe());
+        machine.Add("a", new Scripted(enter => enter.From("x").When(probe => true)));
+        machine.Add("b", new Scripted(enter => enter.From("a", "y").When(probe => true)));
+        Assert.Equal(new[]
+        {
+            "\"a\" enters from \"x\", which is not in this machine",
+            "\"b\" enters from \"y\", which is not in this machine",
+        }, Errors(machine.Start));
+        Assert.False(machine.Running);
+        machine.Add("x", new Scripted());
+        machine.Add("y", new Scripted());
         machine.Start();
-        Assert.Equal("charge_windup", machine.Current);
-        Assert.Equal("old_name", machine.Get<RenamedState>().Id);
+        Assert.Equal("a", machine.Current);
+    }
+
+    [Fact]
+    public void OneClassServesSeveralIdsAndEachMachineGetsItsOwnStates()
+    {
+        var (first, _) = Run(at: "c21");
+        var (second, _) = Run();
+        Assert.Equal(("c21", "a"), (first.Current, second.Current));
+        Assert.Equal("c/c2/c21", first.Get<Scripted>("c21").Path);
+        Assert.NotSame(first.Get<Scripted>("a"), second.Get<Scripted>("a"));
+        Assert.Throws<KeyNotFoundException>(() => first.Get<Scripted>("zzz"));
     }
 
     // --- Entering and leaving ---------------------------------------------------------------
@@ -196,7 +227,7 @@ public class FsmCoreTests
     public void StartEntersTheInitialChainOutermostFirst()
     {
         var probe = new Probe();
-        StateMachine<Probe> machine = Tree().Initial<CState>().Build(probe);
+        StateMachine<Probe> machine = Tree(probe, initial: "c");
         machine.Start();
         Assert.Equal("enter c, enter c1", probe.Hooks);
         Assert.Equal("c1", machine.Current);
@@ -242,6 +273,28 @@ public class FsmCoreTests
         Assert.Equal("exit c22, exit c2, enter c2, enter c21", p.Hooks);
     }
 
+    [Fact]
+    public void DoneGoesToTheParentsInitialStateOrTheMachinesAtTheTop()
+    {
+        var (m, p) = Run(at: "c22");
+        Go(m, "done");
+        Assert.Equal("exit c22, enter c21", p.Hooks);
+        Go(m, "to:b");
+        p.Calls.Clear();
+        Go(m, "done");
+        Assert.Equal("exit b, enter a", p.Hooks);
+    }
+
+    [Fact]
+    public void AMissingTargetIsBlockedNotThrown()
+    {
+        var (m, _) = Run();
+        Assert.Equal(SendResult.Blocked, Go(m, "to:double_jump"));
+        Assert.True(m.Log.TryGetLast(out TransitionRecord record));
+        Assert.Equal(("a", "double_jump", TransitionKind.Blocked, "missing"), (record.From, record.To, record.Kind, record.Cause));
+        Assert.Equal(1, m.Metrics.Blocked["missing"]);
+    }
+
     // --- Tick ------------------------------------------------------------------------------
 
     [Fact]
@@ -276,20 +329,20 @@ public class FsmCoreTests
         var (m, p) = Run(at: "c21");
         for (int i = 0; i < 3; i++)
             m.Tick(0.1);
-        Assert.Equal(0.3, m.Get<C21State>().TimeInState, 6);
-        Assert.Equal(0.3, m.Get<CState>().TimeInState, 6);
+        Assert.Equal(0.3, m.Get<Scripted>("c21").TimeInState, 6);
+        Assert.Equal(0.3, m.Get<Scripted>("c").TimeInState, 6);
         Go(m, "to:c22");
         Assert.True(m.Log.TryGetLast(out TransitionRecord change));
         Assert.Equal(300, change.InStateMs);
         Assert.Equal(0.3, change.At, 6);
-        Assert.Equal(0.0, m.Get<C22State>().TimeInState);
-        Assert.Equal(0.3, m.Get<C2State>().TimeInState, 6);   // the parent was not left
+        Assert.Equal(0.0, m.Get<Scripted>("c22").TimeInState);
+        Assert.Equal(0.3, m.Get<Scripted>("c2").TimeInState, 6);   // the parent was not left
     }
 
     [Fact]
     public void ABlockedTransitionLetsTheChildrenTick()
     {
-        var (m, p) = Run(Tree().Guard<AState>(probe => probe.Allow, "closed"), at: "c1");
+        var (m, p) = Run(at: "c1", setup: machine => machine.Guard("a", probe => probe.Allow, "closed"));
         p.Allow = false;
         p.Plan["c"] = "to:a";
         m.Tick(0.1);
@@ -330,9 +383,12 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void AnyStateOnRunsBeforeTheActiveStatesSeeTheEvent()
+    public void AnEventEntryRunsBeforeTheActiveStatesSeeTheEvent()
     {
-        var (m, p) = Run(Tree().AnyStateOn<Poke, DeadState>("poked", (probe, e) => e.Command == "kill"), at: "c1");
+        var (m, p) = Run(at: "c1", entries: new()
+        {
+            ["dead"] = enter => enter.FromAny().On<Poke>((probe, poke) => poke.Command == "kill").Because("poked"),
+        });
         Assert.Equal(SendResult.Handled, m.Send(new Poke("c1", "stay")));
         Assert.Equal(SendResult.Transitioned, m.Send(new Poke("c1", "kill")));
         Assert.Equal("dead", m.Current);
@@ -343,10 +399,15 @@ public class FsmCoreTests
     [Fact]
     public void EnterCanReadTheEventThatCausedTheTransition()
     {
-        var (m, p) = Run(Tree().AnyStateOn<Hurt, HurtState>("hit", (probe, e) => e.Damage > 0));
+        var (m, p) = Run(entries: new()
+        {
+            ["hurt"] = enter => enter.FromAny().On<Hurt>((probe, hit) => hit.Damage > 0),
+        });
         Assert.Equal(SendResult.Unhandled, m.Send(new Hurt(0)));
         m.Send(new Hurt(2));
         Assert.Equal("damage 2", p.Seen);
+        Assert.True(m.Log.TryGetLast(out TransitionRecord record));
+        Assert.Equal("hurt", record.Cause);                   // an event entry's cause is the event id
         Go(m, "to:a");
         Go(m, "to:p");
         p.Seen = null;
@@ -357,7 +418,8 @@ public class FsmCoreTests
     [Fact]
     public void FireSendsARegisteredTriggerByName()
     {
-        var (m, _) = Run(Tree().Trigger<Respawned>("respawn"), at: "dead");
+        var (m, _) = Run(at: "dead", setup: machine => machine.Trigger("respawn", new Respawned()));
+        Assert.Contains("Trigger \"respawn\" is declared twice", Errors(() => m.Trigger("respawn", new Respawned())));
         Assert.Equal(SendResult.Unhandled, m.Fire("respwan"));
         Assert.Equal(1, m.Metrics.Unhandled["trigger:respwan"]);
         Assert.Equal(SendResult.Transitioned, m.Fire("respawn"));
@@ -430,7 +492,7 @@ public class FsmCoreTests
     [Fact]
     public void ALoopIsCutAndTheMachineStaysUsable()
     {
-        var (m, _) = Run(Tree().Limits(maxChain: 5));
+        var (m, _) = Run(maxChain: 5);
         void Flip(TransitionRecord r)
         {
             if (r.Kind == TransitionKind.Change)
@@ -457,12 +519,12 @@ public class FsmCoreTests
         Assert.Equal(SendResult.Transitioned, Go(m, "to:a"));
     }
 
-    // --- Guards and any-state rules ----------------------------------------------------------
+    // --- Guards and entries -------------------------------------------------------------------
 
     [Fact]
     public void AGuardRefusesTheTransitionAndSaysWhy()
     {
-        var (m, p) = Run(Tree().Guard<BState>(probe => probe.Allow, "cooldown"));
+        var (m, p) = Run(entries: new() { ["b"] = enter => enter.Guard(probe => probe.Allow, "cooldown") });
         var observer = new Recorder();
         m.Observe(observer);
         p.Allow = false;
@@ -476,9 +538,10 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void EveryGuardMustAllowAndTheFirstRefusalIsReported()
+    public void EveryGuardMustAllowTheStatesOwnFirstThenTheComposers()
     {
-        var (m, p) = Run(Tree().Guard<BState>(probe => probe.Allow, "first").Guard<BState>(probe => probe.AllowToo, "second"));
+        var (m, p) = Run(entries: new() { ["b"] = enter => enter.Guard(probe => probe.Allow, "first") },
+            setup: machine => machine.Guard("b", probe => probe.AllowToo, "second"));
         p.AllowToo = false;
         Go(m, "to:b");
         p.Allow = false;
@@ -488,12 +551,17 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void GuardsAlsoApplyToRestartAndToRules()
+    public void GuardsAlsoApplyToRestartAndToEntries()
     {
-        var (m, p) = Run(Tree()
-            .Guard<BState>(probe => probe.Allow, "tired")
-            .Guard<DeadState>(probe => probe.Allow, "immortal")
-            .AnyState<DeadState>(probe => probe.Dying, "hp_zero"), at: "b");
+        var (m, p) = Run(at: "b", entries: new()
+        {
+            ["b"] = enter => enter.Guard(probe => probe.Allow, "tired"),
+            ["dead"] = enter =>
+            {
+                enter.FromAny().When(probe => probe.Dying).Because("hp_zero");
+                enter.Guard(probe => probe.Allow, "immortal");
+            },
+        });
         p.Allow = false;
         Assert.Equal(SendResult.Blocked, Go(m, "restart"));
         p.Dying = true;
@@ -503,20 +571,55 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void AnyStateRulesRunBeforeTheStatesAndTheFirstDeclaredWins()
+    public void EntriesRunBeforeTheStatesAndTheHighestPriorityWinsAndHolds()
     {
-        var (m, p) = Run(Tree()
-            .AnyState<DeadState>(probe => probe.Dying, "hp_zero")
-            .AnyState<PState>(probe => probe.Dying, "also_true"));
+        var (m, p) = Run(entries: new()
+        {
+            ["p"] = enter => enter.FromAny().When(probe => probe.Dying).Because("also_true"),   // added before dead
+            ["dead"] = enter => enter.FromAny().When(probe => probe.Dying).Because("hp_zero").Priority(10),
+        });
         p.Dying = true;
         p.Plan["a"] = "to:b";
         m.Tick(0.1);
         Assert.Equal("dead", m.Current);
         Assert.Empty(p.Ticks);
         p.Calls.Clear();
-        m.Tick(0.1);                                     // the first true rule holds the machine in dead
+        m.Tick(0.1);                                     // dead's entry is still true: it holds, p cannot take the turn
         Assert.Equal("", p.Hooks);
         Assert.Equal(new[] { "dead" }, p.Ticks);
+    }
+
+    [Fact]
+    public void EntriesOfEqualPriorityRunInTheOrderTheStatesWereAdded()
+    {
+        var (m, p) = Run(entries: new()
+        {
+            ["p"] = enter => enter.FromAny().When(probe => probe.Dying),
+            ["dead"] = enter => enter.FromAny().When(probe => probe.Dying),
+        });
+        p.Dying = true;
+        m.Tick(0.1);
+        Assert.Equal("p", m.Current);
+        Assert.True(m.Log.TryGetLast(out TransitionRecord record));
+        Assert.Equal("entry", record.Cause);
+    }
+
+    [Fact]
+    public void AnEntryFiresOnlyWhileOneOfItsSourcesIsActive()
+    {
+        var (m, p) = Run(entries: new() { ["b"] = enter => enter.From("c", "d1").When(probe => probe.Stunned) });
+        p.Stunned = true;
+        m.Tick(0.1);
+        Assert.Equal("a", m.Current);
+        Go(m, "to:c21");                                 // inside c counts as c
+        m.Tick(0.1);
+        Assert.Equal("b", m.Current);
+        Go(m, "to:d2");                                  // d is active, d1 is not
+        m.Tick(0.1);
+        Assert.Equal("d2", m.Current);
+        Go(m, "to:d1");
+        m.Tick(0.1);
+        Assert.Equal("b", m.Current);
     }
 
     // --- Pushdown ---------------------------------------------------------------------------
@@ -530,7 +633,7 @@ public class FsmCoreTests
         Assert.Equal("suspend b, enter p", p.Hooks);
         Assert.Equal(1, m.StackDepth);
         m.Tick(1.0);
-        Assert.Equal(0.25, m.Get<BState>().TimeInState, 6);   // frozen while suspended
+        Assert.Equal(0.25, m.Get<Scripted>("b").TimeInState, 6);   // frozen while suspended
         p.Calls.Clear();
         Go(m, "pop");
         Assert.Equal("exit p, resume b", p.Hooks);
@@ -613,7 +716,7 @@ public class FsmCoreTests
     [Fact]
     public void AFullStackDropsTheOldestWithItsExit()
     {
-        var (m, p) = Run(Tree().Limits(maxStack: 1));
+        var (m, p) = Run(maxStack: 1);
         Go(m, "push:p");
         p.Calls.Clear();
         m.Send(new Poke("p", "push:q"));
@@ -625,9 +728,12 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void AnyStateCanPushAndStopExitsSuspendedStates()
+    public void AnEntryCanPushAndStopExitsSuspendedStates()
     {
-        var (m, p) = Run(Tree().AnyState<PState>(probe => probe.Stunned, "stun", push: true), at: "b");
+        var (m, p) = Run(at: "b", entries: new()
+        {
+            ["p"] = enter => enter.FromAny().When(probe => probe.Stunned).Because("stun").Push(),
+        });
         p.Stunned = true;
         m.Tick(0.1);
         Assert.Equal(("p", 1), (m.Current, m.StackDepth));
@@ -635,6 +741,101 @@ public class FsmCoreTests
         m.Stop();
         Assert.Equal("exit p, exit b", p.Hooks);
         Assert.Equal(0, m.StackDepth);
+    }
+
+    // --- Adding and removing while it runs ----------------------------------------------------
+
+    [Fact]
+    public void AStateAddedWhileRunningJoinsWithItsEntries()
+    {
+        var (m, p) = Run();
+        m.Tick(0.1);
+        m.Add("x", new Scripted(enter => enter.From("a").When(probe => probe.Stunned).Because("unlocked")));
+        p.Stunned = true;
+        m.Tick(0.1);
+        Assert.Equal("x", m.Current);
+        Assert.Equal(1, m.Metrics.Entries("x"));
+        Assert.Equal("a>x", m.Log.Path());
+    }
+
+    [Fact]
+    public void AnAddWhileRunningIsCheckedAtOnce()
+    {
+        var (m, _) = Run();
+        Assert.Equal(new[] { "\"x\" enters from \"nope\", which is not in this machine" },
+            Errors(() => m.Add("x", new Scripted(enter => enter.From("nope").When(probe => true)))));
+        Assert.False(m.Has("x"));
+        Assert.Contains("Add(\"a1\"): \"a\" is running as a plain state; give it children while it is not active",
+            Errors(() => m.Add("a1", new Scripted(), parent: "a")));
+    }
+
+    [Fact]
+    public void RemovingTheActiveStateLeavesItForTheParentsInitial()
+    {
+        var (m, p) = Run(at: "c22");
+        Assert.True(m.Remove("c2"));
+        Assert.Equal("exit c22, exit c2, enter c1", p.Hooks);
+        Assert.True(m.Log.TryGetLast(out TransitionRecord record));
+        Assert.Equal(("c22", "c1", TransitionKind.Change, "removed"), (record.From, record.To, record.Kind, record.Cause));
+        Assert.False(m.Has("c21"));
+        Assert.False(m.Remove("c2"));
+        Assert.Equal(SendResult.Blocked, Go(m, "to:c22"));        // missing now
+    }
+
+    [Fact]
+    public void RemoveRefusesInitialStatesAndStatesOthersEnterFrom()
+    {
+        var (m, _) = Run(entries: new() { ["b"] = enter => enter.From("p").When(probe => false) });
+        Assert.Contains("Remove(\"a\"): it is the initial state of the machine", Errors(() => m.Remove("a")));
+        Assert.Contains("Remove(\"c1\"): it is the initial state of \"c\"", Errors(() => m.Remove("c1")));
+        Assert.Contains("Remove(\"p\"): \"b\" enters from \"p\"", Errors(() => m.Remove("p")));
+        Assert.True(m.Has("p"));
+        Assert.True(m.Remove("b"));
+        Assert.True(m.Remove("p"));                              // nobody enters from it now
+    }
+
+    [Fact]
+    public void RemovingASuspendedStateExitsItsFrame()
+    {
+        var (m, p) = Run(at: "b");
+        Go(m, "push:p");
+        p.Calls.Clear();
+        var observer = new Recorder();
+        m.Observe(observer);
+        Assert.True(m.Remove("b"));
+        Assert.Equal("exit b", p.Hooks);
+        Assert.Equal((0, "p"), (m.StackDepth, m.Current));
+        Assert.Equal(new[] { "exited b", "transition b>p Removed removed" }, observer.Lines);
+        Assert.Equal(SendResult.Blocked, Go(m, "pop"));
+    }
+
+    [Fact]
+    public void ARemovedStateCanBeAddedAgain()
+    {
+        var (m, p) = Run();
+        var x = new Scripted(enter => enter.From("a").When(probe => probe.Stunned));
+        m.Add("x", x);
+        Assert.True(m.Remove("x"));
+        p.Stunned = true;
+        m.Tick(0.1);
+        Assert.Equal("a", m.Current);                    // its entry left with it
+        m.Add("x", x);
+        m.Tick(0.1);
+        Assert.Equal("x", m.Current);
+    }
+
+    [Fact]
+    public void ChangingTheStatesFromAHookThrows()
+    {
+        var (m, p) = Run();
+        p.OnEnter = _ => m.Add("x", new Scripted());
+        var error = Assert.Throws<InvalidOperationException>(() => Go(m, "to:b"));
+        Assert.Contains("change the states between steps", error.Message);
+        p.OnEnter = _ => m.Remove("p");
+        Assert.Throws<InvalidOperationException>(() => Go(m, "to:a"));
+        p.OnEnter = null;
+        Assert.Equal((false, true), (m.Has("x"), m.Has("p")));
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:b"));
     }
 
     // --- Observers, log, metrics ----------------------------------------------------------------
@@ -667,7 +868,7 @@ public class FsmCoreTests
     [Fact]
     public void TheLogKeepsTheLastRecordsAndTheirPath()
     {
-        var (m, _) = Run(Tree().Limits(logSize: 3));
+        var (m, _) = Run(logSize: 3);
         foreach (string target in new[] { "b", "a", "p", "b" })
             Go(m, "to:" + target);
         Assert.Equal(3, m.Log.Count);
@@ -678,9 +879,13 @@ public class FsmCoreTests
     }
 
     [Fact]
-    public void MetricsCountEntriesSecondsAndEdges()
+    public void MetricsCountEntriesSecondsAndEdgesAndTheChartShowsTheEntries()
     {
-        var (m, _) = Run();
+        var (m, _) = Run(entries: new()
+        {
+            ["dead"] = enter => enter.FromAny().When(probe => probe.Dying).Because("hp_zero"),
+            ["q"] = enter => enter.From("a", "b").When(probe => probe.Stunned),
+        });
         m.Tick(0.5);
         Go(m, "to:b");
         m.Tick(0.25);
@@ -694,6 +899,8 @@ public class FsmCoreTests
         string chart = m.ToMermaid();
         Assert.Contains("subgraph s_c [\"c\"]", chart);
         Assert.Contains("s_a -->|1| s_b", chart);
+        Assert.Contains("any -.->|hp_zero| s_dead", chart);
+        Assert.Contains("s_b -.-> s_q", chart);
     }
 
     [Fact]
@@ -701,7 +908,7 @@ public class FsmCoreTests
     {
         var (m, _) = Run(at: "c21");
         Assert.True(m.IsIn("c"));
-        Assert.True(m.IsIn<C2State>());
+        Assert.True(m.IsIn("c2"));
         Assert.False(m.IsIn("d"));
         m.Tick(0.5);
         Go(m, "push:p");
@@ -715,19 +922,23 @@ public class FsmCoreTests
 
     private sealed class PingState : State<Probe>
     {
-        public override Next Tick(double dt) => TimeInState >= 0.05 ? To<PongState>() : Stay;
+        public override Next Tick(double dt) => TimeInState >= 0.05 ? To("pong") : Stay;
     }
 
     private sealed class PongState : State<Probe>
     {
-        public override Next Tick(double dt) => TimeInState >= 0.05 ? To<PingState>() : Stay;
+        protected override void Entries(StateEntries<Probe> enter) =>
+            enter.FromAny().When(probe => probe.Dying);      // checked every tick, never true
+
+        public override Next Tick(double dt) => TimeInState >= 0.05 ? Done : Stay;
     }
 
     [Fact]
-    public void TicksAndTransitionsDoNotAllocate()
+    public void TicksEntriesAndTransitionsDoNotAllocate()
     {
-        StateMachine<Probe> machine = new StateMachineBuilder<Probe>("ping")
-            .Add<PingState>().Add<PongState>().Initial<PingState>().Build(new Probe());
+        var machine = new StateMachine<Probe>("ping", new Probe());
+        machine.Add("ping", new PingState());
+        machine.Add("pong", new PongState());
         machine.Start();
         for (int i = 0; i < 100; i++)
             machine.Tick(1.0 / 60.0);                     // warm up: every edge seen once

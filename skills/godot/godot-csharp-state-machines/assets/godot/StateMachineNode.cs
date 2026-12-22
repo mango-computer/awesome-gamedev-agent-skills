@@ -1,4 +1,4 @@
-// godot-csharp-state-machines godot layer v1 (Godot 4.8 .NET). Needs the files in fsm/core/.
+// godot-csharp-state-machines godot layer v2 (Godot 4.8 .NET). Needs the files in fsm/core/.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -17,7 +17,7 @@ public enum TickMode
 
 /// <summary>
 /// Hosts one engine-free machine in the scene tree. It ticks the machine, re-emits every step as
-/// Godot signals, and lets editor connections and data call Fire(). The actor builds the machine
+/// Godot signals, and lets editor connections and data call Fire(). The actor composes the machine
 /// and calls Run(); this node holds no game logic. It is not generic, so it can be added in the
 /// editor and connected like any node. Pausing follows its Process Mode.
 /// </summary>
@@ -32,7 +32,7 @@ public partial class StateMachineNode : Node, ITransitionObserver
     /// <summary>One per transition, after its exits and entries; "" for from on start and for to on stop.</summary>
     [Signal] public delegate void StateChangedEventHandler(StringName from, StringName to, StringName cause);
 
-    /// <summary>A transition was refused: a guard's reason, "empty_stack", "already_active", "suspended" or "loop".</summary>
+    /// <summary>A transition was refused: a guard's reason, "empty_stack", "already_active", "suspended", "missing" or "loop".</summary>
     [Signal] public delegate void TransitionBlockedEventHandler(StringName from, StringName to, StringName reason);
 
     private readonly Dictionary<string, StringName> _names = new();
@@ -105,6 +105,8 @@ public partial class StateMachineNode : Node, ITransitionObserver
             case TransitionKind.Blocked:
                 EmitSignalTransitionBlocked(Cached(record.From), Cached(record.To), Cached(record.Cause));
                 break;
+            case TransitionKind.Removed:
+                break;                                   // its exits were emitted; the active state did not change
             case TransitionKind.LoopAborted:
                 GD.PushError($"{GetPath()}: machine '{Machine?.Name}' stopped a transition loop at " +
                     $"{record.From} -> {record.To}; read its Log to see the chain");

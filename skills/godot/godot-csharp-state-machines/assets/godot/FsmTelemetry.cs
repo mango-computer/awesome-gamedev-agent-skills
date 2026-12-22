@@ -1,4 +1,4 @@
-// godot-csharp-state-machines godot layer v1 (Godot 4.8 .NET). Needs StateMachineNode.cs and the
+// godot-csharp-state-machines godot layer v2 (Godot 4.8 .NET). Needs StateMachineNode.cs and the
 // Telemetry autoload of the godot-telemetry skill; copy it only into projects that use both.
 using System;
 using System.Linq;

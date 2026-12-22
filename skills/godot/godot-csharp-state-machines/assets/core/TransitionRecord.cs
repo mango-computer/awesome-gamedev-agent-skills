@@ -1,4 +1,4 @@
-// godot-csharp-state-machines core v1. Engine-free: never add `using Godot` to this folder.
+// godot-csharp-state-machines core v2. Engine-free: never add `using Godot` to this folder.
 using System.Collections.Generic;
 
 namespace Fsm;
@@ -11,10 +11,12 @@ public enum TransitionKind : byte
     Push,
     Pop,
     Stop,
-    /// <summary>Nothing changed: a guard, an empty stack or an active target refused it. Cause holds the reason.</summary>
+    /// <summary>Nothing changed: a guard, an empty stack, an active target or a missing id refused it. Cause holds the reason.</summary>
     Blocked,
     /// <summary>Too many transitions in one step; the rest were dropped. Cause is "loop".</summary>
     LoopAborted,
+    /// <summary>A suspended state was taken out of the machine (From); its stacked states exited. The active path did not change.</summary>
+    Removed,
 }
 
 /// <summary>What Send() and Fire() did with an event.</summary>
@@ -24,9 +26,9 @@ public enum SendResult : byte
     Transitioned,
     /// <summary>A state handled it and stayed.</summary>
     Handled,
-    /// <summary>A guard, an empty stack or an active target refused the transition it asked for.</summary>
+    /// <summary>A guard, an empty stack, an active target or a missing id refused the transition it asked for.</summary>
     Blocked,
-    /// <summary>No active state and no any-state rule handles it (or the trigger name is unknown).</summary>
+    /// <summary>No entry and no active state handles it (or the trigger name is unknown).</summary>
     Unhandled,
     /// <summary>Sent during a transition; it runs when the current step finishes.</summary>
     Queued,

@@ -1,4 +1,4 @@
-// godot-csharp-state-machines core v1. Engine-free: never add `using Godot` to this folder.
+// godot-csharp-state-machines core v2. Engine-free: never add `using Godot` to this folder.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -6,27 +6,15 @@ using System.Text;
 namespace Fsm;
 
 /// <summary>
-/// A hierarchical state machine with guards, any-state rules and a pushdown stack, driven by
-/// Tick(dt) and typed events. Built by <see cref="StateMachineBuilder{TContext}"/>.
-/// Every step runs to completion: whatever is sent, started or stopped while a transition is
-/// being applied (from a hook or a listener) is queued and runs when that step finishes.
+/// A hierarchical state machine that manages states it does not know: each state is injected with
+/// Add(id, state) and brings its own entries (from which states, on what condition or event).
+/// States can be added and removed between steps, also while it runs. Driven by Tick(dt) and
+/// typed events; guards, entry priorities and a pushdown stack follow statechart rules. Every step
+/// runs to completion: whatever is sent, started or stopped while a transition is being applied
+/// (from a hook or a listener) is queued and runs when that step finishes.
 /// </summary>
 public sealed class StateMachine<TContext> : IStateMachine where TContext : class
 {
-    private sealed class TickRule
-    {
-        public State<TContext> Target;
-        public Func<TContext, bool> When;
-        public string Cause;
-        public bool Push;
-    }
-
-    private sealed class EventRule
-    {
-        public State<TContext> Target;
-        public StateMachineBuilder<TContext>.EventRuleSpec Spec;
-    }
-
     private readonly struct Frame
     {
         public Frame(State<TContext> leaf, State<TContext> lca, State<TContext> pushedRoot)
@@ -71,14 +59,12 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
 
     private static readonly Pending StartRequest = new PendingStart();
     private static readonly Pending StopRequest = new PendingStop();
+    private static readonly char[] Forbidden = { '/', '>', ' ' };
 
     private readonly TContext _context;
-    private readonly Dictionary<Type, State<TContext>> _byType = new();
     private readonly Dictionary<string, State<TContext>> _byId = new();
     private readonly List<State<TContext>> _top = new();
-    private readonly State<TContext> _initial;
-    private readonly TickRule[] _tickRules;
-    private readonly EventRule[] _eventRules;
+    private readonly HashSet<State<TContext>> _initialSet = new();   // composites whose initial was chosen
     private readonly Dictionary<string, Func<StateMachine<TContext>, SendResult>> _triggers = new();
     private readonly int _maxChain;
     private readonly int _maxStack;
@@ -92,63 +78,33 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     private readonly List<ITransitionObserver> _observers = new();
     private readonly Dictionary<Type, object> _holders = new();
 
+    private State<TContext> _initial;
+    private bool _initialChosen;
+    private EntryRule<TContext>[] _tickRules = Array.Empty<EntryRule<TContext>>();
+    private EntryRule<TContext>[] _eventRules = Array.Empty<EntryRule<TContext>>();
+    private long _order;
     private bool _draining;
     private int _hops;
     private int _stamp;
     private long _seq;
     private Type _eventType;
 
-    internal StateMachine(StateMachineBuilder<TContext> builder, TContext context)
+    /// <summary>
+    /// An empty machine over `context`. Add the states, then Start(), or let
+    /// StateMachineNode.Run() start it.
+    /// </summary>
+    public StateMachine(string name, TContext context, int maxChain = 16, int maxStack = 4, int logSize = 64)
     {
-        Name = builder.Name;
-        _context = context;
-        _maxChain = builder.MaxChain;
-        _maxStack = builder.MaxStack;
-        var errors = new List<string>(builder.Problems);
-        if (context == null)
-            errors.Add("Build() got a null context");
-
-        AddLevel(builder.Root, null, _top, errors);
-        if (_top.Count == 0)
-            errors.Add("no states: call Add<T>() at least once");
-        _initial = ResolveInitial(builder.Root, null, _top, errors);
-
-        var tickRules = new List<TickRule>();
-        foreach (var spec in builder.TickRules)
-        {
-            State<TContext> target = Known(spec.Target, $"AnyState<{spec.Target.Name}>", errors);
-            CheckText(spec.Cause, $"AnyState<{spec.Target.Name}> cause", errors);
-            tickRules.Add(new TickRule { Target = target, When = spec.When, Cause = spec.Cause, Push = spec.Push });
-        }
-        _tickRules = tickRules.ToArray();
-
-        var eventRules = new List<EventRule>();
-        foreach (var spec in builder.EventRules)
-        {
-            State<TContext> target = Known(spec.Target, $"AnyStateOn<..., {spec.Target.Name}>", errors);
-            CheckText(spec.Cause, $"AnyStateOn<..., {spec.Target.Name}> cause", errors);
-            eventRules.Add(new EventRule { Target = target, Spec = spec });
-        }
-        _eventRules = eventRules.ToArray();
-
-        foreach (var guard in builder.GuardSpecs)
-        {
-            State<TContext> target = Known(guard.Target, $"Guard<{guard.Target.Name}>", errors);
-            CheckText(guard.Reason, $"Guard<{guard.Target.Name}> reason", errors);
-            target?.Guards.Add((guard.Allow, guard.Reason));
-        }
-
-        foreach (var trigger in builder.Triggers)
-        {
-            if (CheckText(trigger.Name, "Trigger name", errors) && !_triggers.TryAdd(trigger.Name, trigger.Send))
-                errors.Add($"Trigger \"{trigger.Name}\" is declared twice");
-        }
-
-        if (errors.Count > 0)
-            throw new FsmConfigException(Name, errors);
-
-        Log = new TransitionLog(builder.LogSize);
-        Metrics = new StateMetrics(_byId.Keys, LiveSeconds);
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("a machine needs a name: it appears in logs, signals and telemetry", nameof(name));
+        if (maxChain < 1 || maxStack < 1 || logSize < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxChain), $"limits ({maxChain}, {maxStack}, {logSize}) must be at least 1");
+        Name = name;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _maxChain = maxChain;
+        _maxStack = maxStack;
+        Log = new TransitionLog(logSize);
+        Metrics = new StateMetrics(LiveSeconds);
     }
 
     public string Name { get; }
@@ -167,10 +123,205 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
 
     public StateMetrics Metrics { get; }
 
+    /// <summary>The ids of the states the machine has now.</summary>
+    public IReadOnlyCollection<string> States => _byId.Keys;
+
     public event Action<TransitionRecord> Transitioned;
 
     private State<TContext> Leaf => _path.Count > 0 ? _path[^1] : null;
 
+    // --- Composition ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Injects a state under `id`, at the top level or inside `parent`. The first state of a level
+    /// is its initial one unless another is added with `initial: true`. The state's Entries() are
+    /// read now. Before Start() the references between states are checked by Start(); while running
+    /// they are checked here. Throws <see cref="FsmConfigException"/> and changes nothing on error.
+    /// </summary>
+    public void Add(string id, State<TContext> state, string parent = null, bool initial = false)
+    {
+        Between($"Add(\"{id}\")");
+        var errors = new List<string>();
+        CheckId(id, errors);
+        if (state == null)
+            errors.Add($"Add(\"{id}\"): the state is null");
+        if (id != null && _byId.TryGetValue(id, out var taken))
+            errors.Add($"the id \"{id}\" is already used by {taken.GetType().Name}");
+        State<TContext> owner = null;
+        if (parent != null && !_byId.TryGetValue(parent, out owner))
+            errors.Add($"Add(\"{id}\"): the parent \"{parent}\" is not in this machine");
+        if (owner != null && owner.Children.Count == 0 && (IsActive(owner) || owner.Suspended))
+            errors.Add($"Add(\"{id}\"): \"{parent}\" is running as a plain state; give it children while it is not active");
+        if (initial && (owner == null ? _initialChosen : _initialSet.Contains(owner)))
+            errors.Add($"Add(\"{id}\"): {(owner == null ? "the top level" : $"\"{parent}\"")} already has an initial state, \"{(owner == null ? _initial : owner.InitialChild)?.Id}\"");
+        var entries = new StateEntries<TContext>();
+        if (state != null)
+        {
+            try
+            {
+                state.DeclareEntries(entries);
+            }
+            catch (Exception error)
+            {
+                errors.Add($"Entries() of \"{id}\" threw {error.GetType().Name}: {error.Message}");
+            }
+            foreach (string problem in entries.Problems)
+                errors.Add($"\"{id}\": {problem}");
+            foreach (var rule in entries.Rules)
+            {
+                if (!rule.HasTrigger)
+                    errors.Add($"\"{id}\": an entry needs When() or On<T>()");
+                if (Running && rule.Sources != null)
+                {
+                    foreach (string source in rule.Sources)
+                    {
+                        if (source != id && (source == null || !_byId.ContainsKey(source)))
+                            errors.Add($"\"{id}\" enters from \"{source}\", which is not in this machine");
+                    }
+                }
+            }
+        }
+        if (errors.Count > 0)
+            throw new FsmConfigException(Name, errors);
+        try
+        {
+            state.Bind(this, _context, id, owner);
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new FsmConfigException(Name, new[] { error.Message });
+        }
+
+        _byId[id] = state;
+        if (owner == null)
+        {
+            _top.Add(state);
+            if (initial || _initial == null)
+                _initial = state;
+            _initialChosen |= initial;
+        }
+        else
+        {
+            owner.Children.Add(state);
+            if (initial || owner.InitialChild == null)
+                owner.InitialChild = state;
+            if (initial)
+                _initialSet.Add(owner);
+        }
+        foreach (var rule in entries.Rules)
+        {
+            rule.Target = state;
+            rule.Order = ++_order;
+            state.Rules.Add(rule);
+        }
+        state.Guards.AddRange(entries.Guards);
+        Metrics.Register(id);
+        RebuildRules();
+    }
+
+    /// <summary>
+    /// Takes a state and everything inside it out of the machine. While it is active the machine
+    /// leaves it for its parent's initial state (cause "removed"); suspended under a push, its
+    /// frame is exited. Refused when it is an initial state or another state enters from it.
+    /// Returns false when no state has this id. The removed instances can be added again.
+    /// </summary>
+    public bool Remove(string id)
+    {
+        Between($"Remove(\"{id}\")");
+        if (id == null || !_byId.TryGetValue(id, out var state))
+            return false;
+        var errors = new List<string>();
+        if (state == _initial)
+            errors.Add($"Remove(\"{id}\"): it is the initial state of the machine");
+        else if (state.Parent != null && state.Parent.InitialChild == state)
+            errors.Add($"Remove(\"{id}\"): it is the initial state of \"{state.Parent.Id}\"");
+        foreach (var other in _byId.Values)
+        {
+            if (IsUnder(other, state))
+                continue;
+            foreach (var rule in other.Rules)
+            {
+                if (rule.Sources == null)
+                    continue;
+                foreach (string source in rule.Sources)
+                {
+                    if (_byId.TryGetValue(source, out var from) && IsUnder(from, state))
+                        errors.Add($"Remove(\"{id}\"): \"{other.Id}\" enters from \"{source}\"");
+                }
+            }
+        }
+        if (errors.Count > 0)
+            throw new FsmConfigException(Name, errors);
+
+        if (Running)
+        {
+            BeginStep();
+            try
+            {
+                LeaveRemoved(state);
+                RunQueue();
+            }
+            finally
+            {
+                _draining = false;
+            }
+        }
+
+        var gone = new List<State<TContext>>();
+        Collect(state, gone);
+        foreach (var s in gone)
+        {
+            _byId.Remove(s.Id);
+            _initialSet.Remove(s);
+        }
+        if (state.Parent == null)
+            _top.Remove(state);
+        else
+            state.Parent.Children.Remove(state);
+        foreach (var s in gone)
+            s.Unbind();
+        RebuildRules();
+        return true;
+    }
+
+    public bool Has(string id) => id != null && _byId.ContainsKey(id);
+
+    /// <summary>The state added under `id`, for tests and debug views.</summary>
+    public T Get<T>(string id) where T : State<TContext>
+    {
+        if (id != null && _byId.TryGetValue(id, out var state))
+            return (T)state;
+        throw new KeyNotFoundException($"{Name}: no state has the id \"{id}\"");
+    }
+
+    /// <summary>A guard set by the composer (a level, a mode) on top of the state's own guards.</summary>
+    public void Guard(string id, Func<TContext, bool> allow, string reason)
+    {
+        Between($"Guard(\"{id}\")");
+        var errors = new List<string>();
+        if (id == null || !_byId.ContainsKey(id))
+            errors.Add($"Guard(\"{id}\"): no state has this id");
+        if (allow == null)
+            errors.Add($"Guard(\"{id}\"): the condition is null");
+        if (string.IsNullOrWhiteSpace(reason))
+            errors.Add($"Guard(\"{id}\"): the reason is empty");
+        if (errors.Count > 0)
+            throw new FsmConfigException(Name, errors);
+        _byId[id].Guards.Add((allow, reason));
+    }
+
+    /// <summary>Lets Fire(name) send `value`: for editor signal connections, buttons and data.</summary>
+    public void Trigger<TEvent>(string name, TEvent value = default) where TEvent : struct
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new FsmConfigException(Name, new[] { "a trigger needs a name" });
+        if (!_triggers.TryAdd(name, machine => machine.SendAs(in value, name)))
+            throw new FsmConfigException(Name, new[] { $"Trigger \"{name}\" is declared twice" });
+    }
+
+    // --- Running ------------------------------------------------------------------------------
+
+    /// <summary>Checks every reference between the states, then enters the initial chain.</summary>
     public void Start()
     {
         if (_draining)
@@ -180,6 +331,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         }
         if (Running)
             return;
+        Validate();
         BeginStep();
         try
         {
@@ -214,9 +366,9 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     }
 
     /// <summary>
-    /// One step: advance the clocks, check the any-state rules, then tick the active states from
-    /// the outermost down until one asks for a transition. The state entered by that transition
-    /// first ticks on the next call, so one input cannot trigger two transitions.
+    /// One step: advance the clocks, check the entries (highest priority first), then tick the
+    /// active states from the outermost down until one asks for a transition. The state entered
+    /// by that transition first ticks on the next call, so one input cannot trigger two transitions.
     /// </summary>
     public void Tick(double dt)
     {
@@ -233,13 +385,13 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             for (int i = 0; i < _path.Count; i++)
                 _path[i].TimeInState += dt;
             bool decided = false;
-            foreach (TickRule rule in _tickRules)
+            foreach (EntryRule<TContext> rule in _tickRules)
             {
-                if (!rule.When(_context))
+                if (!SourceActive(rule) || !rule.When(_context))
                     continue;
-                // The first true rule decides; if its target is already active it holds the machine there.
+                // The first true entry decides; if its state is already active it holds the machine there.
                 if (CanTarget(rule.Target))
-                    decided = Apply(rule.Push ? NextKind.Push : NextKind.To, rule.Target, null, rule.Cause)
+                    decided = Apply(rule.Push ? NextKind.Push : NextKind.To, rule.Target, null, rule.Cause ?? "entry")
                         == SendResult.Transitioned;
                 break;
             }
@@ -259,7 +411,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     }
 
     /// <summary>
-    /// Delivers an event: any-state rules first, then the innermost active state, then its
+    /// Delivers an event: entries on this event first, then the innermost active state, then its
     /// parents, until one handles it. Sent during a transition, it is queued.
     /// </summary>
     public SendResult Send<TEvent>(in TEvent e) where TEvent : struct => SendAs(in e, EventId<TEvent>.Value);
@@ -298,11 +450,6 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     /// <summary>True when the state with this id is active (the innermost state or one of its parents).</summary>
     public bool IsIn(string stateId) => stateId != null && _byId.TryGetValue(stateId, out var state) && IsActive(state);
 
-    public bool IsIn<T>() where T : State<TContext> => _byType.TryGetValue(typeof(T), out var state) && IsActive(state);
-
-    /// <summary>The registered instance of T, for tests and debug views.</summary>
-    public T Get<T>() where T : State<TContext> => (T)Lookup(typeof(T));
-
     public void Observe(ITransitionObserver observer)
     {
         if (observer != null && !_observers.Contains(observer))
@@ -320,20 +467,28 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     }
 
     /// <summary>
-    /// A Mermaid flowchart: composite states as subgraphs, any-state rules as dotted edges, and
-    /// every transition seen so far with its count. Paste it into a Markdown file or mermaid.live.
+    /// A Mermaid flowchart: composite states as subgraphs, entries as dotted edges from their
+    /// sources (or from "any"), and every transition seen so far with its count.
     /// </summary>
     public string ToMermaid()
     {
         var text = new StringBuilder("flowchart LR\n");
         foreach (State<TContext> state in _top)
             WriteMermaidNode(text, state, "  ");
-        if (_tickRules.Length > 0 || _eventRules.Length > 0)
+        bool any = false;
+        foreach (var rule in AllRules())
+            any |= rule.Sources == null;
+        if (any)
             text.Append("  any((any))\n");
-        foreach (TickRule rule in _tickRules)
-            text.Append($"  any -.->|{rule.Cause}| s_{rule.Target.Id}\n");
-        foreach (EventRule rule in _eventRules)
-            text.Append($"  any -.->|{rule.Spec.Cause}| s_{rule.Target.Id}\n");
+        foreach (var rule in AllRules())
+        {
+            string label = rule.Label.Length > 0 ? $"|{rule.Label}|" : "";
+            if (rule.Sources == null)
+                text.Append($"  any -.->{label} s_{rule.Target.Id}\n");
+            else
+                foreach (string source in rule.Sources)
+                    text.Append($"  s_{source} -.->{label} s_{rule.Target.Id}\n");
+        }
         foreach (var edge in Metrics.Edges)
             text.Append($"  s_{edge.Key.From} -->|{edge.Value}| s_{edge.Key.To}\n");
         return text.ToString();
@@ -406,14 +561,14 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         _eventType = typeof(TEvent);
         try
         {
-            foreach (EventRule rule in _eventRules)
+            foreach (EntryRule<TContext> rule in _eventRules)
             {
-                if (rule.Spec is not StateMachineBuilder<TContext>.EventRuleSpec<TEvent> typed
-                    || (typed.When != null && !typed.When(_context, e)))
+                if (rule.EventType != typeof(TEvent) || !SourceActive(rule)
+                    || (rule.EventWhen is Func<TContext, TEvent, bool> when && !when(_context, e)))
                     continue;
-                // The first matching rule decides; if its target is already active the states get the event.
+                // The first matching entry decides; if its state is already active the states get the event.
                 if (CanTarget(rule.Target))
-                    return Apply(typed.Push ? NextKind.Push : NextKind.To, rule.Target, null, typed.Cause);
+                    return Apply(rule.Push ? NextKind.Push : NextKind.To, rule.Target, null, rule.Cause ?? cause);
                 break;
             }
             for (int i = _path.Count - 1; i >= 0; i--)
@@ -434,13 +589,24 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         }
     }
 
-    private SendResult Apply(Next next, State<TContext> source, string cause) => next.Kind switch
+    private SendResult Apply(Next next, State<TContext> source, string cause)
     {
-        NextKind.Stay or NextKind.Pass => SendResult.Handled,
-        NextKind.Restart => Apply(NextKind.Restart, source, source, cause),
-        NextKind.Pop => Apply(NextKind.Pop, null, source, cause),
-        _ => Apply(next.Kind, Lookup(next.Target), source, cause),
-    };
+        switch (next.Kind)
+        {
+            case NextKind.Stay or NextKind.Pass:
+                return SendResult.Handled;
+            case NextKind.Restart:
+                return Apply(NextKind.Restart, source, source, cause);
+            case NextKind.Pop:
+                return Apply(NextKind.Pop, null, source, cause);
+            case NextKind.Done:
+                return Apply(NextKind.To, source.Parent?.InitialChild ?? _initial, source, cause);
+            default:
+                if (next.Target == null || !_byId.TryGetValue(next.Target, out var target))
+                    return Block(next.Target ?? "", "missing");
+                return Apply(next.Kind, target, source, cause);
+        }
+    }
 
     private SendResult Apply(NextKind kind, State<TContext> target, State<TContext> source, string cause)
     {
@@ -448,7 +614,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         {
             case NextKind.To:
                 if (target == Leaf)
-                    return SendResult.Handled;                     // To<current>() is an internal transition
+                    return SendResult.Handled;                     // To(current) is an internal transition
                 if (!GuardsAllow(target, out string reason))
                     return Block(target.Id, reason);
                 return Transition(target, TransitionKind.Change, cause);
@@ -547,6 +713,25 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         }
         Finish(in record);
         return SendResult.Transitioned;
+    }
+
+    /// <summary>Remove(): leave the state if it is active, and exit every stacked frame it is suspended in.</summary>
+    private void LeaveRemoved(State<TContext> state)
+    {
+        if (IsActive(state))
+            Transition(state.Parent?.InitialChild ?? _initial, TransitionKind.Change, "removed");
+        for (int i = _stack.Count - 1; i >= 0; i--)
+        {
+            Frame frame = _stack[i];
+            if (!IsUnder(frame.Leaf, state))
+                continue;
+            _stack.RemoveAt(i);
+            var record = new TransitionRecord(++_seq, Clock, state.Id, Leaf?.Id ?? "", TransitionKind.Removed,
+                "removed", Ms(state.TimeInState));
+            _stamp++;
+            ExitSuspended(frame, in record);
+            Finish(in record);
+        }
     }
 
     private SendResult Block(string to, string reason)
@@ -649,9 +834,28 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
 
     // --- Helpers ----------------------------------------------------------------------------
 
+    private void Between(string what)
+    {
+        if (_draining)
+            throw new InvalidOperationException($"{Name}: {what} while a transition was being applied; change the states between steps");
+    }
+
     private bool IsActive(State<TContext> state) => state.Depth < _path.Count && _path[state.Depth] == state;
 
     private bool CanTarget(State<TContext> state) => !IsActive(state) && !state.Suspended;
+
+    private bool SourceActive(EntryRule<TContext> rule)
+    {
+        State<TContext>[] sources = rule.SourceStates;
+        if (sources == null)
+            return true;
+        for (int i = 0; i < sources.Length; i++)
+        {
+            if (IsActive(sources[i]))
+                return true;
+        }
+        return false;
+    }
 
     private bool GuardsAllow(State<TContext> state, out string reason)
     {
@@ -665,6 +869,23 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         }
         reason = null;
         return true;
+    }
+
+    private static bool IsUnder(State<TContext> state, State<TContext> ancestor)
+    {
+        for (State<TContext> s = state; s != null; s = s.Parent)
+        {
+            if (s == ancestor)
+                return true;
+        }
+        return false;
+    }
+
+    private static void Collect(State<TContext> state, List<State<TContext>> into)
+    {
+        into.Add(state);
+        foreach (var child in state.Children)
+            Collect(child, into);
     }
 
     private static State<TContext> DescendInitial(State<TContext> state)
@@ -696,14 +917,6 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         return a;
     }
 
-    private State<TContext> Lookup(Type type)
-    {
-        if (type != null && _byType.TryGetValue(type, out var state))
-            return state;
-        throw new InvalidOperationException(
-            $"{Name}: {type?.Name ?? "null"} is not a state of this machine; register it with Add<{type?.Name}>()");
-    }
-
     private double LiveSeconds(string id) =>
         _byId.TryGetValue(id, out var state) && (state.Suspended || IsActive(state)) ? state.TimeInState : 0.0;
 
@@ -722,100 +935,70 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         text.Append($"{indent}end\n");
     }
 
-    // --- Construction -----------------------------------------------------------------------
-
-    private void AddLevel(StateMachineBuilder<TContext>.Level level, State<TContext> parent,
-        List<State<TContext>> into, List<string> errors)
+    private IEnumerable<EntryRule<TContext>> AllRules()
     {
-        foreach (var entry in level.Entries)
-        {
-            State<TContext> state;
-            try
-            {
-                state = entry.Factory();
-            }
-            catch (Exception error)
-            {
-                errors.Add($"the factory of {entry.Type.Name} threw {error.GetType().Name}: {error.Message}");
-                continue;
-            }
-            if (state == null || state.GetType() != entry.Type)
-            {
-                errors.Add($"the factory of {entry.Type.Name} returned {state?.GetType().Name ?? "null"}");
-                continue;
-            }
-            if (!_byType.TryAdd(entry.Type, state))
-            {
-                errors.Add($"{entry.Type.Name} is added twice");
-                continue;
-            }
-            string id = state.Id;
-            if (!CheckText(id, $"the id of {entry.Type.Name}", errors))
-                continue;
-            if (id.IndexOfAny(new[] { '/', '>', ' ' }) >= 0)
-            {
-                errors.Add($"the id \"{id}\" of {entry.Type.Name} contains '/', '>' or a space");
-                continue;
-            }
-            if (!_byId.TryAdd(id, state))
-            {
-                errors.Add($"the id \"{id}\" is used by {_byId[id].GetType().Name} and {entry.Type.Name}");
-                continue;
-            }
-            try
-            {
-                state.Bind(this, _context, parent);
-            }
-            catch (InvalidOperationException error)
-            {
-                errors.Add(error.Message);
-                continue;
-            }
-            into.Add(state);
-            if (entry.Children != null)
-            {
-                AddLevel(entry.Children, state, state.Children, errors);
-                if (state.Children.Count == 0)
-                    errors.Add($"{entry.Type.Name} was given a children block but no child states");
-                else
-                    state.InitialChild = ResolveInitial(entry.Children, state, state.Children, errors);
-            }
-        }
+        foreach (var rule in _tickRules)
+            yield return rule;
+        foreach (var rule in _eventRules)
+            yield return rule;
     }
 
-    private State<TContext> ResolveInitial(StateMachineBuilder<TContext>.Level level, State<TContext> owner,
-        List<State<TContext>> states, List<string> errors)
+    // --- Checks -----------------------------------------------------------------------------
+
+    private static void CheckId(string id, List<string> errors)
     {
-        string where = owner == null ? "the top level" : owner.GetType().Name;
-        if (states.Count == 0)
-            return null;
-        if (level.InitialType == null)
-        {
-            errors.Add($"{where} has no Initial<T>()");
-            return null;
-        }
-        foreach (State<TContext> state in states)
-        {
-            if (state.GetType() == level.InitialType)
-                return state;
-        }
-        errors.Add($"Initial<{level.InitialType.Name}>() of {where} is not one of its states");
-        return null;
+        if (string.IsNullOrWhiteSpace(id))
+            errors.Add("a state needs an id");
+        else if (id.IndexOfAny(Forbidden) >= 0)
+            errors.Add($"the id \"{id}\" contains '/', '>' or a space");
     }
 
-    private State<TContext> Known(Type type, string what, List<string> errors)
+    /// <summary>Start(): every reference between the states, all problems in one exception.</summary>
+    private void Validate()
     {
-        if (_byType.TryGetValue(type, out var state))
-            return state;
-        errors.Add($"{what}: {type.Name} is not added to this machine");
-        return null;
+        var errors = new List<string>();
+        if (_top.Count == 0)
+            errors.Add("no states: call Add() at least once");
+        foreach (var state in _byId.Values)
+        {
+            foreach (var rule in state.Rules)
+            {
+                if (rule.Sources == null)
+                    continue;
+                foreach (string source in rule.Sources)
+                {
+                    if (source == null || !_byId.ContainsKey(source))
+                        errors.Add($"\"{state.Id}\" enters from \"{source}\", which is not in this machine");
+                }
+            }
+        }
+        if (errors.Count > 0)
+            throw new FsmConfigException(Name, errors);
     }
 
-    private static bool CheckText(string text, string what, List<string> errors)
+    /// <summary>Sorts every entry by priority (then by the order the states were added) and resolves its sources.</summary>
+    private void RebuildRules()
     {
-        if (!string.IsNullOrWhiteSpace(text))
-            return true;
-        errors.Add($"{what} is empty");
-        return false;
+        var ticks = new List<EntryRule<TContext>>();
+        var events = new List<EntryRule<TContext>>();
+        foreach (var state in _byId.Values)
+        {
+            foreach (var rule in state.Rules)
+            {
+                if (rule.Sources != null)
+                {
+                    rule.SourceStates = new State<TContext>[rule.Sources.Length];
+                    for (int i = 0; i < rule.Sources.Length; i++)
+                        rule.SourceStates[i] = rule.Sources[i] != null && _byId.TryGetValue(rule.Sources[i], out var s) ? s : null;
+                }
+                (rule.EventType == null ? ticks : events).Add(rule);
+            }
+        }
+        Comparison<EntryRule<TContext>> order = (a, b) =>
+            a.Priority != b.Priority ? b.Priority.CompareTo(a.Priority) : a.Order.CompareTo(b.Order);
+        ticks.Sort(order);
+        events.Sort(order);
+        _tickRules = ticks.ToArray();
+        _eventRules = events.ToArray();
     }
 }

@@ -1,11 +1,11 @@
-// godot-csharp-state-machines core v1. Engine-free: never add `using Godot` to this folder.
+// godot-csharp-state-machines core v2. Engine-free: never add `using Godot` to this folder.
 using System;
 using System.Collections.Generic;
 
 namespace Fsm;
 
 /// <summary>
-/// Counters for one machine since it was built: entries and seconds per state, transitions per
+/// Counters for one machine since it was created: entries and seconds per state, transitions per
 /// edge, refusals per reason and unhandled events per event id. Feeds debug views, the telemetry
 /// summary and coverage checks in tests.
 /// </summary>
@@ -23,13 +23,9 @@ public sealed class StateMetrics
     private readonly Dictionary<string, int> _unhandled = new();
     private readonly Func<string, double> _liveSeconds;
 
-    internal StateMetrics(IEnumerable<string> stateIds, Func<string, double> liveSeconds)
-    {
-        foreach (string id in stateIds)
-            _states[id] = new Stat();
-        _liveSeconds = liveSeconds;
-    }
+    internal StateMetrics(Func<string, double> liveSeconds) => _liveSeconds = liveSeconds;
 
+    /// <summary>Every id the machine has had, including states removed since (their counts stay).</summary>
     public IEnumerable<string> StateIds => _states.Keys;
 
     /// <summary>Change, Restart, Push and Pop transitions (not Start, Stop or refusals).</summary>
@@ -43,7 +39,7 @@ public sealed class StateMetrics
     /// <summary>Times each transition was taken, keyed by (from id, to id).</summary>
     public IReadOnlyDictionary<(string From, string To), int> Edges => _edges;
 
-    /// <summary>Refused transitions per reason: a guard's reason, "empty_stack", "already_active", "suspended".</summary>
+    /// <summary>Refused transitions per reason: a guard's reason, "empty_stack", "already_active", "suspended", "missing".</summary>
     public IReadOnlyDictionary<string, int> Blocked => _blocked;
 
     /// <summary>Events nobody handled, per event id ("trigger:name" for unknown Fire() names).</summary>
@@ -54,6 +50,8 @@ public sealed class StateMetrics
     /// <summary>Seconds spent in the state over every visit, the current one included.</summary>
     public double Seconds(string stateId) =>
         _states.TryGetValue(stateId, out Stat stat) ? stat.Seconds + _liveSeconds(stateId) : 0.0;
+
+    internal void Register(string stateId) => _states.TryAdd(stateId, new Stat());
 
     internal void CountEntry(string stateId) => _states[stateId].Entries++;
 
