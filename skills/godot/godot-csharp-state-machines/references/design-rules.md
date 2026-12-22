@@ -1,8 +1,8 @@
 # Design rules: patterns, growth, ids and layout
 
-Contents: the patterns and why · patterns left out · adding a state · splitting a god state ·
-a family of similar states · ids and versioning · file layout and naming · when this core is too
-much
+Contents: the patterns and why · where each line goes · patterns left out · adding a state ·
+splitting a god state · a family of similar states · ids and versioning · file layout and naming ·
+when this core is too much
 
 ## The patterns and why
 
@@ -14,12 +14,26 @@ much
 | Composite | `Add<T>(children => ...)` | shared exits written once on the parent instead of in every child |
 | Observer | C# `Transitioned` and `ITransitionObserver` in the core, `[Signal]`s on the node | animation, audio, HUD and telemetry follow the machine without the states knowing them |
 | Adapter | `StateMachineNode`, `FsmTelemetry` | the core stays engine-free; Godot sees a plain node with signals |
-| Ports and adapters | `TContext` is an interface the actor implements | the states run under xUnit against a fake |
+| Functional core, imperative shell | the model, the states and `PlayerCore.Step()` hold every rule; the actor reads, applies orders and moves | the whole actor's behaviour runs under xUnit with no fake; the node is too thin to hide a rule |
+
+## Where each line goes
+
+| In the model, the states or the core (no Godot) | In the actor node |
+|---|---|
+| Timers, cooldowns, press buffers, coyote time, invulnerability | Reading `Input` into a `PlayerInput` |
+| Health, which hits count, the push direction | Measuring: position, floor, rays, what is in reach |
+| The velocity: the state's wish, the push, gravity | Recording what physics callbacks report |
+| Which interaction a press means | Applying orders: velocity, hitbox, reparenting a carried body |
+| One-off orders (teleport, health changed) until handed out | Emitting signals for the HUD; `MoveAndSlide()` once |
+
+A test for the left column is a few lines of xUnit; a rule in the right column needs a scene, the
+physics server and real input to test. When the actor grows an `if` that is not about Godot, it
+belongs on the left.
 
 ## Patterns left out
 
 - **Command objects for input.** Events are already small typed messages, and buffering a press
-  is the actor's job (`ConsumeDash()`); `platformer` owns jump buffering.
+  is the model's job (`ConsumeDash()`); `platformer` owns jump-buffer tuning.
 - **Strategy for the tick source.** Three modes cover it, so `TickMode` is an enum.
 - **A separate factory or registry.** The builder holds the factories and is the registry.
 - **A blackboard keyed by type or string.** It fails at run time when a key is missing; a typed
@@ -43,7 +57,7 @@ Signs: a state over about 150 lines, more than about 6 ways out, a boolean field
 
 - Turn the flag's values into child states of a composite; the composite keeps the exits they
   share (`FightState` handles `MadePeace` for all its children).
-- Move timers that must survive the split to the context.
+- Move timers that must survive the split to the model.
 - A fight phase (enraged below half health) is either data the states read (`Ctx.Enraged`) or a
   second composite; prefer data when only numbers change.
 
@@ -59,7 +73,7 @@ using Fsm;
 
 public readonly record struct SwingTiming(double Active, double Total);
 
-public abstract class SwingState : State<IPlayer>
+public abstract class SwingState : State<PlayerModel>
 {
     private bool _queued;
 
@@ -126,7 +140,7 @@ Renaming a class must not change them:
 // Renamed from DodgeState: the id stays "dodge" for listeners, telemetry and saves.
 using Fsm;
 
-public sealed class DashState : State<IPlayer>
+public sealed class DashState : State<PlayerModel>
 {
     public override string Id => "dodge";
 }
@@ -143,9 +157,9 @@ public sealed class DashState : State<IPlayer>
 ```
 res://fsm/core/              the core (copied, no Godot)
 res://fsm/godot/             StateMachineNode, StateDebugLabel, FsmTelemetry
-res://actors/player/         Player.cs, Player.Actions.cs, player.tscn
-res://actors/player/logic/   IPlayer.cs, PlayerEvents.cs, PlayerBrain.cs, MoveState.cs, ...
-tests/Unit/                  Fsm.Unit.csproj, FsmCoreTests.cs, PlayerStatesTests.cs
+res://actors/player/         Player.cs (the coupling), player.tscn
+res://actors/player/logic/   PlayerIO.cs, PlayerModel.cs, PlayerCore.cs, PlayerBrain.cs, MoveState.cs, ...
+tests/Unit/                  Fsm.Unit.csproj, FsmCoreTests.cs, PlayerSim.cs, PlayerCoreTests.cs
 tests/                       GodotTestRunner.cs, StateMachineNodeTests.cs, SignalLog.cs
 ```
 
@@ -168,5 +182,6 @@ tests/                       GodotTestRunner.cs, StateMachineNodeTests.cs, Signa
 - States a designer should see and tweak in the scene tree: node states (`godot-state-machines`).
 - Hundreds of agents with a handful of states each and no need for signals per agent: keep the
   core but skip `StateMachineNode`, and tick the machines from one manager node.
-- Scripted cutscenes: not player states. Swap the context's input source for a script, or lock
-  the actor out with an any-state rule into a `ScriptedState` that only a trigger leaves.
+- Scripted cutscenes: not player states. Feed `Step()` a scripted `PlayerInput` instead of the
+  controls, or lock the actor out with an any-state rule into a `ScriptedState` that only a
+  trigger leaves.

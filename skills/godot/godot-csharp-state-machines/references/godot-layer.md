@@ -1,13 +1,13 @@
 # The Godot layer: StateMachineNode, signals, debugging and telemetry (Godot 4.8 .NET)
 
-Contents: the player scene · the rest of the player · the actor's tick · StateMachineNode members ·
-signal timing and payloads · listening without leaks · editor connections to Fire · pausing and
-tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log
+Contents: the player scene · the actor's step · listening: the animation · StateMachineNode
+members · signal timing and payloads · listening without leaks · editor connections to Fire ·
+pausing and tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log
 
 ## The player scene
 
 ```
-Player (CharacterBody2D, Player.cs + Player.Actions.cs)
+Player (CharacterBody2D, Player.cs: only the coupling)
 ├── CollisionShape2D
 ├── AttackHitbox (Area2D, Monitoring off)
 ├── Hurtbox (Area2D)
@@ -17,84 +17,79 @@ Player (CharacterBody2D, Player.cs + Player.Actions.cs)
 └── StateLabel (StateDebugLabel, Machine = ../StateMachine; delete for release)
 ```
 
-The `StateMachineNode` holds no game logic, so one node script serves every actor. The actor builds
-the machine in `_Ready()` (children are ready before their parent) and calls `Run()`.
+The `StateMachineNode` holds no game logic, so one node script serves every actor. The actor
+creates its `PlayerCore` (model, states and machine, all without Godot) and calls
+`Run(core.Brain)` in `_Ready()`; with `Mode = Manual` the node only observes and emits signals,
+and `PlayerCore.Step()` ticks.
 
-## The rest of the player
+## The actor's step
 
-`Player.cs` in `SKILL.md` Pattern 3 holds the lifecycle; the `IPlayer` members live in a second
-file of the same partial class. Only the file named like the class is the node's script.
+The order lives in two places, and both are part of the design.
+
+In the actor's `_PhysicsProcess()` (SKILL.md Pattern 5):
+
+1. Read the controls into a `PlayerInput`: the move vector and what was pressed this tick.
+2. Measure into a `PlayerSenses`: position, floor, vertical speed, what is in reach, and the hits
+   physics callbacks recorded since the last tick.
+3. `PlayerCore.Step(input, senses, delta)`.
+4. Apply the orders: velocity, a teleport, the hitbox, collision layers, signals for the HUD.
+5. One `MoveAndSlide()`.
+
+Inside `PlayerCore.Step()` (SKILL.md Pattern 4):
+
+1. `Sense()`: buffer the presses, count the timers down, reset the wished velocity.
+2. Turn measurements into events: a landing (on the floor now, not before), hits that count
+   (the model applies invulnerability and health, then `Send(new Hurt(...))`).
+3. `Tick()`: the state sets what it wants this tick and picks the next state.
+4. `TakeOrders()`: add the push and gravity, hand out the orders and clear the one-off ones.
+
+- **Physics callbacks only record.** `area_entered` and `body_entered` run while Godot flushes
+  collision queries. A transition sent from there runs `Exit()` and `Enter()` at that moment, and
+  Godot logs `ERROR:` for a hitbox shape turned off, a `Monitorable` change, a new area or a
+  carried body reparented (`Can't change this state while flushing queries`). Add the hit to the
+  list the next senses carry; the model decides whether it counts.
+- **The intent to move lasts one tick.** `Sense()` resets the wished velocity, so a state that
+  never calls `Walk()` (hurt, using a lever, dead) stands still instead of keeping the velocity
+  the state before it set. The model's test catches a regression in milliseconds.
+- **The push belongs to the model.** `HurtState` sets it once from the `Hurt` event; the model
+  decays it and adds it in `TakeOrders()`.
+- **What the move found reaches the logic in the next step.** A landing is noticed at the start of
+  the next `Step()` and processed before `Tick()`, so the landing state and the state it hands over
+  to (`idle`, then `walk` with the stick held) can both happen in one step. Engine tests wait for
+  a composite (`grounded`) or read the path, not a passing leaf.
+- **One-off orders survive until they are handed out.** A trigger fired between steps (a Respawn
+  button) runs `Revive()` outside `Step()`; the model keeps the teleport pending and the next
+  `TakeOrders()` hands it out once.
+
+## Listening: the animation
 
 ```csharp
-// actors/player/Player.Actions.cs: what the states ask the body to do.
+// Plays the clip named like the state. It listens only; gameplay never waits for a clip.
+using Fsm;
 using Godot;
 
-public partial class Player
+public partial class PlayerAnimation : AnimatedSprite2D
 {
-    public bool ConsumeAttack() => Consume(ref _attackBuffer);
-    public bool ConsumeDash() => Consume(ref _dashBuffer);
+    [Export] public StateMachineNode Machine { get; set; }
 
-    public void Walk()
+    public override void _Ready() => Machine.Connect(StateMachineNode.SignalName.StateChanged,
+        Callable.From<StringName, StringName, StringName>(OnStateChanged));
+
+    private void OnStateChanged(StringName from, StringName to, StringName cause)
     {
-        _facing = _input.Normalized();
-        Velocity = _input * WalkSpeed;
-    }
-
-    public void BeginDash()
-    {
-        _dashDirection = _facing;
-        DashCooldownLeft = DashCooldown;
-        SetCollisionMaskValue(3, false);     // pass through enemies (layer 3) while dashing
-    }
-
-    public void DashStep() => Velocity = _dashDirection * DashSpeed;
-    public void EndDash() => SetCollisionMaskValue(3, true);
-    public void SetAttackHitbox(bool on) => _hitbox.SetDeferred(Area2D.PropertyName.Monitoring, on);
-    public void Revive() => Health = MaxHealth;
-
-    private static bool Consume(ref double buffer)
-    {
-        bool pressed = buffer > 0.0;
-        buffer = 0.0;
-        return pressed;
+        if (SpriteFrames != null && SpriteFrames.HasAnimation(to))
+            Play(to);
     }
 }
 ```
-
-`SetDeferred` for `Monitoring` keeps the hitbox safe if a transition ever runs inside a physics
-callback after all; the actor's tick below makes sure the player's hits never do.
-
-## The actor's tick
-
-`Mode = Manual` hands the order to the actor, and the order is part of the design:
-
-1. Read input into intent (`_input`, the press buffers) and tick the timers that cross states.
-2. Deliver what physics signals stored since the last tick: damage first, then `Send(new Hurt(...))`.
-3. Zero the velocity the states own: all of it top-down, the horizontal part with gravity.
-4. `Tick(delta)`: the state sets the velocity it wants this tick and picks the next state.
-5. Add what the actor owns (gravity, knockback), then one `MoveAndSlide()`.
-6. Send what the move found (`Landed`, `HitWall`), only when it changes.
-
-- **Physics callbacks only store.** `area_entered` and `body_entered` run while Godot flushes
-  collision queries. A transition sent from there runs `Exit()` and `Enter()` at that moment, and
-  Godot logs `ERROR:` for a hitbox shape turned off, a `Monitorable` change, a new area or a
-  carried body reparented (`Can't change this state while flushing queries`). Queue the hit in
-  the callback and send it in step 2: every hook then runs in the tick, and a hit always reaches
-  the machine before the state decides.
-- **The intent to move lasts one tick** (step 3). A state that never calls `Walk()` (hurt, use a
-  lever, dead) would otherwise keep the velocity the state before it set. Unit tests cannot see
-  this, the fake has no velocity; an engine test with the real body can (`testing.md`).
-- **Knockback belongs to the actor.** A push that `HurtState` set once would be zeroed in step 3
-  on the next tick. Keep it on the actor (the `Hurt` event can carry its direction), decay it
-  there and add it in step 5.
 
 ## StateMachineNode members
 
 | Member | Use |
 |---|---|
 | `Run(machine)` | Observe the machine and start it (once, from the actor's `_Ready()`) |
-| `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (the actor calls `Tick(delta)`) |
-| `Tick(delta)` | One step, for `Manual` |
+| `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine) |
+| `Tick(delta)` | One tick, for `Manual` without a core of its own (a door, a menu) |
 | `Fire(name)` | Send the event registered with `Trigger<T>(name)`; returns a `SendResult` |
 | `Machine` | The `IStateMachine`: `Current`, `CurrentPath`, `Send()`, `Log`, `Metrics`, `Snapshot()`, `ToMermaid()` |
 | `CurrentState` | Path of the active state, read-only in the Inspector |

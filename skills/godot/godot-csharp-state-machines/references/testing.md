@@ -1,6 +1,6 @@
 # Testing state machines: xUnit without the engine, GodotTestRunner with it (Godot 4.8 .NET)
 
-Contents: two layers · the unit project · a fake actor · more player tests · driving time ·
+Contents: two layers · the unit project · a simulated body · more player tests · driving time ·
 checking coverage · the engine tests · CI order · proving a test can fail
 
 ## Two layers
@@ -8,20 +8,23 @@ checking coverage · the engine tests · CI order · proving a test can fail
 | What | Where | Runner |
 |---|---|---|
 | The core (`fsm/core/`) | `FsmCoreTests.cs`, copied from `assets/tests/` | `dotnet test tests/Unit` |
-| The states, rules and guards of each actor (`actors/*/logic/`) | `tests/Unit/*Tests.cs` with a fake context | `dotnet test tests/Unit` |
+| Each actor's logic: model, states, rules, `Step()` (`actors/*/logic/`) | `tests/Unit/*Tests.cs`, driving the real core | `dotnet test tests/Unit` |
 | `StateMachineNode`, signals, editor connections, pausing | `StateMachineNodeTests.cs` + `SignalLog.cs` | `GodotTestRunner.cs` |
-| The actor's body: input, `MoveAndSlide()`, hurtboxes | `tests/*Tests.cs` with the real scene | `GodotTestRunner.cs` |
+| The actor's coupling: input, measurements, orders applied, `MoveAndSlide()` | `tests/*Tests.cs` with the real scene | `GodotTestRunner.cs` |
 
-Most tests belong in the first two rows: they run in milliseconds and need no scene.
+Most tests belong in the first two rows: they run in milliseconds and need no scene. With every
+rule in the logic, the engine tests only have to prove the coupling: the controls reach the core,
+the measurements are right, the orders are applied.
 
 ## The unit project
 
 ```
 res://fsm/core/*.cs                 copied from assets/core/
-res://actors/player/logic/*.cs      IPlayer, events, states, PlayerBrain: no Godot
+res://actors/player/logic/*.cs      IO, model, states, PlayerBrain, PlayerCore: no Godot
 tests/Unit/Fsm.Unit.csproj          copied from assets/tests/
 tests/Unit/FsmCoreTests.cs          copied from assets/tests/
-tests/Unit/PlayerStatesTests.cs     SKILL.md Pattern 6 and the tests below
+tests/Unit/PlayerCoreTests.cs       SKILL.md Pattern 7 and the tests below
+tests/Unit/PlayerSim.cs             the simulated body below
 tests/Unit/.gdignore                empty
 ```
 
@@ -36,119 +39,137 @@ must leave the unit tests out:
 ```
 
 When a project's `NuGet.Config` clears nuget.org (an offline Godot feed), give `tests/Unit/` its
-own `NuGet.Config` that adds it back: xUnit is not in the editor's feed. If the states need
-`Vector2` and other math structs, add `<PackageReference Include="GodotSharp" Version="4.8.0" />`;
-anything that calls the engine still crashes the test host.
+own `NuGet.Config` that adds it back: xUnit is not in the editor's feed. The logic uses
+`System.Numerics` vectors, so it needs no Godot package; anything that calls the engine would
+crash the test host anyway.
 
-## A fake actor
+## A simulated body
+
+No fake: the test feeds the real `PlayerCore` the way the actor does, and moves a position with the
+orders it gets back.
 
 ```csharp
-// tests/Unit/FakePlayer.cs: scripted input and a record of what the states asked for.
-public sealed class FakePlayer : IPlayer
+// tests/Unit/PlayerSim.cs: plays the body for PlayerCore. Controls, hits and a moved position.
+using System.Collections.Generic;
+using System.Numerics;
+
+public sealed class PlayerSim
 {
-    public bool HasMoveInput { get; set; }
-    public bool AttackPressed { get; set; }
-    public bool DashPressed { get; set; }
-    public double DashCooldownLeft { get; set; }
-    public int Health { get; set; } = 3;
-    public bool HitboxOn { get; private set; }
+    public const double Frame = 1.0 / 60.0;
+    public readonly PlayerCore Core = new();
+    public readonly List<HitInfo> Hits = new();
+    public Vector2 Position;
+    public Vector2 Move;
+    public PlayerOrders Last;
+    private bool _attack;
+    private bool _dash;
 
-    public bool ConsumeAttack()
+    public void Attack() => _attack = true;
+    public void Dash() => _dash = true;
+    public void HitFrom(Vector2 from, int damage = 1) => Hits.Add(new HitInfo(damage, from));
+
+    public PlayerOrders Step()
     {
-        bool pressed = AttackPressed;
-        AttackPressed = false;
-        return pressed;
+        Last = Core.Step(new PlayerInput(Move, _attack, _dash), new PlayerSenses(Position, Hits), Frame);
+        _attack = _dash = false;
+        Hits.Clear();
+        Position = Last.Teleport ? Last.TeleportTo : Position + Last.Velocity * (float)Frame;
+        return Last;
     }
 
-    public bool ConsumeDash()
+    public void Run(double seconds)
     {
-        bool pressed = DashPressed;
-        DashPressed = false;
-        return pressed;
+        for (int i = 0; i < (int)System.Math.Round(seconds / Frame); i++)
+            Step();
     }
-
-    public void Walk() { }
-    public void BeginDash() => DashCooldownLeft = 0.55;
-    public void DashStep() { }
-    public void EndDash() { }
-    public void SetAttackHitbox(bool on) => HitboxOn = on;
-    public void Revive() => Health = 3;
 }
 ```
 
-Fakes stay dumb: properties the test sets and flags the states flip. A fake that computes physics
-is a second implementation of the game to keep in sync.
+The simulation stays small: a position, and a floor when the game has gravity. It exists to close
+the loop (orders become the next senses), not to copy the physics engine.
 
 ## More player tests
 
 ```csharp
-// tests/Unit/PlayerRulesTests.cs: guards, hits and death.
+// tests/Unit/PlayerRulesTests.cs: rules that used to hide in the actor, tested in milliseconds.
+using System.Numerics;
 using Fsm;
 using Xunit;
 
 public class PlayerRulesTests
 {
-    private const double Frame = 1.0 / 60.0;
+    [Fact]
+    public void TheDefinitionBuilds() => PlayerBrain.Define().Build(new PlayerModel());
 
-    private static (StateMachine<IPlayer> Brain, FakePlayer Player) Start()
+    [Fact]
+    public void ADashIgnoresHitsAndItsCooldownRefusesTheNextOne()
     {
-        var player = new FakePlayer();
-        StateMachine<IPlayer> brain = PlayerBrain.Define().Build(player);
-        brain.Start();
-        return (brain, player);
+        var sim = new PlayerSim();
+        sim.Dash();
+        sim.Step();
+        sim.HitFrom(new Vector2(10f, 0f));
+        sim.Step();
+        Assert.Equal(("dash", 3), (sim.Core.Brain.Current, sim.Core.Model.Health));
+        sim.Run(0.3);
+        sim.Dash();
+        sim.Step();
+        Assert.Equal(("move", 1), (sim.Core.Brain.Current, sim.Core.Brain.Metrics.Blocked["cooldown"]));
     }
 
     [Fact]
-    public void TheDefinitionBuilds() => PlayerBrain.Define().Build(new FakePlayer());
-
-    [Fact]
-    public void DashIsRefusedDuringItsCooldown()
+    public void AHitWhileWalkingLeavesOnlyThePushAndTurnsTheHitboxOff()
     {
-        var (brain, player) = Start();
-        player.DashCooldownLeft = 0.3;
-        player.DashPressed = true;
-        brain.Tick(Frame);
-        Assert.Equal("move", brain.Current);
-        Assert.Equal(1, brain.Metrics.Blocked["cooldown"]);
+        var sim = new PlayerSim { Move = Vector2.UnitX };
+        sim.Step();                                        // walking
+        sim.Attack();
+        sim.Step();
+        Assert.True(sim.Last.HitboxOn);
+        sim.HitFrom(sim.Position + new Vector2(10f, 0f));
+        sim.Step();
+        Assert.Equal("hurt", sim.Core.Brain.Current);
+        Assert.False(sim.Last.HitboxOn);                   // AttackState.Exit() ran
+        Assert.Equal(-275f, sim.Last.Velocity.X, 1);        // the push (300, one tick of decay), no walk
     }
 
     [Fact]
-    public void AHitMidSwingStillTurnsTheHitboxOff()
+    public void OnlyOneHitCountsDuringTheInvulnerability()
     {
-        var (brain, player) = Start();
-        player.AttackPressed = true;
-        brain.Tick(Frame);
-        Assert.True(player.HitboxOn);
-        player.Health = 2;
-        Assert.Equal(SendResult.Transitioned, brain.Send(new Hurt(1)));
-        Assert.Equal("hurt", brain.Current);
-        Assert.False(player.HitboxOn);       // AttackState.Exit() ran
+        var sim = new PlayerSim();
+        sim.HitFrom(Vector2.Zero);
+        sim.Step();
+        sim.Run(0.3);
+        sim.HitFrom(Vector2.Zero);
+        sim.Step();
+        Assert.Equal(2, sim.Core.Model.Health);
     }
 
     [Fact]
-    public void TheLastHitKillsOnTheNextTickAndRespawnRevives()
+    public void ARespawnFiredBetweenStepsTeleportsOnTheNextOne()
     {
-        var (brain, player) = Start();
-        player.Health = 0;
-        Assert.Equal(SendResult.Unhandled, brain.Send(new Hurt(1)));   // the hit rule wants Health > 0
-        brain.Tick(Frame);
-        Assert.Equal("dead", brain.Current);
-        Assert.Equal(SendResult.Transitioned, brain.Fire("respawn"));
-        brain.Tick(Frame);
-        Assert.Equal(("move", 3), (brain.Current, player.Health));
+        var sim = new PlayerSim { Position = new Vector2(50f, 0f) };
+        for (int i = 0; i < 3; i++)
+        {
+            sim.HitFrom(Vector2.Zero);
+            sim.Run(1.0);
+        }
+        Assert.Equal("dead", sim.Core.Brain.Current);
+        Assert.Equal(SendResult.Transitioned, sim.Core.Brain.Fire("respawn"));   // a button, between steps
+        sim.Step();
+        Assert.True(sim.Last.Teleport && sim.Last.HealthChanged);
+        Assert.Equal((Vector2.Zero, 3), (sim.Position, sim.Core.Model.Health));
     }
 }
 ```
 
 ## Driving time
 
-- `Tick(1.0 / 60.0)` in a loop is one second of physics at the default rate. Count ticks with an
-  integer loop; adding 1/60 in a `double` loop drifts by a tick at some lengths.
-- Timed states compare `TimeInState`, so a test can also jump: `brain.Tick(0.3)` ends a 0.28 s
-  attack in one step. The next state still ticks only on the following call.
-- Nothing in the core reads a clock, a random generator or `Input`: the same ticks and the same
-  fake give the same path every run. Randomness goes through the context (`Ctx.Roll()`), which
-  the fake answers with a fixed sequence.
+- Sixty `Step()` calls of `1.0 / 60.0` are one second at the default physics rate. Count steps
+  with an integer loop; adding 1/60 in a `double` loop drifts by a tick at some lengths.
+- Timed states compare `TimeInState`, so a test can also jump: one `Step()` with `dt = 0.3` ends a
+  0.28 s attack. The next state still ticks only on the following call.
+- Nothing in the logic reads a clock, a random generator or `Input`: the same controls give the
+  same path every run. Randomness belongs to the model (`new Random(seed)` passed in), so a test
+  picks the seed.
 
 ## Checking coverage
 
@@ -161,10 +182,10 @@ events nobody handled, which often means a missing `IHandles<T>`.
 
 Copy `godot-csharp-headless-testing`'s `GodotTestRunner.cs` and this skill's
 `assets/tests/StateMachineNodeTests.cs` and `SignalLog.cs` to `res://tests/`. They check the node
-itself. Test each actor's body with its real scene:
+itself. Test each actor's coupling with its real scene:
 
 ```csharp
-// tests/PlayerSceneTests.cs: the body, the input buffer and the node together.
+// tests/PlayerSceneTests.cs: the controls, the orders and the node together.
 using System.Threading.Tasks;
 using Fsm;
 using Godot;
@@ -210,8 +231,8 @@ public class PlayerSceneTests
 }
 ```
 
-The second test is one xUnit cannot write: the fake has no velocity, so only the real body shows
-a state that keeps the speed of the state before it.
+xUnit already proves the rule behind the second test (the model resets the wish every step); the
+engine test proves the actor applies the orders' velocity on every tick instead of keeping its own.
 
 ## CI order
 
@@ -229,10 +250,15 @@ if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:)' import.log test.log; then exit 
 
 ## Proving a test can fail
 
-Before trusting a new test, break the thing it checks and watch it fail: delete
-`Ctx.SetAttackHitbox(false)` from `AttackState.Exit()` and `AHitMidSwingStillTurnsTheHitboxOff`
-must fail; remove the `Guard<DashState>` line and `DashIsRefusedDuringItsCooldown` must fail;
-delete `Velocity = Vector2.Zero;` from `Player._PhysicsProcess()` and
-`AStateThatNeverMovesLeavesTheBodyStill` must fail.
+Before trusting a new test, break the thing it checks and watch it fail:
+
+| Break this | This test must fail |
+|---|---|
+| Delete `Ctx.SetAttackHitbox(false)` from `AttackState.Exit()` | `AHitWhileWalkingLeavesOnlyThePushAndTurnsTheHitboxOff` |
+| Delete `_wished = Vector2.Zero;` from `PlayerModel.Sense()` | `AHitWhileWalkingLeavesOnlyThePushAndTurnsTheHitboxOff` |
+| Remove the `Guard<DashState>` line | `ADashIgnoresHitsAndItsCooldownRefusesTheNextOne` |
+| Clear `_teleport` in `Sense()` instead of `TakeOrders()` | `ARespawnFiredBetweenStepsTeleportsOnTheNextOne` |
+| In `Player._PhysicsProcess()`, set `Velocity` only when the order is not zero | `AStateThatNeverMovesLeavesTheBodyStill` |
+
 Restore the code and see it pass. For the core, `FsmCoreTests.cs` already covers the semantics;
 run it after any change to `fsm/core/`.

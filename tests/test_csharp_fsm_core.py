@@ -38,19 +38,20 @@ def count(pattern, *sources):
 
 
 def player_logic():
-    """SKILL.md Patterns 1 and 2: the engine-free player, as the files of actors/player/logic/."""
+    """SKILL.md Patterns 1-4: the engine-free player, as the files of actors/player/logic/."""
     return {
-        "actors/player/logic/IPlayer.cs": csharp_snippet(MD, "### 1. The context and the player states", 0),
-        "actors/player/logic/PlayerStates.cs": csharp_snippet(MD, "### 1. The context and the player states", 1),
-        "actors/player/logic/PlayerBrain.cs": csharp_snippet(MD, "### 2. The director"),
+        "actors/player/logic/PlayerIO.cs": csharp_snippet(MD, "### 1. Input, senses and orders"),
+        "actors/player/logic/PlayerModel.cs": csharp_snippet(MD, "### 2. The model"),
+        "actors/player/logic/PlayerStates.cs": csharp_snippet(MD, "### 3. One class per state"),
+        "actors/player/logic/PlayerCore.cs": csharp_snippet(MD, "### 4. The director and the core"),
     }
 
 
 def player_tests():
-    """SKILL.md Pattern 6 and references/testing.md: the player's unit tests and its fake."""
+    """SKILL.md Pattern 7 and references/testing.md: the player's unit tests and its simulated body."""
     return {
-        "PlayerStatesTests.cs": csharp_snippet(MD, "### 6. Unit test of the player"),
-        "FakePlayer.cs": csharp_snippet(TESTING, "## A fake actor"),
+        "PlayerCoreTests.cs": csharp_snippet(MD, "### 7. Unit test of the whole player"),
+        "PlayerSim.cs": csharp_snippet(TESTING, "## A simulated body"),
         "PlayerRulesTests.cs": csharp_snippet(TESTING, "## More player tests"),
     }
 
@@ -99,14 +100,12 @@ using Godot;
 
 public class PlayerExtraTests
 {
-    private static async Task<(PlayerWiring Wiring, Player Player)> Spawn(TestContext t)
+    private static async Task<Player> Spawn(TestContext t)
     {
-        var wiring = new PlayerWiring();
         var player = t.Load<PackedScene>("res://actors/player/player.tscn").Instantiate<Player>();
-        wiring.AddChild(player);
-        t.Scratch.AddChild(wiring);
+        t.Scratch.AddChild(player);
         await t.PhysicsFrames(2);
-        return (wiring, player);
+        return player;
     }
 
     private static async Task Press(TestContext t, string action)
@@ -119,7 +118,7 @@ public class PlayerExtraTests
     [GodotTest]
     public static async Task AnimationFollowsTheState(TestContext t)
     {
-        var (_, player) = await Spawn(t);
+        Player player = await Spawn(t);
         await Press(t, "attack");
         t.Equal("attack", player.GetNode<AnimatedSprite2D>("Sprite").Animation.ToString(), "clip");
     }
@@ -127,7 +126,7 @@ public class PlayerExtraTests
     [GodotTest]
     public static async Task ARefusedDashShowsOnTheLabel(TestContext t)
     {
-        var (_, player) = await Spawn(t);
+        Player player = await Spawn(t);
         var label = new DashNotReady { Machine = player.GetNode<StateMachineNode>("StateMachine") };
         t.Scratch.AddChild(label);
         await Press(t, "dash");
@@ -140,30 +139,36 @@ public class PlayerExtraTests
     }
 
     [GodotTest]
-    public static async Task HurtboxHitsKillAndACommandRespawns(TestContext t)
+    public static async Task HurtboxHitsKillAndAFiredRespawnTeleportsBack(TestContext t)
     {
-        var (wiring, player) = await Spawn(t);
+        Player player = await Spawn(t);
         var hurtbox = player.GetNode<Area2D>("Hurtbox");
-        var attacker = new Area2D();
+        var attacker = new Area2D { Position = new Vector2(40f, 0f) };
         t.Scratch.AddChild(attacker);
         hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
-        t.Equal(("move", 3), (player.Brain.Current, player.Health), "stored until the next tick");
+        t.Equal(("move", 3), (player.Brain.Current, player.Health), "recorded until the next step");
         await t.PhysicsFrames(2);
         t.Equal(("hurt", 2), (player.Brain.Current, player.Health), "first hit");
-        hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
-        hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
-        await t.PhysicsFrames(2);
-        t.Equal("dead", player.Brain.Current, "three hits");
-        t.Equal(SendResult.Transitioned, wiring.RunCommand("respawn"), "command");
+        for (int i = 0; i < 2; i++)
+        {
+            await t.Seconds(0.9);                        // past the invulnerability
+            hurtbox.EmitSignal(Area2D.SignalName.AreaEntered, attacker);
+            await t.PhysicsFrames(2);
+        }
+        t.Equal(("dead", 0), (player.Brain.Current, player.Health), "three hits");
+        t.Check(player.Position.X < -5f, $"pushed away from the attacker (x = {player.Position.X:0})");
+        var machine = player.GetNode<StateMachineNode>("StateMachine");
+        t.Equal(SendResult.Transitioned, machine.Fire("respawn"), "a button, between steps");
         await t.PhysicsFrames(2);
         t.Equal(("move", 3), (player.Brain.Current, player.Health), "respawned");
-        t.Equal(SendResult.Unhandled, wiring.RunCommand("respwan"), "typo");
+        t.Check(player.Position.Length() < 1f, $"back at the spawn point ({player.Position})");
+        t.Equal(SendResult.Unhandled, machine.Fire("respwan"), "typo");
     }
 
     [GodotTest]
     public static async Task DebugViews(TestContext t)
     {
-        var (_, player) = await Spawn(t);
+        Player player = await Spawn(t);
         var machine = player.GetNode<StateMachineNode>("StateMachine");
         var label = new StateDebugLabel { Machine = machine };
         t.Scratch.AddChild(label);
@@ -247,28 +252,38 @@ public class FsmTelemetryTests
 
 
 SWING_TESTS = """\
+using System.Collections.Generic;
+using System.Numerics;
 using Fsm;
 using Xunit;
 
-public sealed class ComboState : State<IPlayer> { }
+public sealed class ComboState : State<PlayerModel> { }
 
 public class SwingTests
 {
     private const double Frame = 1.0 / 60.0;
 
-    private static void Run(StateMachine<IPlayer> brain, double seconds)
+    // A combo machine of its own, so the test plays PlayerCore's part: sense, tick, orders.
+    private static void Step(StateMachine<PlayerModel> brain, PlayerModel model, bool attack = false)
     {
-        for (int i = 0; i < (int)System.Math.Round(seconds / Frame); i++)
-            brain.Tick(Frame);
+        model.Sense(new PlayerInput(Vector2.Zero, attack, false), new PlayerSenses(Vector2.Zero, new List<HitInfo>()), Frame);
+        brain.Tick(Frame);
+        model.TakeOrders(Frame);
     }
 
-    private static StateMachine<IPlayer> Combo(FakePlayer player)
+    private static void Run(StateMachine<PlayerModel> brain, PlayerModel model, double seconds)
     {
-        StateMachine<IPlayer> brain = new StateMachineBuilder<IPlayer>("combo")
+        for (int i = 0; i < (int)System.Math.Round(seconds / Frame); i++)
+            Step(brain, model);
+    }
+
+    private static StateMachine<PlayerModel> Combo(PlayerModel model)
+    {
+        StateMachine<PlayerModel> brain = new StateMachineBuilder<PlayerModel>("combo")
             .Add<MoveState>()
             .Add<ComboState>(combo => combo.Add<Swing1State>().Add<Swing2State>().Add<Swing3State>().Initial<Swing1State>())
             .Initial<ComboState>()
-            .Build(player);
+            .Build(model);
         brain.Start();
         return brain;
     }
@@ -276,31 +291,31 @@ public class SwingTests
     [Fact]
     public void EachPressChainsTheNextMemberOfTheFamily()
     {
-        var player = new FakePlayer();
-        StateMachine<IPlayer> brain = Combo(player);
-        player.AttackPressed = true;
-        Run(brain, 0.3);
+        var model = new PlayerModel();
+        StateMachine<PlayerModel> brain = Combo(model);
+        Step(brain, model, attack: true);
+        Run(brain, model, 0.3);
         Assert.Equal("combo/swing2", brain.CurrentPath);
         Assert.True(brain.IsIn<ComboState>());
         Assert.False(brain.IsIn<SwingState>());
-        player.AttackPressed = true;
-        Run(brain, 0.3);
+        Step(brain, model, attack: true);
+        Run(brain, model, 0.3);
         Assert.Equal("swing3", brain.Current);
-        player.AttackPressed = true;
-        Run(brain, 0.5);
+        Step(brain, model, attack: true);
+        Run(brain, model, 0.5);
         Assert.Equal("swing1>swing2>swing3>move", brain.Log.Path());
-        Assert.False(player.HitboxOn);
+        Assert.False(model.HitboxOn);
     }
 
     [Fact]
     public void LeavingMidSwingTurnsTheHitboxOff()
     {
-        var player = new FakePlayer();
-        StateMachine<IPlayer> brain = Combo(player);
-        brain.Tick(Frame);
-        Assert.True(player.HitboxOn);
+        var model = new PlayerModel();
+        StateMachine<PlayerModel> brain = Combo(model);
+        Step(brain, model);
+        Assert.True(model.HitboxOn);
         brain.Stop();
-        Assert.False(player.HitboxOn);       // SwingState.Exit() ran
+        Assert.False(model.HitboxOn);       // SwingState.Exit() ran
     }
 }
 """
@@ -335,13 +350,13 @@ class CoreUnderXunit(DotnetExampleCase):
         files = core_files()
         files.update(player_logic())
         files["actors/player/logic/SwingStates.cs"] = csharp_snippet(RULES, "## A family of similar states")
-        files["FakePlayer.cs"] = csharp_snippet(TESTING, "## A fake actor")
         files["SwingTests.cs"] = SWING_TESTS
         self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", SWING_TESTS))
 
     def test_renamed_state_keeps_its_id(self):
         files = core_files()
-        files["IPlayer.cs"] = csharp_snippet(MD, "### 1. The context and the player states", 0)
+        files["PlayerIO.cs"] = csharp_snippet(MD, "### 1. Input, senses and orders")
+        files["PlayerModel.cs"] = csharp_snippet(MD, "### 2. The model")
         files["DashState.cs"] = csharp_snippet(RULES, "## Ids and versioning")
         files["IdTests.cs"] = textwrap.dedent("""\
             using Fsm;
@@ -350,23 +365,8 @@ class CoreUnderXunit(DotnetExampleCase):
             public class IdTests
             {
                 [Fact]
-                public void TheOverrideWins() => Assert.Equal("dodge", new StateMachineBuilder<IPlayer>("ids")
-                    .Add<DashState>().Initial<DashState>().Build(new NullPlayer()).Get<DashState>().Id);
-            }
-
-            public sealed class NullPlayer : IPlayer
-            {
-                public bool HasMoveInput => false;
-                public double DashCooldownLeft => 0;
-                public int Health => 1;
-                public bool ConsumeAttack() => false;
-                public bool ConsumeDash() => false;
-                public void Walk() { }
-                public void BeginDash() { }
-                public void DashStep() { }
-                public void EndDash() { }
-                public void SetAttackHitbox(bool on) { }
-                public void Revive() { }
+                public void TheOverrideWins() => Assert.Equal("dodge", new StateMachineBuilder<PlayerModel>("ids")
+                    .Add<DashState>().Initial<DashState>().Build(new PlayerModel()).Get<DashState>().Id);
             }
         """)
         self.run_xunit(files, expect_passed=1)
@@ -378,7 +378,7 @@ class UnitProjectTemplate(DotnetExampleCase):
     def layout(self, directory, logic_extra=""):
         files = core_files()
         files.update(player_logic())
-        files["actors/player/logic/PlayerBrain.cs"] += logic_extra
+        files["actors/player/logic/PlayerCore.cs"] += logic_extra
         files["tests/Unit/Fsm.Unit.csproj"] = asset("tests/Fsm.Unit.csproj")
         files["tests/Unit/FsmCoreTests.cs"] = asset("tests/FsmCoreTests.cs")
         for name, source in player_tests().items():
@@ -430,10 +430,8 @@ class GodotLayer(DotnetExampleCase):
         files = self.node_files()
         files.update(player_logic())
         files.update({
-            "actors/player/Player.cs": csharp_snippet(MD, "### 3. The actor hosts the machine"),
-            "actors/player/Player.Actions.cs": csharp_snippet(LAYER, "## The rest of the player"),
-            "actors/player/PlayerAnimation.cs": csharp_snippet(MD, "### 4. Signals out"),
-            "actors/player/PlayerWiring.cs": csharp_snippet(MD, "### 5. Events in"),
+            "actors/player/Player.cs": csharp_snippet(MD, "### 5. The actor: only the coupling"),
+            "actors/player/PlayerAnimation.cs": csharp_snippet(LAYER, "## Listening: the animation"),
             "actors/player/player.tscn": PLAYER_SCENE,
             "ui/DashNotReady.cs": csharp_snippet(LAYER, "## Listening without leaks"),
             "debug/MachineDump.cs": csharp_snippet(LAYER, "## Seeing the state while the game runs"),

@@ -53,7 +53,7 @@ While a transition is being applied (in a hook, a guard, a rule's condition, an 
 |---|---|
 | `Send()`, `Fire()` | queued; returns `Queued`; runs after the current step, in order |
 | `Start()`, `Stop()` | queued the same way |
-| `Tick()` | throws `InvalidOperationException`: ticking is the actor's job |
+| `Tick()` | throws `InvalidOperationException`: ticking belongs to the owner (a core's `Step()` or the node) |
 
 So no hook ever runs inside another transition, observers always see `Current == record.To`,
 and every hop of a chain is reported in order.
