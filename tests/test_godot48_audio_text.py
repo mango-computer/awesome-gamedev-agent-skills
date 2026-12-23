@@ -115,10 +115,11 @@ class Godot48AudioTextTests(unittest.TestCase):
         """Run body in an isolated project; fail on a non-zero exit or any engine error line.
 
         A failed assert stops _run but not the engine, so a watchdog quits with code 1.
+        _run starts on the first process frame, never inside a physics step.
         """
         runner = ("extends SceneTree\n\nfunc _initialize():\n"
                   f"    create_timer({timeout // 2}).timeout.connect(func(): quit(1))\n"
-                  "    call_deferred(\"_run\")\n\nfunc _run():\n"
+                  "    process_frame.connect(_run, CONNECT_ONE_SHOT)\n\nfunc _run():\n"
                   "    var H = load(\"res://helpers.gd\").new()\n    root.add_child(H)\n")
         runner += textwrap.indent(textwrap.dedent(body).strip() + "\n", "    ")
         runner += '    print("GODOT48_TEXT_COMPLETE")\n    quit(0)\n'

@@ -33,10 +33,12 @@ move_left={"deadzone": 0.2, "events": []}
 move_right={"deadzone": 0.2, "events": []}
 jump={"deadzone": 0.2, "events": []}
 """
+# _run starts on the first process frame: a deferred call lands inside a physics step whenever
+# startup takes longer than one tick (a busy CI runner).
 RUNNER = """extends SceneTree
 
 func _initialize():
-    call_deferred("_run")
+    process_frame.connect(_run, CONNECT_ONE_SHOT)
 
 func report(result) -> void:
     print("RESULT " + JSON.stringify(result))

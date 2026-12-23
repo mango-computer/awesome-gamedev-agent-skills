@@ -44,8 +44,10 @@ class Godot48CameraUiTests(unittest.TestCase):
         Returns the log and the project's files read back after the run (for .import files).
         """
         # A failed assert stops _run before quit(); the watchdog then ends the run with code 1.
+        # _run starts on the first process frame, before any _process: a deferred call lands
+        # inside a physics step whenever startup takes longer than one tick (a busy CI runner).
         runner = ("extends SceneTree\n\nfunc _initialize():\n    create_timer(30.0).timeout.connect(quit.bind(1))\n"
-                  "    call_deferred(\"_run\")\n\nfunc _run():\n")
+                  "    process_frame.connect(_run, CONNECT_ONE_SHOT)\n\nfunc _run():\n")
         runner += textwrap.indent(textwrap.dedent(body).strip() + "\n", "    ")
         runner += '    print("GODOT48_COMPLETE")\n    quit(0)\n'
         with tempfile.TemporaryDirectory() as directory:
