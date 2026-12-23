@@ -92,6 +92,8 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine) |
 | `Tick(delta)` | One tick, for `Manual` without a core of its own (a door, a menu) |
 | `Fire(name)` | Send the event registered with `Trigger(name, value)`; returns a `SendResult` |
+| `Send(in e)` | Send a typed event (a pickup's `HealFound`); a world object is used up only on `Handled` |
+| `RunStats(sheet)` | With the stats module: the sheet's changes become this node's signals (`stats-and-modifiers.md`) |
 | `Machine` | The `IStateMachine`: `Current`, `CurrentPath`, `Send()`, `Log`, `Metrics`, `Snapshot()`, `ToMermaid()` |
 | `CurrentState` | Path of the active state, read-only in the Inspector |
 | `Transitioned` | C# event with the full `TransitionRecord` (kind, in-state milliseconds); not a signal |
@@ -251,3 +253,5 @@ the last state it reached and dropped the rest of that step; read `Machine.Log` 
 - Inside `area_entered` (4.8): changing `Monitorable`, a shape's `Disabled`, adding an area or
   reparenting a body logs `ERROR:`; the same change in the next tick does not.
 - `CurrentState` updating live in the Remote tree was not checked headless.
+- `[Signal]` delegates declared in another file of a partial node class (`StateMachineNode.Stats.cs`)
+  are generated and emitted like the ones in the main file (checked on 4.8).

@@ -27,8 +27,11 @@ and releases use [semantic versioning](https://semver.org/).
   machine: a `StatSheet` of stats and pools by id (speed, gravity, health, stamina...), modifiers
   (flat, percent, multiplier, and `Decorate`, a function that wraps the value) that states own
   from `Enter()` to `Exit()` or that last a few seconds (pickups), optional features injected by
-  id (sanity with panic), metrics, a `StatsNode` that emits signals once per step and a
-  `StatsTelemetry` bridge (`fsm_modifier`, `fsm_stats`). A 3D test bench (a player with two
+  id (sanity with panic), metrics, and a `StatsTelemetry` bridge (`fsm_modifier`, `fsm_stats`).
+  The machine's node is the hub: with the module, a partial part of `StateMachineNode` emits the
+  stats signals once per step beside `StateChanged`, and world objects are triggers that
+  `Send()` events to it (a pickup is used up only if a state handled it; a root "alive" state
+  takes them and a dead actor picks nothing up). A 3D test bench (a player with two
   machines, abilities, weapons and stats; an enemy put to sleep by injecting a state) shaped it: hits
   recorded by physics callbacks are handed to the next step, one-off orders given between steps
   wait until a step hands them out, a family of states is one class under several ids, a state

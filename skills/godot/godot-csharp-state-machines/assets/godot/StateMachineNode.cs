@@ -79,9 +79,28 @@ public partial class StateMachineNode : Node, ITransitionObserver
 
     public override void _Ready() => UpdateProcessing();
 
-    public override void _EnterTree() => Machine?.Observe(this);
+    public override void _EnterTree()
+    {
+        Machine?.Observe(this);
+        OnEnterTreeExtension();
+    }
 
-    public override void _ExitTree() => Machine?.Unobserve(this);
+    public override void _ExitTree()
+    {
+        Machine?.Unobserve(this);
+        OnExitTreeExtension();
+    }
+
+    /// <summary>
+    /// Sends a typed event to the machine: world objects use this as triggers (a pickup sends
+    /// HealFound and is consumed only if a state handled it).
+    /// </summary>
+    public SendResult Send<TEvent>(in TEvent e) where TEvent : struct => Machine?.Send(in e) ?? SendResult.Ignored;
+
+    // Extension points for optional parts in other files of this partial class (the stats module).
+    partial void OnEnterTreeExtension();
+
+    partial void OnExitTreeExtension();
 
     public override void _PhysicsProcess(double delta) => Machine?.Tick(delta);
 

@@ -421,9 +421,9 @@ check, "if dashing, ignore the hit") belongs in the model, where xUnit can test 
 
 ### 6. Signals out
 
-Listeners `Connect()` to the node's `StateChanged` (play the clip named like the state) or
-`TransitionBlocked` (say "Dash not ready" on `cooldown`); editor signals and data commands call
-`Fire("respawn")`. `references/godot-layer.md` has the listeners and the editor connection.
+The node is the hub. Listeners `Connect()` to `StateChanged` (play the clip named like the state)
+or `TransitionBlocked` (say "Dash not ready"); triggers call `Fire("respawn")` or `Send(new HealFound(2))`,
+and a pickup is used up only if a state handled it. `godot-layer.md` and `stats-and-modifiers.md` show both.
 
 ### 7. Unit test of the whole player, without the engine
 

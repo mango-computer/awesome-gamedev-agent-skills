@@ -1,7 +1,8 @@
-// godot-csharp-state-machines stats v1 (Godot 4.8 .NET). Needs StatsNode.cs and the Telemetry
+// godot-csharp-state-machines stats v1 (Godot 4.8 .NET). Needs StateMachineNode.Stats.cs and the Telemetry
 // autoload of the godot-telemetry skill; copy it only into projects that use both.
 using System;
 using System.Linq;
+using Fsm;
 using Godot;
 using GodotDictionary = Godot.Collections.Dictionary;
 
@@ -11,14 +12,14 @@ namespace GameStats;
 /// Records a stat sheet through godot-telemetry. fsm_modifier (detail 2, verbose) has one line per
 /// modifier added or removed; fsm_stats (detail 1) sums up, when this node leaves the tree, how
 /// often and how long each modifier was in effect and how low each pool got. Add it as a child of
-/// a StatsNode.
+/// the StateMachineNode that RunStats() was called on.
 /// </summary>
 public partial class StatsTelemetry : Node
 {
-    /// <summary>The sheet to record. Empty means this node's parent.</summary>
-    [Export] public StatsNode Stats { get; set; }
+    /// <summary>The machine node whose stats to record. Empty means this node's parent.</summary>
+    [Export] public StateMachineNode Machine { get; set; }
 
-    /// <summary>Who the stats belong to, in the events ("player"). Empty: the StatsNode's parent's name.</summary>
+    /// <summary>Who the stats belong to, in the events ("player"). Empty: the machine node's parent's name.</summary>
     [Export] public string Actor { get; set; } = "";
 
     /// <summary>One fsm_modifier line per change. Several a second while running: playtest builds only.</summary>
@@ -28,24 +29,24 @@ public partial class StatsTelemetry : Node
 
     public override void _EnterTree()
     {
-        Stats ??= GetParent() as StatsNode;
-        if (Stats == null)
+        Machine ??= GetParent() as StateMachineNode;
+        if (Machine == null)
         {
-            GD.PushWarning($"{GetPath()}: add StatsTelemetry under a StatsNode, or set Stats");
+            GD.PushWarning($"{GetPath()}: add StatsTelemetry under a StateMachineNode, or set Machine");
             return;
         }
         if (string.IsNullOrEmpty(Actor))
-            Actor = Stats.GetParent()?.Name.ToString().ToLowerInvariant() ?? "";
-        Stats.Added += OnAdded;
-        Stats.Removed += OnRemoved;
+            Actor = Machine.GetParent()?.Name.ToString().ToLowerInvariant() ?? "";
+        Machine.StatModifierAdded += OnAdded;
+        Machine.StatModifierRemoved += OnRemoved;
     }
 
     public override void _ExitTree()
     {
-        if (Stats == null)
+        if (Machine == null)
             return;
-        Stats.Added -= OnAdded;                  // plain C# events: unsubscribe by hand
-        Stats.Removed -= OnRemoved;
+        Machine.StatModifierAdded -= OnAdded;    // plain C# events: unsubscribe by hand
+        Machine.StatModifierRemoved -= OnRemoved;
         WriteSummary();
     }
 
@@ -73,20 +74,21 @@ public partial class StatsTelemetry : Node
 
     private void WriteSummary()
     {
-        if (!Summary || Stats.Sheet == null)
+        if (!Summary || Machine.Stats == null)
             return;
-        StatMetrics metrics = Stats.Sheet.Metrics;
+        StatSheet sheet = Machine.Stats;
+        StatMetrics metrics = sheet.Metrics;
         var modifiers = new GodotDictionary();
         foreach (string id in metrics.Modifiers.OrderBy(id => id))
             modifiers[id] = new GodotDictionary { ["applied"] = metrics.Applied(id), ["ms"] = Ms(metrics.Seconds(id)) };
         var pools = new GodotDictionary();
-        foreach (string pool in Stats.Sheet.Pools.OrderBy(id => id))
+        foreach (string pool in sheet.Pools.OrderBy(id => id))
         {
             pools[pool] = new GodotDictionary
             {
                 ["lowest"] = metrics.Lowest(pool),
                 ["emptied"] = metrics.Emptied(pool),
-                ["end"] = Stats.Sheet.Current(pool),
+                ["end"] = sheet.Current(pool),
             };
         }
         Telemetry.Instance?.Track("fsm_stats", new GodotDictionary

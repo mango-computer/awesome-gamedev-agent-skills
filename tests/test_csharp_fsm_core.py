@@ -334,6 +334,7 @@ STATS_NODE_TESTS = """\
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using Fsm;
 using GameStats;
 using Godot;
 
@@ -346,19 +347,19 @@ public class StatsNodeTests
         sheet.Add("speed", 4.5f, min: 0f);
         sheet.AddPool("stamina", 100f);
         sheet.Flush();
-        var node = new StatsNode { Name = "Stats" };
+        var node = new StateMachineNode { Name = "StateMachine", Mode = TickMode.Manual };
         var actor = new Node { Name = "Runner" };
         actor.AddChild(node);
         node.AddChild(new StatsTelemetry { Modifiers = true });
         t.Scratch.AddChild(actor);
-        node.Run(sheet);
+        node.RunStats(sheet);
         var seen = new List<string>();
-        node.Connect(StatsNode.SignalName.ModifierAdded,
+        node.Connect(StateMachineNode.SignalName.ModifierAdded,
             Callable.From<StringName, StringName, double>((id, stat, seconds) => seen.Add($"added {id} {seconds}")));
-        node.Connect(StatsNode.SignalName.ModifierRemoved,
+        node.Connect(StateMachineNode.SignalName.ModifierRemoved,
             Callable.From<StringName, StringName, StringName>((id, stat, reason) => seen.Add($"removed {id} {reason}")));
-        node.Connect(StatsNode.SignalName.StatChanged, Callable.From<StringName, float>((stat, value) => seen.Add($"stat {stat} {value}")));
-        node.Connect(StatsNode.SignalName.PoolChanged,
+        node.Connect(StateMachineNode.SignalName.StatChanged, Callable.From<StringName, float>((stat, value) => seen.Add($"stat {stat} {value}")));
+        node.Connect(StateMachineNode.SignalName.PoolChanged,
             Callable.From<StringName, float, float>((pool, current, max) => seen.Add($"pool {pool} {current}/{max}")));
         sheet.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 1f, Seconds: 0.5, Source: "pickup", Label: "Speed"));
         sheet.Drain("stamina", 10f);
@@ -428,6 +429,12 @@ class CoreUnderXunit(DotnetExampleCase):
             source = path.read_text(encoding="utf-8")
             self.assertNotRegex(source, r"(?m)^\s*using Godot", path.name)
             self.assertTrue(source.startswith("// godot-csharp-state-machines stats v1."), path.name)
+
+    def test_hero_triggers_example(self):
+        files = core_files()
+        files["actors/hero/logic/Hero.cs"] = csharp_snippet(STATS, "## Objects as triggers", index=0)
+        files["HeroTests.cs"] = csharp_snippet(STATS, "## Objects as triggers", index=1)
+        self.run_xunit(files, expect_passed=1)
 
     def test_runner_stats_example(self):
         files = core_files()
@@ -537,8 +544,10 @@ class GodotLayer(DotnetExampleCase):
         self.assertRegex(log, r"(?m)^\s*ERROR:.*machine 'lamp' stopped a transition loop")
 
     def test_stats_node_signals_and_telemetry(self):
-        files = stats_files()
-        files.update(stats_godot_files("StatsNode.cs", "StatsTelemetry.cs"))
+        files = core_files()
+        files.update(stats_files())
+        files.update(godot_files("StateMachineNode.cs"))
+        files.update(stats_godot_files("StateMachineNode.Stats.cs", "StatsTelemetry.cs"))
         for name in ("Telemetry.cs", "TelemetryFrameStats.cs", "TelemetryErrorLogger.cs"):
             files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
         settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
