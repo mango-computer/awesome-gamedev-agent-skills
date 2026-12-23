@@ -56,7 +56,8 @@ or a `Push()`, with a `Priority()` (default 0) and a `Because()` cause for the r
 
 ## One Tick()
 
-1. Add `dt` to the machine clock and to `TimeInState` of every active state (not suspended ones).
+1. Refuse a `dt` that is negative, NaN or infinite (`ArgumentOutOfRangeException`). Add `dt` to
+   the machine clock and to `TimeInState` of every active state (not suspended ones).
 2. The `When()` entries, in priority order, as above. A transition there ends the decision.
 3. If no entry transitioned, tick the active states from the outermost to the innermost. The
    first one that returns `To`, `Done`, `Restart`, `Push` or `Pop` decides; the states inside it
@@ -131,7 +132,9 @@ earlier push suspended).
   enters the target. `Pop()` exits the pushed states and resumes the suspended ones outermost
   first (`Resume()`, no `Enter()`).
 - Moving between states inside the pushed part keeps the stack: a pushed pause menu can go from
-  Main to Options and still pop back to the game.
+  Main to Options and still pop back to the game. So does entering the pushed state again:
+  `Restart()` from it, or `To()` its pushed composite itself. A second hit that restarts Hurt
+  still pops back to Attack.
 - Leaving the pushed part any other way drops the push, and the suspended states exit (innermost
   first) before the target is entered: death while Hurt is pushed over Attack runs
   `AttackState.Exit()`. `Stop()` exits suspended states too.
@@ -142,6 +145,9 @@ earlier push suspended).
   suspended states. The boss's `StunnedState` in `migration.md` does this.
 - The stack holds 4 pushes by default (`maxStack` in the constructor). One more drops the oldest,
   with its `Exit()` calls, and counts it in `Metrics.StackDrops`.
+- A suspended state gets `Suspend()`, not `Exit()`, so it must undo in `Suspend()` whatever must
+  not stay on while it waits. An enemy stunned in the middle of its strike otherwise keeps the
+  strike's hitbox active for the whole stun.
 
 ## Adding and removing while it runs
 
@@ -152,8 +158,11 @@ earlier push suspended).
   leaves it for its parent's initial state (the machine's initial one at the top level) with a
   normal `Change` record, cause `removed`, so every `Exit()` runs. If it is only suspended under a
   push, that frame's states exit and a `Removed` record is logged (the node emits their
-  `StateExited` and no `StateChanged`). The instances can be added again; their `Entries()` are
-  read again.
+  `StateExited` and no `StateChanged`). A state with pushes both above and below it (d1 waiting
+  under d2, d2 waiting under p) ends every push it was part of. The instances can be added again;
+  their `Entries()` are read again.
+- The state is taken out before the events its removal queued (from an `Exit()` or `Enter()`)
+  run, so none of them can enter it again.
 - `Remove()` refuses an initial state (make another one `initial: true`, or remove the parent) and
   a state that another state enters from (remove that one first). It returns false for an id the
   machine does not have.
@@ -167,13 +176,29 @@ queued by hooks or listeners. Reaching the limit records `LoopAborted`, drops th
 queue, emits `TransitionBlocked(..., "loop")` and an error from the node. The machine keeps its
 last state and keeps working: the next step starts with a fresh count.
 
+A step also runs at most 8 × `maxChain` queued requests (128 by default). Without that cap, a
+listener that answers every refusal with another send would freeze the game in one `Send()`,
+because a refusal is not a transition and never reaches the first limit. Past the cap the rest of
+the queue is dropped and a `LoopAborted` record with an empty `To` is logged.
+
 ## Exceptions
 
-An exception in a hook, a guard, an entry's condition or a handler propagates out of `Tick()`,
-`Send()` or `Start()`; the machine does not catch it. There is no rollback: if `Enter()` throws,
-the new state is already current and the later hooks of that transition did not run. The machine
-stays usable for the next step. Inside Godot the exception surfaces as an `ERROR:` with its stack
-trace, which the CI log scan catches.
+An exception from a state or a listener does not cut a step short, because a transition stopped
+half-way would leave the machine broken: an `Exit()` that threw would leave no active state, and
+neither `Stop()` nor `Start()` could recover it. The machine keeps the first exception and
+finishes the step, then throws it again from `Tick()`, `Send()`, `Start()`, `Stop()` or
+`Remove()` with its original stack trace. Finishing the step means:
+
+- A hook that throws (`Enter()`, `Exit()`, `Suspend()`, `Resume()`) does not stop the
+  transition. The other hooks still run, the path and the stack are completed, and the observers
+  hear the record.
+- A decision that throws (`Tick()`, a handler, a guard, an entry's condition) ends that decision.
+- A listener that throws does not silence the other listeners.
+- The events queued so far still run.
+
+There is no rollback: if `Enter()` throws, the new state is current and its initial children were
+entered. Later exceptions of the same step are dropped, so fix the first one. Inside Godot the
+exception surfaces as an `ERROR:` with its stack trace, which the CI log scan catches.
 
 ## Ids
 

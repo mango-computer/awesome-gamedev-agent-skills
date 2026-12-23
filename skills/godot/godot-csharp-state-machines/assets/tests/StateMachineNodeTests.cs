@@ -71,6 +71,31 @@ public class StateMachineNodeTests
     }
 
     [GodotTest]
+    public static void SignalHandlersReadTheNewCurrentState(TestContext t)
+    {
+        var node = new StateMachineNode();
+        t.Scratch.AddChild(node);
+        var seen = new System.Collections.Generic.List<string>();
+        node.StateEntered += state => seen.Add($"{state}:{node.CurrentState}");
+        node.StateExited += state => seen.Add($"-{state}:{node.CurrentState}");
+        node.Run(LampStates.Compose(new Lamp()));
+        node.Fire("toggle");
+        t.Equal("off:off | -off:lit/glow | lit:lit/glow | glow:lit/glow", string.Join(" | ", seen), "inside the handlers");
+    }
+
+    [GodotTest]
+    public static async Task AModeSetOutsideTheTreeHoldsWhenTheNodeComesBack(TestContext t)
+    {
+        var (node, machine) = Host(t);
+        node.Fire("toggle");
+        t.Scratch.RemoveChild(node);
+        node.Mode = TickMode.Manual;
+        t.Scratch.AddChild(node);
+        await t.PhysicsFrames(30);
+        t.Equal("glow", machine.Current, "a manual machine waits for its actor");
+    }
+
+    [GodotTest]
     public static async Task PhysicsModeTicksTheMachine(TestContext t)
     {
         var (node, machine) = Host(t);

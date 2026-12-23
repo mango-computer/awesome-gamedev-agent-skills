@@ -89,13 +89,13 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | Member | Use |
 |---|---|
 | `Run(machine)` | Observe the machine and start it (once, from the actor's `_Ready()`) |
-| `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine) |
+| `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine); can change at any time, also while the node is out of the tree |
 | `Tick(delta)` | One tick, for `Manual` without a core of its own (a door, a menu) |
 | `Fire(name)` | Send the event registered with `Trigger(name, value)`; returns a `SendResult` |
 | `Send(in e)` | Send a typed event (a pickup's `HealFound`); a world object is used up only on `Handled` |
 | `RunStats(sheet)` | With the stats module: the sheet's changes become this node's signals (`stats-and-modifiers.md`) |
 | `Machine` | The `IStateMachine`: `Current`, `CurrentPath`, `Send()`, `Log`, `Metrics`, `Snapshot()`, `ToMermaid()` |
-| `CurrentState` | Path of the active state, read-only in the Inspector |
+| `CurrentState` | Path of the active state, read-only in the Inspector; already the new path inside `StateEntered` and `StateExited` handlers |
 | `Transitioned` | C# event with the full `TransitionRecord` (kind, in-state milliseconds); not a signal |
 
 ## Signal timing and payloads
@@ -225,9 +225,12 @@ autoload, and add it as a child of the `StateMachineNode`. Events use the `fsm_`
 ## A loop in the log
 
 `ERROR: ... machine 'player' stopped a transition loop at a -> b` means one step tried more than
-16 transitions (`Limits(maxChain: ...)`). Typical causes: a listener that sends an event on every
-`StateChanged`, or two event handlers that hand the same event back and forth. The machine kept
-the last state it reached and dropped the rest of that step; read `Machine.Log` for the chain.
+16 transitions (`maxChain` in the machine's constructor). Typical causes: a listener that sends an
+event on every `StateChanged`, or two event handlers that hand the same event back and forth. The
+machine kept the last state it reached and dropped the rest of that step; read `Machine.Log` for
+the chain. `stopped a transition loop at a -> ` with nothing after the arrow is the other limit:
+a listener that answers every `TransitionBlocked` with another send, cut after 8 × `maxChain`
+queued requests.
 
 ## Gotchas of the node
 

@@ -20,6 +20,9 @@ public sealed class Probe
     public bool Stunned;
     public string Seen;
     public Action<string> OnEnter;
+    public Action<string> OnExit;
+    public Action<string> OnSuspend;
+    public Action<string> OnResume;
 
     public string Hooks => string.Join(", ", Calls);
 }
@@ -48,11 +51,23 @@ public class Scripted : State<Probe>, IHandles<Poke>
         Ctx.OnEnter?.Invoke(Id);
     }
 
-    public override void Exit(in TransitionRecord t) => Ctx.Calls.Add("exit " + Id);
+    public override void Exit(in TransitionRecord t)
+    {
+        Ctx.Calls.Add("exit " + Id);
+        Ctx.OnExit?.Invoke(Id);
+    }
 
-    public override void Suspend() => Ctx.Calls.Add("suspend " + Id);
+    public override void Suspend()
+    {
+        Ctx.Calls.Add("suspend " + Id);
+        Ctx.OnSuspend?.Invoke(Id);
+    }
 
-    public override void Resume() => Ctx.Calls.Add("resume " + Id);
+    public override void Resume()
+    {
+        Ctx.Calls.Add("resume " + Id);
+        Ctx.OnResume?.Invoke(Id);
+    }
 
     public override Next Tick(double dt)
     {
@@ -182,9 +197,11 @@ public class FsmCoreTests
             enter.FromAny();                                     // neither When() nor On<T>()
             enter.FromAny().When(probe => true).On<Hurt>();      // both
             enter.From().When(null);
+            enter.From("b", null).When(probe => true);
             enter.Guard(probe => true, "");
         })));
-        Assert.Equal(5, errors.Count);
+        Assert.Equal(6, errors.Count);
+        Assert.Contains("\"a\": From(): a state id is empty", errors);
         Assert.Contains("\"a\": an entry needs When() or On<T>()", errors);
         Assert.Contains("\"a\": an entry takes When() or On<T>(), not both", errors);
         Assert.Contains("\"a\": When(): the condition is null", errors);
@@ -348,6 +365,16 @@ public class FsmCoreTests
         m.Tick(0.1);
         Assert.Equal(new[] { "c", "c1" }, p.Ticks);
         Assert.Equal("c1", m.Current);
+    }
+
+    [Fact]
+    public void TickRefusesATimeThatIsNotAFiniteNumber()
+    {
+        var (m, _) = Run();
+        Assert.Throws<ArgumentOutOfRangeException>(() => m.Tick(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => m.Tick(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => m.Tick(-0.1));
+        Assert.Equal(0.0, m.Clock);
     }
 
     [Fact]
@@ -517,6 +544,124 @@ public class FsmCoreTests
         Assert.Equal("b", m.Current);                    // no rollback
         p.OnEnter = null;
         Assert.Equal(SendResult.Transitioned, Go(m, "to:a"));
+    }
+
+    [Fact]
+    public void AnExceptionInEnterStillEntersTheInitialChildren()
+    {
+        var (m, p) = Run();
+        p.OnEnter = id =>
+        {
+            if (id == "c")
+                throw new InvalidOperationException("boom in c");
+        };
+        Assert.Throws<InvalidOperationException>(() => Go(m, "to:c"));
+        Assert.Equal("c/c1", m.CurrentPath);
+    }
+
+    [Fact]
+    public void AnExceptionInExitStillFinishesTheTransitionThenPropagates()
+    {
+        var (m, p) = Run();
+        var observer = new Recorder();
+        m.Observe(observer);
+        p.OnExit = id => throw new InvalidOperationException("boom in " + id);
+        Assert.Equal("boom in a", Assert.Throws<InvalidOperationException>(() => Go(m, "to:c")).Message);
+        Assert.Equal("c/c1", m.CurrentPath);
+        Assert.Equal(new[] { "exited a", "entered c", "entered c1", "transition a>c1 Change poke" }, observer.Lines);
+        p.OnExit = null;
+        m.Stop();
+        Assert.False(m.Running);
+        m.Start();
+        Assert.Equal("a", m.Current);
+    }
+
+    [Fact]
+    public void AnExceptionInSuspendOrResumeKeepsTheStackWhole()
+    {
+        var (m, p) = Run(at: "c21");
+        p.OnSuspend = id =>
+        {
+            if (id == "c2")
+                throw new InvalidOperationException("suspend " + id);
+        };
+        Assert.Equal("suspend c2", Assert.Throws<InvalidOperationException>(() => Go(m, "push:p")).Message);
+        Assert.Equal("suspend c21, suspend c2, suspend c, enter p", p.Hooks);
+        Assert.Equal(("p", 1), (m.Current, m.StackDepth));
+        p.OnSuspend = null;
+        p.OnResume = id => throw new InvalidOperationException("resume " + id);
+        Assert.Equal("resume c", Assert.Throws<InvalidOperationException>(() => Go(m, "pop")).Message);
+        Assert.Equal(("c/c2/c21", 0), (m.CurrentPath, m.StackDepth));
+        p.OnResume = null;
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:d"));
+    }
+
+    [Fact]
+    public void WhatAFailedHookSentStillRunsInItsOwnStep()
+    {
+        var (m, p) = Run();
+        p.OnEnter = id =>
+        {
+            if (id != "b")
+                return;
+            m.Send(new Poke("b", "to:q"));
+            throw new InvalidOperationException("boom in b");
+        };
+        Assert.Throws<InvalidOperationException>(() => Go(m, "to:b"));
+        Assert.Equal("q1", m.Current);                   // the step finished, its queue included
+        p.OnEnter = null;
+        m.Tick(0.1);
+        Assert.Equal("q1", m.Current);                   // nothing was left for the next step
+    }
+
+    [Fact]
+    public void AThrowingListenerDoesNotSilenceTheOthersOrLeakIntoTheNextStep()
+    {
+        var (m, _) = Run();
+        var loud = new Recorder { Then = () => throw new InvalidOperationException("listener") };
+        var quiet = new Recorder();
+        m.Observe(loud);
+        m.Observe(quiet);
+        Assert.Throws<InvalidOperationException>(() => Go(m, "to:b"));
+        Assert.Equal(new[] { "exited a", "entered b", "transition a>b Change poke" }, quiet.Lines);
+        m.Unobserve(loud);
+        quiet.Lines.Clear();
+        Go(m, "to:a");
+        Assert.Equal(new[] { "exited b", "entered a", "transition b>a Change poke" }, quiet.Lines);
+    }
+
+    [Fact]
+    public void AListenerThatLeavesDuringAStepDoesNotMakeTheNextOneMissIt()
+    {
+        var (m, _) = Run();
+        var leaving = new Recorder();
+        var staying = new Recorder();
+        leaving.Then = () => m.Unobserve(leaving);       // a node freed by a signal handler
+        m.Observe(leaving);
+        m.Observe(staying);
+        Go(m, "to:b");
+        Assert.Equal(new[] { "exited a", "entered b", "transition a>b Change poke" }, staying.Lines);
+        Assert.Equal(3, leaving.Lines.Count);
+    }
+
+    [Fact]
+    public void AListenerThatRetriesForeverIsCut()
+    {
+        var (m, _) = Run();
+        int retries = 0;
+        m.Transitioned += r =>
+        {
+            if (r.Kind == TransitionKind.Blocked)
+            {
+                retries++;
+                m.Send(new Poke(m.Current, "to:nowhere"));
+            }
+        };
+        Assert.Equal(SendResult.Blocked, Go(m, "to:nowhere"));
+        Assert.InRange(retries, 2, 16 * 8 + 1);
+        Assert.Equal(1, m.Metrics.Loops);
+        Assert.Equal(TransitionKind.LoopAborted, m.Log[m.Log.Count - 1].Kind);
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:b"));
     }
 
     // --- Guards and entries -------------------------------------------------------------------
@@ -728,6 +873,25 @@ public class FsmCoreTests
     }
 
     [Fact]
+    public void RestartingThePushedStateKeepsWhatItSuspended()
+    {
+        var (m, p) = Run(at: "b");
+        Go(m, "push:p");
+        p.Calls.Clear();
+        m.Send(new Poke("p", "restart"));                // a second hit restarts Hurt over Attack
+        Assert.Equal("exit p, enter p", p.Hooks);
+        Assert.Equal(1, m.StackDepth);
+        p.Calls.Clear();
+        Go(m, "pop");
+        Assert.Equal("exit p, resume b", p.Hooks);
+        Go(m, "push:q");
+        m.Send(new Poke("q1", "to:q"));                  // To() the pushed composite itself
+        Assert.Equal(("q1", 1), (m.Current, m.StackDepth));
+        Go(m, "pop");
+        Assert.Equal("b", m.Current);
+    }
+
+    [Fact]
     public void AnEntryCanPushAndStopExitsSuspendedStates()
     {
         var (m, p) = Run(at: "b", entries: new()
@@ -806,7 +970,52 @@ public class FsmCoreTests
         Assert.Equal("exit b", p.Hooks);
         Assert.Equal((0, "p"), (m.StackDepth, m.Current));
         Assert.Equal(new[] { "exited b", "transition b>p Removed removed" }, observer.Lines);
+        Assert.Equal("b>p", m.Log.Path());               // a removal moves nobody
         Assert.Equal(SendResult.Blocked, Go(m, "pop"));
+    }
+
+    [Fact]
+    public void RemovingAStateWithPushesAboveAndBelowExitsEveryFrameItHeld()
+    {
+        // d1 waits under d2 (a push inside d), d2 waits under p: removing d2 ends both pushes.
+        var (m, p) = Run(at: "d");
+        m.Send(new Poke("d1", "push:d2"));
+        m.Send(new Poke("d2", "push:p"));
+        p.Calls.Clear();
+        Assert.True(m.Remove("d2"));
+        Assert.Equal("exit d2, exit d1, exit d", p.Hooks);
+        Assert.Equal(("p", 0), (m.Current, m.StackDepth));
+
+        // The same with q pushed over p: only that push is left.
+        (m, p) = Run(at: "d");
+        m.Send(new Poke("d1", "push:d2"));
+        m.Send(new Poke("d2", "push:p"));
+        m.Send(new Poke("p", "push:q"));
+        p.Calls.Clear();
+        Assert.True(m.Remove("d2"));
+        Assert.Equal("exit d2, exit d1, exit d", p.Hooks);
+        Assert.Equal(1, m.StackDepth);
+        Go(m, "pop");
+        Assert.Equal(("p", 0), (m.Current, m.StackDepth));
+        Assert.False(m.IsIn("d"));
+        Assert.Equal(SendResult.Blocked, Go(m, "pop"));
+    }
+
+    [Fact]
+    public void ARemovedStateCannotBeEnteredAgainByWhatItsRemovalSent()
+    {
+        var (m, p) = Run(entries: new() { ["p"] = enter => enter.FromAny().On<Hurt>() });
+        Go(m, "to:p");
+        p.OnEnter = id =>
+        {
+            if (id == "a")
+                m.Send(new Hurt(1));
+        };
+        Assert.True(m.Remove("p"));
+        Assert.Equal("a", m.Current);
+        Assert.False(m.Has("p"));
+        p.OnEnter = null;
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:b"));
     }
 
     [Fact]
@@ -848,7 +1057,13 @@ public class FsmCoreTests
 
         public void OnEntered(string state) => Lines.Add("entered " + state);
 
-        public void OnTransition(in TransitionRecord r) => Lines.Add($"transition {r.From}>{r.To} {r.Kind} {r.Cause}");
+        public Action Then;
+
+        public void OnTransition(in TransitionRecord r)
+        {
+            Lines.Add($"transition {r.From}>{r.To} {r.Kind} {r.Cause}");
+            Then?.Invoke();
+        }
     }
 
     [Fact]

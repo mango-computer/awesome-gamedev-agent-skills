@@ -45,8 +45,7 @@ public partial class StateMachineNode : Node, ITransitionObserver
         set
         {
             _mode = value;
-            if (IsInsideTree())
-                UpdateProcessing();
+            UpdateProcessing();                      // outside the tree too: the flags wait for it to come back
         }
     }
 
@@ -112,9 +111,19 @@ public partial class StateMachineNode : Node, ITransitionObserver
             property["usage"] = (int)(PropertyUsageFlags.Editor | PropertyUsageFlags.ReadOnly);   // shown, never saved
     }
 
-    void ITransitionObserver.OnExited(string state) => EmitSignalStateExited(Cached(state));
+    // The step has finished when observers hear it, so CurrentState is already the new path for
+    // the handlers of state_exited and state_entered.
+    void ITransitionObserver.OnExited(string state)
+    {
+        CurrentState = Machine?.CurrentPath ?? "";
+        EmitSignalStateExited(Cached(state));
+    }
 
-    void ITransitionObserver.OnEntered(string state) => EmitSignalStateEntered(Cached(state));
+    void ITransitionObserver.OnEntered(string state)
+    {
+        CurrentState = Machine?.CurrentPath ?? "";
+        EmitSignalStateEntered(Cached(state));
+    }
 
     void ITransitionObserver.OnTransition(in TransitionRecord record)
     {

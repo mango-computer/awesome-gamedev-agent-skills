@@ -36,7 +36,13 @@ and releases use [semantic versioning](https://semver.org/).
   recorded by physics callbacks are handed to the next step, one-off orders given between steps
   wait until a step hands them out, a family of states is one class under several ids, a state
   that arrives pushed or not leaves the matching way, and a buffered press is consumed only when
-  its transition will be tried.
+  its transition will be tried. A review for production made the core hold together when a state
+  or a listener throws: the step finishes (the remaining hooks, the stack, the listeners, the
+  queue) and then the first exception is thrown again. It also fixed these cases:
+  - Restarting a pushed state keeps its push.
+  - Removing a state with pushes above and below it ends every one of those pushes.
+  - A listener that retries every refusal is cut after a bounded number of queued requests,
+    instead of freezing the game.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

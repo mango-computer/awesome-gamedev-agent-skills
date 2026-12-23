@@ -61,7 +61,8 @@ public sealed class TransitionLog
 
     /// <summary>
     /// The states visited, joined with '>': "move>attack>attack>move". Starts with the state the
-    /// first kept record left (unless it is a Start); Blocked, LoopAborted and Stop records add nothing.
+    /// first kept record left (unless it is a Start); Blocked, LoopAborted, Stop and Removed records
+    /// add nothing.
     /// </summary>
     public string Path()
     {
@@ -69,7 +70,8 @@ public sealed class TransitionLog
         for (int i = 0; i < Count; i++)
         {
             TransitionRecord record = this[i];
-            if (record.Kind is TransitionKind.Blocked or TransitionKind.LoopAborted or TransitionKind.Stop)
+            if (record.Kind is TransitionKind.Blocked or TransitionKind.LoopAborted or TransitionKind.Stop
+                or TransitionKind.Removed)
                 continue;
             if (text.Length == 0 && record.Kind != TransitionKind.Start && record.From.Length > 0)
                 text.Append(record.From);

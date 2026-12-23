@@ -26,6 +26,8 @@ public sealed class StateEntries<TContext> where TContext : class
     {
         if (states == null || states.Length == 0)
             Problems.Add("From() needs at least one state id; use FromAny() for every state");
+        else if (Array.Exists(states, string.IsNullOrWhiteSpace))
+            Problems.Add("From(): a state id is empty");
         var rule = new EntryRule<TContext> { Sources = states is { Length: > 0 } ? states : null };
         Rules.Add(rule);
         return new Entry<TContext>(rule, Problems);
