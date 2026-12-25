@@ -88,7 +88,9 @@ and releases use [semantic versioning](https://semver.org/).
   there without calling `Enter()`, so nothing is spent twice; `StateMachineNode.Run(machine,
   snapshot)` lets listeners hear the restored states. `StatSheet.Snapshot()` and `Restore()` bring
   back bases, pools and modifiers with their time left (a function decorator through a factory).
-  All of it serializes with `System.Text.Json`.
+  All of it serializes with `System.Text.Json`. `Received` reports every event that reaches a
+  machine from outside a step, so a recorder can write down what enters an actor's logic and a
+  replay can play a crash again in a unit test.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

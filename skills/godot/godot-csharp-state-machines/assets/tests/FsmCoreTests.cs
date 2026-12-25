@@ -1434,6 +1434,24 @@ public class FsmCoreTests
         Assert.Throws<InvalidOperationException>(() => other.Start(saved));   // running: stop it first
     }
 
+    [Fact]
+    public void AnEventFromOutsideAStepIsReportedOnceWithItsTriggerAndResult()
+    {
+        var (m, p) = Run(setup: machine => machine.Trigger("poke_b", new Poke("a", "to:b")));
+        var heard = new List<string>();
+        m.Received = (e, trigger, result) => heard.Add($"{e} {trigger ?? "-"} {result}");
+        p.OnEnter = id =>
+        {
+            if (id == "b")
+                m.Send(new Poke("b", "to:c"));           // sent during a step: a replay makes it again
+        };
+        Assert.True(m.HasTrigger("poke_b") && !m.HasTrigger("ghost"));
+        m.Fire("poke_b");
+        m.Send(new Hurt(1));                             // nobody takes it
+        Assert.Equal(new[] { "Poke { At = a, Command = to:b } poke_b Transitioned", "Hurt { Damage = 1 } - Unhandled" }, heard);
+        Assert.Equal("c/c1", m.CurrentPath);             // the queued one still ran
+    }
+
     // --- Time ---------------------------------------------------------------------------------
 
     private sealed class TimedState : State<Probe>

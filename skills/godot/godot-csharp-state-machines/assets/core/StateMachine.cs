@@ -501,6 +501,18 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     /// </summary>
     public SendResult Send<TEvent>(in TEvent e) where TEvent : struct => SendAs(in e, EventId<TEvent>.Value);
 
+    /// <summary>
+    /// Told about every event that reaches the machine from outside a step (Send() or Fire() between
+    /// steps, or from a listener after one) once it was delivered: the event, the trigger name if it
+    /// came by Fire() (null for Send()) and the result. A recorder writes them down to replay a
+    /// session. Events sent during a step (by a state or a handler) are not reported: a replay
+    /// makes them again. Null costs nothing; set, each reported event is boxed once.
+    /// </summary>
+    public Action<object, string, SendResult> Received { get; set; }
+
+    /// <summary>True when Trigger(name) registered an event under this name.</summary>
+    public bool HasTrigger(string name) => name != null && _triggers.ContainsKey(name);
+
     /// <summary>Sends the event registered with Trigger(name); an unknown name is Unhandled.</summary>
     public SendResult Fire(string trigger)
     {
@@ -536,6 +548,17 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         finally
         {
             _draining = false;
+        }
+        if (Received is { } received)
+        {
+            try
+            {
+                received(e, cause == EventId<TEvent>.Value ? null : cause, result);   // before a fault rethrows: a crash dump has it
+            }
+            catch (Exception error)
+            {
+                Fault(error);
+            }
         }
         RethrowFault();
         return result;

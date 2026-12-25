@@ -4,7 +4,7 @@ Contents: API at a glance · composing a machine · entries · exits and the str
 Describe() and the composition test · one Tick() · one event · run to completion · entering and
 leaving · guards and refusals · pushdown · adding and removing while it runs · the loop limit ·
 exceptions · ids · reading the cause in Enter() · snapshots, log and metrics · saving and loading ·
-cost · when Add, Remove or To refuse
+recording and replaying · cost · when Add, Remove or To refuse
 
 The rules follow the statechart semantics of W3C SCXML (run to completion, exit and entry through
 the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`.
@@ -17,7 +17,7 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
 | `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)`, `Exits(ids...)` |
 | `Entry<TContext>` | `When(ctx => ...)` or `On<TEvent>((ctx, e) => ...)`, then `Push()`, `Priority(n)`, `Because(cause)` |
 | `IHandles<TEvent>` | `Next Handle(in TEvent e)` on a state that reacts to `TEvent` |
-| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Handle<T>(id, handler)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Start(snapshot)`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
+| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Handle<T>(id, handler)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Start(snapshot)`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned`, `Received`, `HasTrigger(name)` |
 | `MachineDescription` | `States`, `TickEntries`, `EventEntries` (evaluation order), `Exits`, `Guards`, `Handlers`, `Ties`, `Unreachable`, `UnknownIds`; `ToString()` is a table |
 | `MachineSnapshot` | `Machine`, `Path`, `Stack`, `TimeInState`; for saves `Clock`, `PushedRoots`, `Times`, `Data` |
 | `IPersistentState` | `Save(StateData)`, `Load(StateData)` on a state whose fields a save keeps; `StateData` has `Set(key, value)`, `Number`, `Flag`, `Text` |
@@ -354,6 +354,26 @@ list of what `Sense()` measures again each step.
   `new JsonSerializerOptions { IncludeFields = true }`, or a facing and a momentum load as zero.
 - A function decorator cannot be saved: keep its id, and build it again from a factory that both
   the state and the loader call.
+
+## Recording and replaying
+
+Everything that reaches an actor's logic comes through three doors: the core's
+`Step(input, senses, dt)`, events from outside a step (`Send()`, `Fire()`), and changes to the
+composition (an ability's state added or removed). `Received` reports the second door: the event,
+the trigger name when it came by `Fire()` (null for `Send()`) and the result, after delivery.
+Events a state or a handler sends during a step are not reported; a replay makes them again.
+
+- A recorder writes down the three doors beside a snapshot (the model, the sheet, each machine's
+  `Snapshot()`), taken at the end of a step, and keeps one or two windows of steps. A replay
+  continues a fresh core from the snapshot and feeds it the same steps: the same orders, or a
+  list of where it went another way.
+- On an exception, write the recording before letting it go: the replay throws on the same step,
+  so the dump becomes a unit test of the bug.
+- Copy what the body reuses (a list of hits it clears after the step), and save events with their
+  type name and JSON.
+- **Something the core sends itself between its machine's steps** (a `Hurt` it sends from the hits
+  it received, inside its own `Step()`) arrives through `Received` too, and a replay would apply it
+  twice: the recorder ignores what arrives while the core's step runs.
 
 ## Cost
 
