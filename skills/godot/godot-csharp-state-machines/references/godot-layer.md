@@ -27,12 +27,14 @@ and `PlayerCore.Step()` ticks.
 
 The order lives in two places, and both are part of the design.
 
-In the actor's `_PhysicsProcess()` (SKILL.md Pattern 5):
+In the actor's `_PhysicsProcess()` (SKILL.md Pattern 5), inside `using var hold = Machine.Hold();`
+so the machine's signals come out after step 5:
 
 1. Read the controls into a `PlayerInput`: the move vector and what was pressed this tick.
 2. Measure into a `PlayerSenses`: position, floor, vertical speed, what is in reach, and the hits
    physics callbacks recorded since the last tick.
-3. `PlayerCore.Step(input, senses, delta)`.
+3. `PlayerCore.Step(input, senses, delta)`, and clear the recorded hits in a `finally`: handed to
+   this step even if it threw, they are never replayed.
 4. Apply the orders: velocity, a teleport, the hitbox, collision layers, signals for the HUD.
 5. One `MoveAndSlide()`.
 
@@ -58,6 +60,10 @@ Inside `PlayerCore.Step()` (SKILL.md Pattern 4):
   the next `Step()` and processed before `Tick()`, so the landing state and the state it hands over
   to (`idle`, then `walk` with the stick held) can both happen in one step. Engine tests wait for
   a composite (`grounded`) or read the path, not a passing leaf.
+- **The order between nodes is fixed, not left to the tree.** `ProcessPhysicsPriority` puts the
+  world's triggers (pickups, hazards, projectiles: -10) before the actors (0) and what follows
+  them (the rig, the camera: 10). A pickup's `Send()` then always lands before the actor's step,
+  also for one spawned while the game runs, which the tree would put after the actor.
 - **One-off orders survive until they are handed out.** A trigger fired between steps (a Respawn
   button) runs `Revive()` outside `Step()`; the model keeps the teleport pending and the next
   `TakeOrders()` hands it out once.
@@ -100,6 +106,21 @@ public partial class PlayerAnimation : AnimatedSprite2D
 
 ## Signal timing and payloads
 
+Signals come out after a step, never inside one. While a `Hold()` is open the node keeps what it
+observes (exits, entries, records, and the stats facet's changes) in order, and emits it all when
+the hold ends. The actor holds its whole tick, so a listener sees the body after
+`MoveAndSlide()` (a respawn listener sees the body at the respawn point, not the corpse), the
+stats after their `Flush()`, and runs outside the machine's step: its `Send()` is an ordinary send
+between steps, not a queued one. The node's own `Tick()`, `Send()`, `Fire()` and `Run()` hold the
+same way. Without any hold, a change made directly on the machine is emitted at once. What
+listeners cause while the held signals go out is published in the same pass, after what caused
+it; a pass stops at 1024 signals with an `ERROR:` (a listener that answers every change with
+another one).
+
+C# listeners (`Transitioned`, the stats facet's events) each run on their own: one that throws
+is passed to `StateMachineNode.ListenerError` (by default an `ERROR:` with its stack trace), the
+others still hear the record and the actor's step goes on. Godot signals already work that way.
+
 | Signal | Payload | When |
 |---|---|---|
 | `StateExited(state)` | state id | one per level left, innermost first |
@@ -107,9 +128,9 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | `StateChanged(from, to, cause)` | innermost ids, cause | once per transition, after the two above |
 | `TransitionBlocked(from, to, reason)` | ids, reason | a guard's reason, `missing`, `undeclared`, `done_in_initial`, `empty_stack`, `already_active`, `suspended`, `loop` |
 
-- All four are emitted after the transition is complete, so `Machine.Current` already equals `to`
-  in every handler. A handler that sends an event or fires a trigger is queued; it never runs
-  inside the transition.
+- All four are emitted after the transition is complete; with a hold, after the whole tick, so
+  `Machine.Current` and `CurrentState` are where the tick ended. A handler that sends an event or
+  fires a trigger never runs inside a transition.
 - Ids, not paths: `"run"`, not `"grounded/run"`, so moving a state into a composite later does not
   break listeners. `Machine.CurrentPath` has the path.
 - Start emits `StateChanged("", initial, "start")`; `Stop()` emits
@@ -210,8 +231,8 @@ autoload, and add it as a child of the `StateMachineNode`. Events use the `fsm_`
 
 | Event | Detail | `data` fields |
 |---|---|---|
-| `fsm_transition` | 2 (verbose) | `machine`, `from`, `to`, `kind` (`change`, `restart`, `push`, `pop`, `start`, `stop`), `cause`, `in_state_ms` |
-| `fsm_summary` | 1 (standard) | `machine`, `run_ms`, `states` (`{id: {ms, entries}}` for visited states), `transitions`, `blocked`, `unhandled`, `loops` |
+| `fsm_transition` | 2 (verbose) | `machine`, `actor`, `from`, `to`, `kind` (`change`, `restart`, `push`, `pop`, `start`, `stop`), `cause`, `in_state_ms` |
+| `fsm_summary` | 1 (standard) | `machine`, `actor`, `run_ms`, `states` (`{id: {ms, entries}}` for visited states), `transitions`, `blocked`, `refused` (`{reason: count}`), `unhandled`, `loops` |
 
 - `Transitions` is off by default: a player changes state several times a second. Turn it on for
   the player or the game flow in playtest builds (`telemetry/detail=2`), not for every enemy.
@@ -236,6 +257,8 @@ queued requests.
 
 ## Gotchas of the node
 
+- **`TransitionBlocked` fires every frame** → an entry's state has a guard that keeps refusing
+  while the condition stays true. Put that condition in the entry's `When()` instead.
 - **`ERROR: Can't change this state while flushing queries`** (or `Function blocked during in/out
   signal`) when a hit lands → the hurtbox's `area_entered` sent the event at once, so `Exit()` and
   `Enter()` changed shapes, areas or a carried body while Godot was flushing collisions. The

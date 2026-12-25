@@ -100,6 +100,75 @@ public class StateMachineNodeTests
     }
 
     [GodotTest]
+    public static void AHoldKeepsTheSignalsUntilTheStepIsOver(TestContext t)
+    {
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        t.Scratch.AddChild(node);
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
+        node.Run(machine);
+        var log = new SignalLog();
+        t.Scratch.AddChild(log);
+        log.Listen(node);
+        using (node.Hold())                              // an actor's step: core, Apply(), MoveAndSlide()
+        {
+            machine.Send(new Toggle());
+            machine.Tick(0.3);
+            t.Equal(0, log.Lines.Count, "nothing while the step runs");
+        }
+        t.Equal("exited off | entered lit | entered glow | changed off>glow toggle | exited glow | exited lit | entered off | changed glow>off tick",
+            string.Join(" | ", log.Lines), "all of them, in order, after the step");
+    }
+
+    [GodotTest]
+    public static void AListenerHeardAfterTheStepSendsAnOrdinaryEvent(TestContext t)
+    {
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        t.Scratch.AddChild(node);
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
+        node.Run(machine);
+        var results = new System.Collections.Generic.List<SendResult>();
+        node.StateChanged += (from, to, cause) =>
+        {
+            if (to.ToString() == "glow")
+                results.Add(machine.Send(new Toggle()));   // switch it straight back off
+        };
+        using (node.Hold())
+            machine.Send(new Toggle());
+        t.Equal("Transitioned", string.Join(",", results), "run at once, not queued in the step");
+        t.Equal("off", machine.Current, "the listener's toggle happened");
+    }
+
+    [GodotTest]
+    public static void AThrowingCSharpListenerDoesNotStopTheOthersOrTheMachine(TestContext t)
+    {
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        t.Scratch.AddChild(node);
+        StateMachine<Lamp> machine = LampStates.Compose(new Lamp());
+        node.Run(machine);
+        var errors = new System.Collections.Generic.List<string>();
+        var seen = new System.Collections.Generic.List<string>();
+        System.Action<StateMachineNode, System.Exception> report = StateMachineNode.ListenerError;
+        StateMachineNode.ListenerError = (_, error) => errors.Add(error.Message);
+        node.Transitioned += _ => throw new System.InvalidOperationException("telemetry broke");
+        node.Transitioned += record => seen.Add(record.To);
+        try
+        {
+            node.Fire("toggle");
+        }
+        catch (System.Exception error)
+        {
+            errors.Add("escaped: " + error.Message);
+        }
+        finally
+        {
+            StateMachineNode.ListenerError = report;
+        }
+        t.Equal("glow", string.Join(",", seen), "the next listener still heard it");
+        t.Equal("telemetry broke", string.Join(",", errors), "reported, not thrown");
+        t.Equal("glow", machine.Current, "the machine went on");
+    }
+
+    [GodotTest]
     public static async Task PhysicsModeTicksTheMachine(TestContext t)
     {
         var (node, machine) = Host(t);

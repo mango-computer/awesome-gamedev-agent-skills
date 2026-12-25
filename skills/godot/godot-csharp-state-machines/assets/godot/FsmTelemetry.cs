@@ -20,6 +20,12 @@ public partial class FsmTelemetry : Node
     /// <summary>The machine to record. Empty means this node's parent.</summary>
     [Export] public StateMachineNode Machine { get; set; }
 
+    /// <summary>
+    /// Who the machine belongs to, in every row ("enemy3"), so 50 enemies named "enemy" can be told
+    /// apart. Empty: the machine node's parent's name, in lower case.
+    /// </summary>
+    [Export] public string Actor { get; set; } = "";
+
     /// <summary>One fsm_transition line per transition. Many lines: keep it for the player or the game flow.</summary>
     [Export] public bool Transitions { get; set; }
 
@@ -33,6 +39,7 @@ public partial class FsmTelemetry : Node
     private int _sentBlocked;
     private int _sentUnhandled;
     private int _sentLoops;
+    private readonly Dictionary<string, int> _sentRefused = new();
 
     public override void _EnterTree()
     {
@@ -42,6 +49,8 @@ public partial class FsmTelemetry : Node
             GD.PushWarning($"{GetPath()}: add FsmTelemetry under a StateMachineNode, or set Machine");
             return;
         }
+        if (string.IsNullOrEmpty(Actor))
+            Actor = Machine.GetParent()?.Name.ToString().ToLowerInvariant() ?? "";
         Machine.Transitioned += OnTransition;
     }
 
@@ -61,6 +70,7 @@ public partial class FsmTelemetry : Node
             Telemetry.Instance?.Track("fsm_transition", new GodotDictionary
             {
                 ["machine"] = Machine.Machine.Name,
+                ["actor"] = Actor,
                 ["from"] = record.From,
                 ["to"] = record.To,
                 ["kind"] = record.Kind.ToString().ToLowerInvariant(),
@@ -92,13 +102,23 @@ public partial class FsmTelemetry : Node
             _sentClock = 0.0;                        // started again: the clock went back to 0
         int blocked = metrics.Blocked.Values.Sum();
         int unhandled = metrics.Unhandled.Values.Sum();
+        var refused = new GodotDictionary();         // why transitions were refused: "cooldown", "no_ammo", "undeclared"
+        foreach (var (reason, count) in metrics.Blocked)
+        {
+            _sentRefused.TryGetValue(reason, out int sent);
+            if (count > sent)
+                refused[reason] = count - sent;
+            _sentRefused[reason] = count;
+        }
         Telemetry.Instance?.Track("fsm_summary", new GodotDictionary
         {
             ["machine"] = machine.Name,
+            ["actor"] = Actor,
             ["run_ms"] = Ms(machine.Clock - _sentClock),
             ["states"] = states,
             ["transitions"] = metrics.Transitions - _sentTransitions,
             ["blocked"] = blocked - _sentBlocked,
+            ["refused"] = refused,
             ["unhandled"] = unhandled - _sentUnhandled,
             ["loops"] = metrics.Loops - _sentLoops,
         }, Telemetry.Detail.Standard);

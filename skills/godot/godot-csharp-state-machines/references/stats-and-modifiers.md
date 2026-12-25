@@ -298,7 +298,8 @@ per step.
 Listeners and triggers talk to one node: the actor's `StateMachineNode`. Copying
 `StateMachineNode.Stats.cs` adds the stats signals to it (a partial class; the node's own file has
 two extension points for it), and the actor calls `machine.RunStats(core.Model.Stats)` in
-`_Ready()` next to `machine.Run(core.Brain)`. Every `Flush()` (once per `Step()`) emits, in order:
+`_Ready()` next to `machine.Run(core.Brain)`. Every `Flush()` (once per `Step()`) emits, in order
+(held with the transitions until the actor's tick ends, `godot-layer.md`):
 
 | Signal | Payload | When |
 |---|---|---|

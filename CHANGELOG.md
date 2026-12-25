@@ -60,6 +60,12 @@ and releases use [semantic versioning](https://semver.org/).
   next flush. It does not report a modifier that came and went within one step, and one listener
   that throws does not silence the others. Telemetry summaries count since the previous row, so a
   moved node writes rows that add up.
+
+  The machine's node publishes once per tick, after the body moved. The actor holds its tick with
+  `Hold()`, and the transitions and stats come out together after `MoveAndSlide()`: a listener
+  sees the body where it ended up, and its `Send()` is an ordinary send.
+  - Each C# listener runs on its own, so one that throws is reported and the others still hear.
+  - Telemetry rows name their actor and count refusals by reason.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.
@@ -117,6 +123,10 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `godot-dev-cycle`'s gate runs the C# engine tests in game time (`--fixed-fps 60`). In the FSM
+  Lab, 47 engine tests went from 89 s to 3 s.
+- `godot-telemetry` keeps the last quarter of `max_session_bytes` for core events, in GDScript and
+  C#, so verbose rows can no longer crowd out errors, deaths or the end of a level.
 - **Every Godot skill now has a tested C# version** in its `references/csharp.md`, with C#
   twins of the copy-ready templates, and the checkers that read scripts also read `.cs` files.
 - `procedural-gen` covers block (voxel) worlds in Godot: chunk data, face-culled meshes that

@@ -223,7 +223,8 @@ public class FsmTelemetryTests
                 events.Add(document.RootElement.Clone());
         }
         string Kinds(JsonElement e) => e.GetProperty("data").GetProperty("kind").GetString();
-        var moves = events.Where(e => e.GetProperty("event").GetString() == "fsm_transition").ToList();
+        var moves = events.Where(e => e.GetProperty("event").GetString() == "fsm_transition"
+            && e.GetProperty("data").GetProperty("machine").GetString() == "lamp").ToList();
         t.Equal("start,change,change,stop", string.Join(",", moves.Select(Kinds)), "fsm_transition kinds");
         JsonElement off = moves[2].GetProperty("data");
         t.Equal("lamp glow off tick 300", $"{off.GetProperty("machine").GetString()} {off.GetProperty("from").GetString()} "
@@ -235,6 +236,39 @@ public class FsmTelemetryTests
         t.Equal(2, summary.GetProperty("transitions").GetInt32(), "transitions");
         t.Equal(300, summary.GetProperty("states").GetProperty("glow").GetProperty("ms").GetInt32(), "ms in glow");
         t.Equal(2, summary.GetProperty("states").GetProperty("off").GetProperty("entries").GetInt32(), "entries of off");
+    }
+
+    [GodotTest]
+    public static void RowsNameTheirActorAndTheSummaryCountsRefusalsByReason(TestContext t)
+    {
+        var actor = new Node { Name = "Lamp1" };
+        t.Scratch.AddChild(actor);
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        node.AddChild(new FsmTelemetry { Transitions = true });
+        actor.AddChild(node);
+        var machine = new StateMachine<Lamp>("guarded", new Lamp());
+        machine.Add("off", new OffState());
+        machine.Add("lit", new LitState());
+        machine.Add("glow", new GlowState(), parent: "lit");
+        machine.Trigger("toggle", new Toggle());
+        machine.Guard("lit", lamp => false, "fuse");
+        node.Run(machine);
+        node.Fire("toggle");
+        node.Fire("toggle");                             // refused twice: the fuse
+        machine.Stop();
+        Telemetry.Instance.Flush();
+        var rows = new List<JsonElement>();
+        foreach (string line in System.IO.File.ReadAllLines(ProjectSettings.GlobalizePath(Telemetry.Instance.FilePath)))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement row = document.RootElement;
+            if (row.GetProperty("event").GetString().StartsWith("fsm_")
+                && row.GetProperty("data").GetProperty("machine").GetString() == "guarded")
+                rows.Add(row.Clone());
+        }
+        t.Check(rows.Count > 0 && rows.All(r => r.GetProperty("data").GetProperty("actor").GetString() == "lamp1"), "every row names its actor");
+        JsonElement summary = rows.Single(r => r.GetProperty("event").GetString() == "fsm_summary").GetProperty("data");
+        t.Equal(2, summary.GetProperty("refused").GetProperty("fuse").GetInt32(), "refusals by reason");
     }
 
     [GodotTest]
@@ -412,6 +446,27 @@ public class StatsNodeTests
         t.Equal("removed boost expired,stat speed 4.5", string.Join(",", seen), "expiry");
         actor.QueueFree();
         Telemetry.Instance.Flush();
+    }
+
+    [GodotTest]
+    public static void AHoldKeepsTheStatsSignalsUntilTheStepIsOver(TestContext t)
+    {
+        var sheet = new StatSheet();
+        sheet.AddPool("stamina", 100f);
+        sheet.Flush();
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        t.Scratch.AddChild(node);
+        node.RunStats(sheet);
+        var seen = new List<string>();
+        node.Connect(StateMachineNode.SignalName.PoolChanged,
+            Callable.From<StringName, float, float>((pool, current, max) => seen.Add($"{pool} {current}")));
+        using (node.Hold())
+        {
+            sheet.Drain("stamina", 10f);
+            sheet.Flush();                               // the core's Flush(), inside the actor's step
+            t.Equal(0, seen.Count, "held");
+        }
+        t.Equal("stamina 90", string.Join(",", seen), "after the step");
     }
 
     [GodotTest]
@@ -613,7 +668,7 @@ class GodotLayer(DotnetExampleCase):
             files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
         settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
                     "[telemetry]\nrequire_consent.editor=false\ndetail=2\n")
-        log = self.run_csharp(files, TELEMETRY_TESTS, expect_passed=3, filter_="FsmTelemetryTests",
+        log = self.run_csharp(files, TELEMETRY_TESTS, expect_passed=4, filter_="FsmTelemetryTests",
                               project_settings=settings, allowed_errors=r"stopped a transition loop")
         self.assertRegex(log, r"(?m)^\s*ERROR:.*machine 'lamp' stopped a transition loop")
 
@@ -626,4 +681,4 @@ class GodotLayer(DotnetExampleCase):
             files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
         settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
                     "[telemetry]\nrequire_consent.editor=false\ndetail=2\n")
-        self.run_csharp(files, STATS_NODE_TESTS, expect_passed=3, filter_="StatsNodeTests", project_settings=settings)
+        self.run_csharp(files, STATS_NODE_TESTS, expect_passed=4, filter_="StatsNodeTests", project_settings=settings)

@@ -376,6 +376,7 @@ public partial class Player : CharacterBody2D
 
     private readonly PlayerCore _core = new();
     private readonly List<HitInfo> _hits = new();
+    private StateMachineNode _machine;
     private Area2D _hitbox;
 
     public StateMachine<PlayerModel> Brain => _core.Brain;
@@ -388,17 +389,19 @@ public partial class Player : CharacterBody2D
     {
         _core.Model.RespawnPoint = ToNumerics(GlobalPosition);
         _hitbox = GetNode<Area2D>("AttackHitbox");
-        GetNode<StateMachineNode>("StateMachine").Run(_core.Brain);   // Mode = Manual: Step() ticks it
+        _machine = GetNode<StateMachineNode>("StateMachine");   // Mode = Manual: Step() ticks it
+        _machine.Run(_core.Brain);
         GetNode<Area2D>("Hurtbox").AreaEntered += OnHurtboxEntered;
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using StateMachineNode.HoldScope hold = _machine.Hold();   // its signals come out after MoveAndSlide()
         Vector2 move = Input.GetVector("move_left", "move_right", "move_up", "move_down");
         var input = new PlayerInput(ToNumerics(move), Input.IsActionJustPressed("attack"),
             Input.IsActionJustPressed("dash"));
         PlayerOrders orders = _core.Step(input, new PlayerSenses(ToNumerics(GlobalPosition), _hits), delta);
-        _hits.Clear();
+        _hits.Clear();                               // in a finally in a real game (godot-layer.md)
         if (orders.Teleport)
             GlobalPosition = ToGodot(orders.TeleportTo);
         Velocity = ToGodot(orders.Velocity);
@@ -454,15 +457,11 @@ chained by a press during the swing) and a small simulated body are in `referenc
 - **A respawn or another order given between ticks never happens** (`Fire("respawn")` from a
   button) → the orders were cleared at the start of the next `Step()`. Keep one-off orders as
   pending flags in the model and clear them only when `Step()` hands them out (`TakeOrders()`).
-- **A rule crept into the actor** (a cooldown timer, "ignore hits while dashing") → it cannot be
-  unit-tested there. Move it into the model and pass the actor's measurement in the senses.
 - **A buffered press vanishes without doing anything** → the entry consumed it before a check
   that said no: `When(p => p.ConsumeInteract() && p.Nearby == Lever)` eats the press when no
   lever is near. Consume last: `When(p => p.Nearby == Lever && p.ConsumeInteract())`. A guard
   refuses after the consume, so a dash pressed during its cooldown is lost; keep that when a
   `TransitionBlocked` listener says why, or test the cooldown in `When()` to let the press wait.
-- **`TransitionBlocked` fires every frame** → an entry's state has a guard that keeps refusing
-  while the condition stays true. Put that condition in the entry's `When()` instead.
 
 More in `references/`: node gotchas (`godot-layer.md`), refusals (`core-semantics.md`), tests.
 

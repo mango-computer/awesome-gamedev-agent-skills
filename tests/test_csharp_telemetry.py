@@ -257,10 +257,13 @@ public class TelemetryInternalsTests
         Restart(() => T.MaxSessionBytes = 1500);
         for (int i = 0; i < 40; i++)
             T.Track("spam", new GodotDictionary { ["i"] = i });
+        T.Death("spikes");                               // core: the last quarter is kept for it
         T.EndSession("test");
-        JsonElement last = ReadEvents().Last();
+        List<JsonElement> events = ReadEvents();
+        JsonElement last = events.Last();
         t.Equal("session_end", last.GetProperty("event").GetString(), "session_end passes the cap");
         t.Check(last.GetProperty("data").GetProperty("dropped").GetInt32() > 0, "dropped lines counted");
+        t.Check(events.Any(e => e.GetProperty("event").GetString() == "death"), "a death after the spam is kept");
         Restart(() => T.MaxSessionBytes = 4 * 1024 * 1024);
     }
 
