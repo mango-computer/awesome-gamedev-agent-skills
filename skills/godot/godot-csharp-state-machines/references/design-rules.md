@@ -82,6 +82,12 @@ increment a counter in `Enter()` and decrement it in `Exit()`, and the shot's gu
 `HandsFree` (reason `hands_busy`). Tick the body first so the arms see this step's hands. Each
 machine gets its own `StateMachineNode`, so animation and debug views follow both.
 
+Give the second machine a narrow contract: `StateMachine<IArmsModel>` over the same model object,
+where `IArmsModel` lists what the arms need (weapons, ammo, the trigger, the hands, the tuning).
+`TContext` may be an interface, so the compiler stops an arms state from reaching movement or
+health, and the contract says at a glance what the arms depend on. A composition test checks
+that every arms state runs on the contract and that the contract holds nothing of the body.
+
 ## Splitting a god state
 
 Signs: a state over about 150 lines, more than about 6 ways out, a boolean field that changes how

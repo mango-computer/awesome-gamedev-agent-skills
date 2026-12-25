@@ -180,6 +180,11 @@ thrown inside engine callbacks, which never reach the test (see Gotchas). Read
 - **A test passes but the log shows `ERROR: System.InvalidOperationException`** →
   exceptions in `_Ready`, `_Process` or signal handlers are caught and logged by Godot; they
   never reach the test. Scan the log for `ERROR:` (Pattern 3) and assert on the effect.
+- **All tests pass, then the process aborts at exit** (`FATAL: Condition "!rc_owner"`,
+  `Leaked unsafe reference to object`) → .NET finalized Godot objects the tests made from C#
+  (timers, shapes, input events) while the engine shut down. The bundled runner collects and
+  finalizes them before it quits; in a test, `using` a short-lived event or shape releases it at
+  once.
 - **`FAIL ...: timed out after 10 s`** → the test awaited a signal that never fired. Check
   the emitter and the signal name; raise `--timeout` only for genuinely slow tests.
 - **`no [GodotTest] methods matched`** → a typo in `--filter`, a test file added since the
@@ -213,8 +218,10 @@ a thrown exception, a hung await, a test with no checks, an unmatched filter and
 exception in `_Ready`; checked the exit codes above. Ran xUnit 2.9.3 with
 Microsoft.NET.Test.Sdk 17.14.1, xunit.runner.visualstudio 3.1.4 and GodotSharp 4.8.0 through
 both a project reference and linked files, and saw the test host crash on `new Node()` and
-`GD.Print`. Checked that an `ExportRelease` build leaves the runner out. The CI job in the
-reference was not run on a hosted runner.
+`GD.Print`. Checked that an `ExportRelease` build leaves the runner out. On 2026-12-25 a
+3D project's 81 engine tests aborted at exit on 2 runs out of 3 without the collection before
+`Quit()`, and 4 out of 4 ran clean with it. The CI job in the reference was not run on a hosted
+runner.
 
 - `--script` accepts a C# `SceneTree` subclass in the .NET editor; the class must be in the
   last build.
