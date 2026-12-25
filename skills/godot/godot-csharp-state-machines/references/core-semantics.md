@@ -218,6 +218,15 @@ state) and `suspended` (Push into a state that an earlier push suspended).
 - A suspended state gets `Suspend()`, not `Exit()`, so it must undo in `Suspend()` whatever must
   not stay on while it waits. An enemy stunned in the middle of its strike otherwise keeps the
   strike's hitbox active for the whole stun.
+- **The suspension policy** for something that takes over on top (a mount, a scripted scene that
+  pushes its own state): each state gives back in `Suspend()` what it takes in `Enter()` (busy
+  hands, its speed modifier, a dash's invulnerability, a glide, a hitbox, a lever held), and takes
+  it again in `Resume()`; what is in the world (a carried crate) stays. A state that keeps a cached
+  modifier builds it in one method that `Enter()` and `Resume()` both call.
+- Test the policy by pushing an empty state over every state a scripted run visits (and over the
+  moments that matter, like a swing with its hitbox on): nothing may be held while it is on, and
+  after the pop the game must go on exactly like a copy that was never paused. Save and load
+  (`Start(snapshot)`) make the two copies.
 
 ## Adding and removing while it runs
 

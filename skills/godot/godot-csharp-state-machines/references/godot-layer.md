@@ -196,6 +196,11 @@ method on the actor that sends a typed event instead. Data such as dialogue comm
   zero the states' velocity, `Tick(delta)`, one `MoveAndSlide()`, then post-move facts.
 - Hit-stop or slow motion: tick with the scaled delta the actor already uses; the core never reads
   a clock of its own.
+- Freezing one actor (a cutscene, a menu over it) is Godot's own: `ProcessMode = Disabled` on the
+  actor stops its tick, its stats, its input and its machine nodes, and it goes on where it was.
+  Its Hurtbox still detects, though: drop the hits it reports while frozen, or they all land on
+  the first tick after. A thing that takes over on top (a mount) is a pushed state instead (see
+  the suspension policy in `core-semantics.md`).
 
 ## Seeing the state while the game runs
 
