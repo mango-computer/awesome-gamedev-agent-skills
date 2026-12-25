@@ -95,6 +95,8 @@ and releases use [semantic versioning](https://semver.org/).
   The docs give a suspension policy for a state pushed on top (a mount: each state gives back what
   it holds and takes it again on resume), a test that pushes an empty state over every state, and
   freezing an actor with Godot's `ProcessMode` (dropping the hits it reports while frozen).
+  Movement modes declared by states and an open list of interaction kinds keep new ways of moving
+  and new things to use out of the core.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

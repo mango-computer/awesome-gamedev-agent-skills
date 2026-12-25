@@ -2,8 +2,8 @@
 
 Contents: the patterns and why · where each line goes · patterns left out · adding a state ·
 adding an ability while the game runs · two machines on one model · splitting a god state · a
-family of similar states · tuning as Resources · ids and versioning · file layout and naming ·
-when this core is too much
+family of similar states · movement and interaction as data · tuning as Resources · ids and
+versioning · file layout and naming · when this core is too much
 
 ## The patterns and why
 
@@ -170,6 +170,23 @@ public static class ComboComposition
   the current member and the composite once.
 - Tuning lives in the data (`SwingTiming`); a state that tests its own id to behave differently
   has lost the point of the family.
+
+## Movement and interaction as data
+
+Two places tend to grow a chain of flags that every new feature edits: how the core composes the
+velocity, and what the body says is in reach.
+
+- **Movement modes.** Each state that moves the body its own way declares a mode (an `IMoves`
+  interface with a record: gravity scale, fastest fall, momentum or the step's wish, level), and
+  the core composes the velocity from the innermost active state that has one, walking up from
+  the leaf with `Get<T>(Current)` and `Parent`. Air, a glide and a dash are modes; a wall run, a
+  ladder or a mount is a new state with its mode, and the core does not change. A mode read from
+  the active path is also right after a load and under a pushed state, with no code for either.
+- **What is in reach** is a kind from an open list (string constants) and a place, not an enum:
+  `Nearby("lever", position)`. A world object says its kind; a new one (a button, a ladder) is a
+  constant and a state whose entry tests it, with no enum to edit and no `switch` to extend.
+- Test both with a state the game does not have (a hover, a button) added in the test: it must
+  work through the same data, with no edit to the core.
 
 ## Tuning as Resources
 
