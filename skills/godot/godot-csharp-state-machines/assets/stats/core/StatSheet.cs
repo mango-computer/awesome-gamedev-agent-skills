@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 
 namespace GameStats;
 
@@ -10,7 +11,8 @@ namespace GameStats;
 /// protection) and pools with a current value and a max (health, stamina, sanity). Modifiers
 /// change the stats while they last; timed ones expire in Tick(). Changes are reported to
 /// observers only on Flush(), once per step, so a stat that changes ten times in a step is
-/// reported once and nothing is reported in the middle of a transition.
+/// reported once and nothing is reported in the middle of a transition. A listener may change the
+/// sheet while it is told (a HUD rule, a sound): that change is reported on the next Flush().
 /// </summary>
 public sealed class StatSheet
 {
@@ -36,17 +38,35 @@ public sealed class StatSheet
         public double Remaining;
     }
 
+    /// <summary>What changed since the last Flush(). Two of them: one collects, the other is being reported.</summary>
+    private sealed class Changes
+    {
+        public readonly HashSet<string> Stats = new();
+        public readonly HashSet<string> Pools = new();
+        public readonly List<string> RemovedStats = new();
+        public readonly List<(Entry Entry, double Seconds)> Added = new();
+        public readonly List<(Modifier Modifier, string Reason)> Removed = new();
+
+        public void Clear()
+        {
+            Stats.Clear();
+            Pools.Clear();
+            RemovedStats.Clear();
+            Added.Clear();
+            Removed.Clear();
+        }
+    }
+
     private readonly Dictionary<string, StatData> _stats = new();
     private readonly Dictionary<string, PoolData> _pools = new();
     private readonly Dictionary<string, Entry> _active = new();
     private readonly List<Entry> _timed = new();
     private readonly List<Entry> _scratch = new();
     private readonly List<IStatObserver> _observers = new();
-    private readonly HashSet<string> _changedStats = new();
-    private readonly HashSet<string> _changedPools = new();
-    private readonly List<string> _removedStats = new();
-    private readonly List<(Modifier Modifier, double Seconds)> _added = new();
-    private readonly List<(Modifier Modifier, string Reason)> _removed = new();
+    private IStatObserver[] _listening = Array.Empty<IStatObserver>();   // a copy Flush() walks
+    private Changes _pending = new();
+    private Changes _reporting = new();
+    private bool _flushing;
 
     public IEnumerable<string> Stats => _stats.Keys;
 
@@ -73,6 +93,7 @@ public sealed class StatSheet
     public void Add(string id, float value, float min = float.MinValue, float max = float.MaxValue)
     {
         CheckNew(id);
+        Finite(value, nameof(value));
         if (min > max)
             throw new ArgumentException($"stat \"{id}\": min {min} is above max {max}", nameof(min));
         var stat = new StatData { Base = value, Min = min, Max = max };
@@ -93,7 +114,7 @@ public sealed class StatSheet
         Add(maxId, max, min: 0f);
         _stats[maxId].Pool = id;
         _pools[id] = new PoolData { Current = Math.Clamp(start ?? max, 0f, max), MaxStat = maxId };
-        _changedPools.Add(id);
+        _pending.Pools.Add(id);
         Metrics.Pool(id, _pools[id].Current, _pools[id].Current);
         Revive(id);
     }
@@ -104,25 +125,27 @@ public sealed class StatSheet
 
     /// <summary>
     /// Takes a stat or a pool (with its max) out of the sheet, and the modifiers on it ("removed").
-    /// Returns false if there is no such id.
+    /// Returns false if there is no such id. The max of a pool goes only with its pool.
     /// </summary>
     public bool Unregister(string id)
     {
         if (id != null && _pools.TryGetValue(id, out PoolData pool))
         {
             _pools.Remove(id);
-            _changedPools.Remove(id);
-            _removedStats.Add(id);
+            _pending.Pools.Remove(id);
+            _pending.RemovedStats.Add(id);
             Unregister(pool.MaxStat);
             return true;
         }
         if (id == null || !_stats.TryGetValue(id, out StatData stat))
             return false;
+        if (stat.Pool != null && _pools.ContainsKey(stat.Pool))
+            throw new InvalidOperationException($"\"{id}\" is the max of the pool \"{stat.Pool}\": unregister the pool");
         foreach (Entry active in stat.Modifiers.ToArray())
             Detach(active, "removed");
         _stats.Remove(id);
-        _changedStats.Remove(id);
-        _removedStats.Add(id);
+        _pending.Stats.Remove(id);
+        _pending.RemovedStats.Add(id);
         return true;
     }
 
@@ -132,6 +155,7 @@ public sealed class StatSheet
 
     public void SetBase(string stat, float value)
     {
+        Finite(value, nameof(value));
         StatData data = Stat(stat);
         data.Base = value;
         Recompute(stat, data);
@@ -146,6 +170,7 @@ public sealed class StatSheet
     /// <summary>Takes `amount` only if there is that much; false and nothing taken otherwise.</summary>
     public bool Spend(string pool, float amount)
     {
+        Finite(amount, nameof(amount));
         PoolData data = Pool(pool);
         if (amount < 0f || data.Current < amount)
             return false;
@@ -156,6 +181,7 @@ public sealed class StatSheet
     /// <summary>Takes up to `amount`, never below 0. Returns what was taken.</summary>
     public float Drain(string pool, float amount)
     {
+        Finite(amount, nameof(amount));
         PoolData data = Pool(pool);
         float taken = Math.Clamp(amount, 0f, data.Current);
         SetCurrent(pool, data, data.Current - taken);
@@ -165,6 +191,7 @@ public sealed class StatSheet
     /// <summary>Gives up to `amount`, never above the max. Returns what was given.</summary>
     public float Restore(string pool, float amount)
     {
+        Finite(amount, nameof(amount));
         PoolData data = Pool(pool);
         float given = Math.Clamp(amount, 0f, Math.Max(Max(pool) - data.Current, 0f));
         SetCurrent(pool, data, data.Current + given);
@@ -187,6 +214,8 @@ public sealed class StatSheet
             throw new ArgumentException("a modifier needs an id", nameof(modifier));
         if (modifier.Kind == ModifierKind.Decorate && modifier.Transform == null)
             throw new ArgumentException($"modifier \"{modifier.Id}\": Decorate needs a Transform", nameof(modifier));
+        if (!float.IsFinite(modifier.Value))
+            throw new ArgumentException($"modifier \"{modifier.Id}\": the value {modifier.Value} is not a finite number", nameof(modifier));
         if (!_stats.ContainsKey(modifier.Stat ?? ""))
             throw new KeyNotFoundException($"modifier \"{modifier.Id}\": no stat \"{modifier.Stat}\"");
         if (_active.TryGetValue(modifier.Id, out Entry old))
@@ -197,9 +226,9 @@ public sealed class StatSheet
             _timed.Add(active);
         StatData stat = _stats[modifier.Stat];
         stat.Modifiers.Add(active);
-        Recompute(modifier.Stat, stat);
-        _added.Add((modifier, active.Remaining));
+        _pending.Added.Add((active, active.Remaining));   // before Recompute: a decorator that throws leaves it reported
         Metrics.CountApplied(modifier.Id);
+        Recompute(modifier.Stat, stat);
     }
 
     public bool IsActive(string modifierId) => modifierId != null && _active.ContainsKey(modifierId);
@@ -262,33 +291,73 @@ public sealed class StatSheet
 
     public void Observe(IStatObserver observer)
     {
-        if (observer != null && !_observers.Contains(observer))
-            _observers.Add(observer);
+        if (observer == null || _observers.Contains(observer))
+            return;
+        _observers.Add(observer);
+        _listening = _observers.ToArray();
     }
 
-    public void Unobserve(IStatObserver observer) => _observers.Remove(observer);
+    public void Unobserve(IStatObserver observer)
+    {
+        if (_observers.Remove(observer))
+            _listening = _observers.ToArray();
+    }
 
-    /// <summary>Tells the observers what changed since the last Flush(): removals, additions, stats, pools.</summary>
+    /// <summary>
+    /// Tells the observers what changed since the last Flush(): removals, additions, stats, pools.
+    /// What a listener changes while it is told goes to the next Flush(). A listener that throws
+    /// does not silence the others; the first exception is thrown again at the end.
+    /// </summary>
     public void Flush()
     {
-        foreach (IStatObserver observer in _observers)
+        if (_flushing)
+            return;                                  // a listener's Flush(): its changes wait for the next one
+        _flushing = true;
+        Changes report = _pending;
+        _pending = _reporting;                       // empty: collects what the listeners change
+        _reporting = report;
+        ExceptionDispatchInfo fault = null;
+        try
         {
-            foreach (var (modifier, reason) in _removed)
-                observer.OnModifierRemoved(modifier, reason);
-            foreach (string id in _removedStats)
-                observer.OnStatRemoved(id);
-            foreach (var (modifier, seconds) in _added)
-                observer.OnModifierAdded(modifier, seconds);
-            foreach (string stat in _changedStats)
-                observer.OnStatChanged(stat, _stats[stat].Value);
-            foreach (string pool in _changedPools)
-                observer.OnPoolChanged(pool, _pools[pool].Current, Max(pool));
+            IStatObserver[] observers = _listening;
+            for (int i = 0; i < observers.Length; i++)
+            {
+                try
+                {
+                    Report(observers[i], report);
+                }
+                catch (Exception error)
+                {
+                    fault ??= ExceptionDispatchInfo.Capture(error);
+                }
+            }
         }
-        _removed.Clear();
-        _removedStats.Clear();
-        _added.Clear();
-        _changedStats.Clear();
-        _changedPools.Clear();
+        finally
+        {
+            report.Clear();
+            _flushing = false;
+        }
+        fault?.Throw();
+    }
+
+    private void Report(IStatObserver observer, Changes report)
+    {
+        foreach (var (modifier, reason) in report.Removed)
+            observer.OnModifierRemoved(modifier, reason);
+        foreach (string id in report.RemovedStats)
+            observer.OnStatRemoved(id);
+        foreach (var (entry, seconds) in report.Added)
+            observer.OnModifierAdded(entry.Modifier, seconds);
+        foreach (string id in report.Stats)
+        {
+            if (_stats.TryGetValue(id, out StatData stat))   // the current value: a listener may have changed it
+                observer.OnStatChanged(id, stat.Value);
+        }
+        foreach (string id in report.Pools)
+        {
+            if (_pools.TryGetValue(id, out PoolData pool) && _stats.TryGetValue(pool.MaxStat, out StatData max))
+                observer.OnPoolChanged(id, pool.Current, max.Value);
+        }
     }
 
     // --- Inside -----------------------------------------------------------------------------------
@@ -300,12 +369,23 @@ public sealed class StatSheet
         _timed.Remove(active);
         StatData stat = _stats[modifier.Stat];
         stat.Modifiers.Remove(active);
+        // Added and taken away before anyone was told: tell nobody (the real order is lost otherwise).
+        int pending = _pending.Added.FindIndex(added => added.Entry == active);
+        if (pending >= 0)
+            _pending.Added.RemoveAt(pending);
+        else
+            _pending.Removed.Add((modifier, reason));
         Recompute(modifier.Stat, stat);
-        _removed.Add((modifier, reason));
     }
 
     /// <summary>A stat added again after Unregister() is reported as new, not as removed.</summary>
-    private void Revive(string id) => _removedStats.Remove(id);
+    private void Revive(string id) => _pending.RemovedStats.Remove(id);
+
+    private static void Finite(float value, string name)
+    {
+        if (!float.IsFinite(value))
+            throw new ArgumentOutOfRangeException(name, value, "must be a finite number");
+    }
 
     private void Recompute(string id, StatData stat, bool force = false)
     {
@@ -338,7 +418,7 @@ public sealed class StatSheet
         if (!force && value == stat.Value)
             return;
         stat.Value = value;
-        _changedStats.Add(id);
+        _pending.Stats.Add(id);
         if (stat.Pool != null && _pools.TryGetValue(stat.Pool, out PoolData pool))
         {
             if (pool.Current > value)
@@ -346,7 +426,7 @@ public sealed class StatSheet
                 Metrics.Pool(stat.Pool, pool.Current, value);
                 pool.Current = value;                // a lower max takes the excess away
             }
-            _changedPools.Add(stat.Pool);
+            _pending.Pools.Add(stat.Pool);
         }
     }
 
@@ -356,7 +436,7 @@ public sealed class StatSheet
             return;
         Metrics.Pool(id, pool.Current, value);
         pool.Current = value;
-        _changedPools.Add(id);
+        _pending.Pools.Add(id);
     }
 
     private StatData Stat(string id)

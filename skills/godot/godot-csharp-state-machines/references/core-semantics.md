@@ -1,9 +1,10 @@
 # Core semantics: exactly what a step does
 
-Contents: API at a glance · composing a machine · entries · one Tick() · one event · run to
-completion · entering and leaving · guards and refusals · pushdown · adding and removing while it
-runs · the loop limit · exceptions · ids · reading the cause in Enter() · snapshots, log and
-metrics · cost · when Add, Remove or To refuse
+Contents: API at a glance · composing a machine · entries · exits and the strict machine ·
+Describe() and the composition test · one Tick() · one event · run to completion · entering and
+leaving · guards and refusals · pushdown · adding and removing while it runs · the loop limit ·
+exceptions · ids · reading the cause in Enter() · snapshots, log and metrics · cost · when Add,
+Remove or To refuse
 
 The rules follow the statechart semantics of W3C SCXML (run to completion, exit and entry through
 the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`.
@@ -12,11 +13,12 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
 
 | Type | Members |
 |---|---|
-| `State<TContext>` | `Entries(enter)`, `Enter(in t)`, `Exit(in t)`, `Suspend()`, `Resume()`, `Tick(dt)`; `Ctx`, `TimeInState`, `Id`, `Path`, `Parent`; `TryGetEvent<T>(out e)`; returns `Stay`, `Pass`, `Done`, `To(id)`, `Restart()`, `Push(id)`, `Pop()` |
-| `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)` |
+| `State<TContext>` | `Entries(enter)`, `Enter(in t)`, `Exit(in t)`, `Suspend()`, `Resume()`, `Tick(dt)`; `Ctx`, `TimeInState`, `Id`, `Path`, `Parent`; `TryGetEvent<T>(out e)`; returns `Stay`, `Pass`, `Done`, `To(id, because)`, `Restart(because)`, `Push(id, because)`, `Pop(because)` (the cause is optional) |
+| `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)`, `Exits(ids...)` |
 | `Entry<TContext>` | `When(ctx => ...)` or `On<TEvent>((ctx, e) => ...)`, then `Push()`, `Priority(n)`, `Because(cause)` |
 | `IHandles<TEvent>` | `Next Handle(in TEvent e)` on a state that reacts to `TEvent` |
-| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize)`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `ToMermaid()`, `Observe()`, `Transitioned` |
+| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
+| `MachineDescription` | `States`, `TickEntries`, `EventEntries` (evaluation order), `Exits`, `Guards`, `Ties`, `Unreachable`, `UnknownGuardIds`; `ToString()` is a table |
 
 ## Composing a machine
 
@@ -29,10 +31,12 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
   empty, no `/`, `>` or space, not taken), the parent, a second `initial: true`, an instance
   already in a machine, and each entry (it needs `When()` or `On<T>()`, not both, and every guard
   needs a reason). Any problem throws `FsmConfigException` and nothing changes.
-- `Start()` checks the references between states (every `From(id)` exists) and lists all the
-  problems in one exception, so the order of the `Add()` calls does not matter.
+- `Start()` checks the references between states (every `From(id)` and every `Exits(id)` exists)
+  and lists all the problems in one exception, so the order of the `Add()` calls does not matter.
 - `Guard(id, allow, reason)` lets the composer add a guard to a state it did not write (a level
-  that forbids dashing); `Trigger(name, value)` registers what `Fire(name)` sends.
+  that forbids dashing). It is kept by id: it outlives `Remove()` and `Add()` of the state, and it
+  may be set before the state exists (an ability not unlocked yet); `Describe()` lists guards whose
+  id the machine does not have. `Trigger(name, value)` registers what `Fire(name)` sends.
 
 ## Entries
 
@@ -53,6 +57,51 @@ or a `Push()`, with a `Priority()` (default 0) and a `Because()` cause for the r
 - A condition may consume a buffered press (`When(p => p.Nearby == Lever && p.ConsumeInteract())`):
   it only runs when no higher entry decided, and after it returns true nothing else checks the
   press. Consume last, after the checks that may say no.
+- Two entries that can hold at once from the same states never share a priority: which one wins
+  would depend on the order the states were added, so unlocking abilities in another order, or
+  loading a save, would change the game. `Describe().Ties` lists such pairs; give them different
+  numbers (attack 55 over interact 54 over jump 52 over dash 51), even when their conditions
+  exclude each other (idle, walk, run).
+
+## Exits and the strict machine
+
+The other half of the graph: `enter.Exits("grounded", "fall")` lists the states this one leaves
+for with `To()` or `Push()` from `Tick()` or `Handle()`.
+
+- An exit is declared when the source, or a parent of it, lists the target in `Exits()`, or when
+  the target has an entry whose source is active (`From(...)` or `FromAny()`). So "from a only to
+  b" holds either way: a lists b, or b declares `From("a")`.
+- A strict machine (the default) refuses an undeclared exit: a `Blocked` record with reason
+  `undeclared`, the state stays where it is. `new StateMachine<T>(...) { Strict = false }` turns
+  it off, only while moving states that do not list their exits yet.
+- `Start()` and `Add()` check that every listed exit exists; `Remove()` refuses to take away a
+  state another one exits to; `ToMermaid()` draws exits as solid edges beside the dotted entries.
+- `Done`, `Restart` and `Pop` need no declaration: their targets come from the structure.
+- `To(id, "dash_over")`, `Restart("again")`, `Push(id, "stun")`, `Pop("recovered")`: the cause
+  goes into the record, the signals and the telemetry instead of `tick` or the event id.
+
+## Describe() and the composition test
+
+`Describe()` returns the composition as data: state paths, every entry in evaluation order (with
+sources, event, priority, push and cause), the exits and the guards, plus three checks a unit test
+asserts on each actor's real composition (with every ability injected first, as the game does):
+
+- **`Ties`**: entries with the same priority whose sources overlap (one is the other or inside
+  it, or one is `FromAny`) and that lead to different states.
+- **`Unreachable`**: states no entry, exit or initial chain leads to from the initial state
+  (conditions ignored).
+- **`UnknownGuardIds`**: composer guards set for ids the machine does not have (a typo, or an
+  ability that is never injected).
+
+```text
+entries:
+   100 dead <- any [hp_zero]
+    55 attack <- locomotion
+    51 dash <- locomotion, airborne
+exits:
+  dash -> grounded
+  dash -> fall
+```
 
 ## One Tick()
 
@@ -105,7 +154,7 @@ and every hop of a chain is reported in order.
 | `To(sibling)` | the state | the sibling, then its initial children |
 | `To(id)` across composites | innermost first, up to the common parent | outermost first, down to the target and its initial children |
 | `To(current)` | nothing (an internal transition) | nothing |
-| `Done` | as `To()` toward the parent's initial state (the machine's at the top level) | the same |
+| `Done` | as `To()` toward the parent's initial state (the machine's at the top level); refused with `done_in_initial` when that is the current state | the same |
 | `Restart()` | the state that returned it, and its children | the same state again, then its initial children |
 | `To(parent)` | the state and its parents up to that parent | the parent again, then its initial children |
 
@@ -121,9 +170,10 @@ Guards come from the state's own `enter.Guard(allow, reason)` first, then from t
 and every entry, not on `Start()` or a resuming `Pop()`. All must allow; the first refusal gives
 the reason. A refusal changes nothing, is logged as a `Blocked` record, counted in
 `Metrics.Blocked[reason]`, and emitted as `TransitionBlocked`. The machine refuses on its own with
-`missing` (a `To` or `Push` toward an id it does not have), `empty_stack` (Pop with nothing
-pushed), `already_active` (Push of an active state) and `suspended` (Push into a state that an
-earlier push suspended).
+`missing` (a `To` or `Push` toward an id it does not have), `undeclared` (an exit nobody
+declared, on a strict machine), `done_in_initial` (`Done` from the state it leads to: a no-op that
+used to hide bugs), `empty_stack` (Pop with nothing pushed), `already_active` (Push of an active
+state) and `suspended` (Push into a state that an earlier push suspended).
 
 ## Pushdown
 
@@ -154,18 +204,20 @@ earlier push suspended).
 - `Add()` on a running machine checks the new state's sources at once and joins its entries to
   the sorted list; the next `Tick()` may already enter it. A child can join a running composite;
   a state that is active as a plain state cannot get its first child.
-- `Remove(id)` takes the state and everything inside it out. If it is active, the machine first
-  leaves it for its parent's initial state (the machine's initial one at the top level) with a
-  normal `Change` record, cause `removed`, so every `Exit()` runs. If it is only suspended under a
+- `Remove(id)` takes the state and everything inside it out. If a push entered it from outside
+  (a cutscene or a mount injected with `Push()`), it ends with a `Pop`, cause `removed`: what the
+  push suspended resumes as it was. Otherwise, if it is active, the machine leaves it for its
+  parent's initial state (the machine's initial one at the top level) with a normal `Change`
+  record, cause `removed`, so every `Exit()` runs. If it is only suspended under a
   push, that frame's states exit and a `Removed` record is logged (the node emits their
   `StateExited` and no `StateChanged`). A state with pushes both above and below it (d1 waiting
   under d2, d2 waiting under p) ends every push it was part of. The instances can be added again;
   their `Entries()` are read again.
 - The state is taken out before the events its removal queued (from an `Exit()` or `Enter()`)
   run, so none of them can enter it again.
-- `Remove()` refuses an initial state (make another one `initial: true`, or remove the parent) and
-  a state that another state enters from (remove that one first). It returns false for an id the
-  machine does not have.
+- `Remove()` refuses an initial state (make another one `initial: true`, or remove the parent), a
+  state that another state enters from, and a state that another state exits to (remove that one
+  first). It returns false for an id the machine does not have.
 - `Metrics` keeps the counts of removed states, so a summary still shows an ability's use after it
   was taken away.
 
@@ -223,7 +275,8 @@ model before returning the transition.
 - `Metrics`: `Entries(id)`, `Seconds(id)` (the current visit included), `Edges`, `Transitions`,
   `Blocked`, `Unhandled`, `Loops`, `StackDrops`.
 - `ToMermaid()`: composites as subgraphs, entries as dotted edges from their sources (or from
-  `any`) labelled with their cause, edges taken with counts.
+  `any`) labelled with their cause, declared exits as solid edges, edges taken with counts.
+- `Describe()`: the composition as data and its checks (see above).
 
 ## Cost
 
@@ -238,6 +291,13 @@ and are for debugging.
 - **`TransitionBlocked` with reason `missing`** → a `To(id)` names a state the machine does not
   have: an ability not unlocked yet, or a typo. Use id constants, and leave only toward states
   that always exist; optional states come in through their own entries.
+- **`TransitionBlocked` with reason `undeclared`** → the state returned `To(id)` or `Push(id)`
+  without listing it in `Exits()`, and the target has no entry from it. Add the id to the state's
+  `Exits()` (or to its parent's).
+- **`TransitionBlocked` with reason `done_in_initial`** → `Done` from the state `Done` leads to (the
+  initial child of its parent): nothing would happen. Return `Restart()` or `To(id)` instead.
+- **`Start()` throws "... exits to ..., which is not in this machine"** → an `Exits()` id is not
+  composed: a typo, or an optional state. Optional states come in through their own entries.
 - **`InvalidOperationException: ... change the states between steps`** → `Add()` or `Remove()` ran
   in a hook or a listener. Change the states between steps: in `Step()` before or after `Tick()`,
   or from a pickup's callback.

@@ -77,17 +77,24 @@ public class Scripted : State<Probe>, IHandles<Poke>
 
     public Next Handle(in Poke e) => e.At == Id ? Command(e.Command) : Pass;
 
-    private static Next Command(string command) => command switch
+    // "to:b", "push:p", "restart", "pop", "done"...; "@cause" at the end sets the record's cause.
+    private static Next Command(string command)
     {
-        "restart" => Restart(),
-        "pop" => Pop(),
-        "stay" => Stay,
-        "pass" => Pass,
-        "done" => Done,
-        _ when command.StartsWith("to:", StringComparison.Ordinal) => To(command[3..]),
-        _ when command.StartsWith("push:", StringComparison.Ordinal) => Push(command[5..]),
-        _ => throw new ArgumentException("unknown command " + command),
-    };
+        int at = command.IndexOf('@');
+        string because = at < 0 ? null : command[(at + 1)..];
+        string verb = at < 0 ? command : command[..at];
+        return verb switch
+        {
+            "restart" => Restart(because),
+            "pop" => Pop(because),
+            "stay" => Stay,
+            "pass" => Pass,
+            "done" => Done,
+            _ when verb.StartsWith("to:", StringComparison.Ordinal) => To(verb[3..], because),
+            _ when verb.StartsWith("push:", StringComparison.Ordinal) => Push(verb[5..], because),
+            _ => throw new ArgumentException("unknown command " + command),
+        };
+    }
 }
 
 public sealed class HurtState : Scripted
@@ -111,10 +118,13 @@ public sealed class DeadState : Scripted, IHandles<Respawned>
 public class FsmCoreTests
 {
     // a, b, c{c1, c2{c21, c22}}, d{d1, d2}, p, q{q1, q2}, hurt, dead
+    // Not strict: the scripted states leave for any id a test pokes them with. The tests of the
+    // declared graph pass strict: true.
     private static StateMachine<Probe> Tree(Probe probe, string initial = "a",
-        Dictionary<string, Action<StateEntries<Probe>>> entries = null, int maxChain = 16, int maxStack = 4, int logSize = 64)
+        Dictionary<string, Action<StateEntries<Probe>>> entries = null, int maxChain = 16, int maxStack = 4, int logSize = 64,
+        bool strict = false)
     {
-        var machine = new StateMachine<Probe>("test", probe, maxChain, maxStack, logSize);
+        var machine = new StateMachine<Probe>("test", probe, maxChain, maxStack, logSize) { Strict = strict };
         Action<StateEntries<Probe>> Of(string id) => entries != null && entries.TryGetValue(id, out var e) ? e : null;
         void Add(string id, string parent = null)
         {
@@ -147,10 +157,10 @@ public class FsmCoreTests
 
     private static (StateMachine<Probe> M, Probe P) Run(string at = null, string initial = "a",
         Dictionary<string, Action<StateEntries<Probe>>> entries = null, Action<StateMachine<Probe>> setup = null,
-        int maxChain = 16, int maxStack = 4, int logSize = 64)
+        int maxChain = 16, int maxStack = 4, int logSize = 64, bool strict = false)
     {
         var probe = new Probe();
-        StateMachine<Probe> machine = Tree(probe, initial, entries, maxChain, maxStack, logSize);
+        StateMachine<Probe> machine = Tree(probe, initial, entries, maxChain, maxStack, logSize, strict);
         setup?.Invoke(machine);
         probe.Machine = machine;
         machine.Start();
@@ -767,6 +777,177 @@ public class FsmCoreTests
         Assert.Equal("b", m.Current);
     }
 
+    // --- The declared graph ------------------------------------------------------------------
+
+    [Fact]
+    public void ExitsAreCheckedWhenTheMachineStartsAndWhenAStateJoins()
+    {
+        var machine = new StateMachine<Probe>("exits", new Probe());
+        machine.Add("a", new Scripted(enter => enter.Exits("b", "nope")));
+        machine.Add("b", new Scripted());
+        Assert.Equal(new[] { "\"a\" exits to \"nope\", which is not in this machine" }, Errors(machine.Start));
+        machine.Add("nope", new Scripted());
+        machine.Start();
+        Assert.Contains("\"x\" exits to \"gone\", which is not in this machine",
+            Errors(() => machine.Add("x", new Scripted(enter => enter.Exits("gone")))));
+        Assert.Contains("\"y\": Exits(): a state id is empty", Errors(() => machine.Add("y", new Scripted(enter => enter.Exits("a", "")))));
+        Assert.False(machine.Has("x"));
+    }
+
+    [Fact]
+    public void RemoveRefusesAStateThatAnotherExitsTo()
+    {
+        var (m, _) = Run(entries: new() { ["b"] = enter => enter.Exits("q1") });
+        Assert.Contains("Remove(\"q\"): \"b\" exits to \"q1\"", Errors(() => m.Remove("q")));
+        Assert.True(m.Has("q1"));
+        Assert.True(m.Remove("b"));
+        Assert.True(m.Remove("q"));                      // nobody exits to it now
+    }
+
+    [Fact]
+    public void AStrictMachineRefusesAnExitNobodyDeclared()
+    {
+        var (m, p) = Run(strict: true, entries: new()
+        {
+            ["a"] = enter => enter.Exits("b"),
+            ["q"] = enter => enter.From("b").When(probe => false),      // q declares b -> q itself
+        });
+        Assert.Equal(SendResult.Blocked, Go(m, "to:p"));
+        Assert.True(m.Log.TryGetLast(out TransitionRecord refused));
+        Assert.Equal(("a", "p", TransitionKind.Blocked, "undeclared"), (refused.From, refused.To, refused.Kind, refused.Cause));
+        Assert.Equal(("a", ""), (m.Current, p.Hooks));
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:b"));          // a lists it
+        Assert.Equal(SendResult.Blocked, Go(m, "push:p"));               // a push is an exit too
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:q"));          // q's entry declares it
+        Assert.Equal(2, m.Metrics.Blocked["undeclared"]);
+    }
+
+    [Fact]
+    public void AParentsExitsCoverItsChildrenAndDoneRestartPopNeedNone()
+    {
+        var (m, p) = Run(initial: "c", strict: true, entries: new()
+        {
+            ["c"] = enter => enter.Exits("d"),
+            ["d"] = enter => enter.Exits("p"),
+        });
+        Assert.Equal("c/c1", m.CurrentPath);
+        Assert.Equal(SendResult.Transitioned, Go(m, "to:d"));          // c1 leaves through c's exit
+        Assert.Equal(SendResult.Transitioned, Go(m, "restart"));
+        Assert.Equal(SendResult.Transitioned, Go(m, "push:p"));         // d lists p
+        Assert.Equal(SendResult.Transitioned, Go(m, "pop"));
+        Assert.Equal(SendResult.Blocked, m.Send(new Poke("d1", "to:d2")));   // a sibling is an exit too
+        Assert.Equal(SendResult.Blocked, Go(m, "to:a"));                    // nobody declares d -> a
+        Assert.Equal("d/d1", m.CurrentPath);
+    }
+
+    [Fact]
+    public void TheChartDrawsTheDeclaredExits()
+    {
+        var (m, _) = Run(entries: new() { ["a"] = enter => enter.Exits("b", "p") });
+        string chart = m.ToMermaid();
+        Assert.Contains("s_a --> s_b", chart);
+        Assert.Contains("s_a --> s_p", chart);
+    }
+
+    [Fact]
+    public void AnExitCarriesItsCauseIntoTheRecord()
+    {
+        var (m, p) = Run();
+        Go(m, "to:b@dash_over");
+        Assert.True(m.Log.TryGetLast(out TransitionRecord change));
+        Assert.Equal(("a", "b", "dash_over"), (change.From, change.To, change.Cause));
+        p.Plan["b"] = "restart@again";                  // from Tick(): the default would be "tick"
+        m.Tick(0.1);
+        Assert.True(m.Log.TryGetLast(out TransitionRecord restart));
+        Assert.Equal((TransitionKind.Restart, "again"), (restart.Kind, restart.Cause));
+        Go(m, "push:p@stun");
+        m.Send(new Poke("p", "pop@recovered"));
+        Assert.Equal(new[] { "dash_over", "again", "stun", "recovered" }, Enumerable.Range(0, m.Log.Count).Select(i => m.Log[i].Cause));
+    }
+
+    // --- Traps that used to be silent ---------------------------------------------------------
+
+    [Fact]
+    public void DoneFromTheInitialStateIsRefusedNotSilent()
+    {
+        var (m, p) = Run(at: "c1");
+        Assert.Equal(SendResult.Blocked, m.Send(new Poke("c1", "done")));   // c1 is c's initial: nowhere to go
+        Assert.True(m.Log.TryGetLast(out TransitionRecord refused));
+        Assert.Equal(("c1", "c1", TransitionKind.Blocked, "done_in_initial"), (refused.From, refused.To, refused.Kind, refused.Cause));
+        Assert.Equal("", p.Hooks);
+        m.Send(new Poke("c1", "to:c22"));
+        Assert.Equal(SendResult.Transitioned, m.Send(new Poke("c22", "done")));
+        Assert.Equal("c21", m.Current);
+    }
+
+    [Fact]
+    public void RemovingAPushedStateGivesBackWhatItSuspended()
+    {
+        var (m, p) = Run(at: "c21");
+        Go(m, "push:q");                                // a cutscene injected with Push()
+        m.Send(new Poke("q1", "to:q2"));
+        p.Calls.Clear();
+        Assert.True(m.Remove("q"));
+        Assert.Equal("exit q2, exit q, resume c, resume c2, resume c21", p.Hooks);
+        Assert.Equal(("c/c2/c21", 0), (m.CurrentPath, m.StackDepth));
+        Assert.True(m.Log.TryGetLast(out TransitionRecord pop));
+        Assert.Equal((TransitionKind.Pop, "removed"), (pop.Kind, pop.Cause));
+    }
+
+    [Fact]
+    public void AComposersGuardIsKeptByIdAndOutlivesTheState()
+    {
+        var (m, p) = Run();
+        m.Guard("x", probe => probe.Allow, "level");                   // before x exists: an ability not unlocked yet
+        m.Add("x", new Scripted(enter => enter.From("a").When(probe => probe.Stunned)));
+        p.Stunned = true;
+        p.Allow = false;
+        m.Tick(0.1);
+        Assert.Equal("a", m.Current);
+        Assert.Equal(1, m.Metrics.Blocked["level"]);
+        m.Remove("x");
+        m.Add("x", new Scripted(enter => enter.From("a").When(probe => probe.Stunned)));
+        m.Tick(0.1);
+        Assert.Equal("a", m.Current);                                  // still guarded after Remove and Add
+        p.Allow = true;
+        m.Tick(0.1);
+        Assert.Equal("x", m.Current);
+    }
+
+    // --- Describe(): the composition as data --------------------------------------------------
+
+    [Fact]
+    public void DescribeListsTheGraphAndWhatACompositionTestChecks()
+    {
+        var (m, _) = Run(setup: machine => machine.Guard("ghost", probe => true, "level"), entries: new()
+        {
+            ["dead"] = enter => enter.FromAny().When(probe => probe.Dying).Because("hp_zero").Priority(100),
+            ["q"] = enter => enter.From("a", "b").When(probe => probe.Stunned).Priority(50),     // ties with p from a
+            ["d"] = enter => enter.From("c").When(probe => false).Priority(50),                // same priority, other source
+            ["b"] = enter => enter.From("c21").When(probe => false).Priority(50),              // ties with d: c21 is inside c
+            ["hurt"] = enter => enter.From("a").On<Hurt>().Push(),
+            ["p"] = enter =>
+            {
+                enter.From("a").When(probe => probe.Stunned).Priority(50);
+                enter.Exits("b");
+                enter.Guard(probe => true, "own");
+            },
+        });
+        MachineDescription d = m.Describe();
+        Assert.Equal("a", d.States[0]);
+        Assert.Contains("c/c2/c21", d.States);
+        Assert.Equal(new[] { "dead", "b", "d", "p", "q" }, d.TickEntries.Select(e => e.Target));   // equal: order added
+        Assert.Null(d.TickEntries[0].Sources);
+        Assert.Equal(("hurt", "hurt", true), (d.EventEntries[0].Target, d.EventEntries[0].Event, d.EventEntries[0].Push));
+        Assert.Equal(new ExitInfo("p", "b"), Assert.Single(d.Exits));
+        Assert.Equal(new[] { "own" }, d.Guards["p"]);
+        Assert.Equal(new[] { ("b", "d"), ("p", "q") }, d.Ties.Select(tie => (tie.First.Target, tie.Second.Target)));
+        Assert.Equal(new[] { "c", "c1", "c2", "c21", "c22", "d", "d1", "d2", "q2" }, d.Unreachable);
+        Assert.Equal(new[] { "ghost" }, d.UnknownGuardIds);
+        Assert.Contains("  50 q <- a, b", d.ToString());
+        Assert.Contains("p -> b", d.ToString());
+    }
+
     // --- Pushdown ---------------------------------------------------------------------------
 
     [Fact]
@@ -1137,6 +1318,8 @@ public class FsmCoreTests
 
     private sealed class PingState : State<Probe>
     {
+        protected override void Entries(StateEntries<Probe> enter) => enter.Exits("pong");
+
         public override Next Tick(double dt) => TimeInState >= 0.05 ? To("pong") : Stay;
     }
 

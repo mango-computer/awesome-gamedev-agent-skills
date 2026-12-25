@@ -105,7 +105,7 @@ public partial class PlayerAnimation : AnimatedSprite2D
 | `StateExited(state)` | state id | one per level left, innermost first |
 | `StateEntered(state)` | state id | one per level entered, outermost first |
 | `StateChanged(from, to, cause)` | innermost ids, cause | once per transition, after the two above |
-| `TransitionBlocked(from, to, reason)` | ids, reason | a guard's reason, `missing`, `empty_stack`, `already_active`, `suspended`, `loop` |
+| `TransitionBlocked(from, to, reason)` | ids, reason | a guard's reason, `missing`, `undeclared`, `done_in_initial`, `empty_stack`, `already_active`, `suspended`, `loop` |
 
 - All four are emitted after the transition is complete, so `Machine.Current` already equals `to`
   in every handler. A handler that sends an event or fires a trigger is queued; it never runs
@@ -216,7 +216,9 @@ autoload, and add it as a child of the `StateMachineNode`. Events use the `fsm_`
 - `Transitions` is off by default: a player changes state several times a second. Turn it on for
   the player or the game flow in playtest builds (`telemetry/detail=2`), not for every enemy.
 - `fsm_summary` is written when the machine stops or the node leaves the tree (an enemy dies, a
-  level unloads). All durations are integer milliseconds of game time.
+  level unloads). Each row counts what happened since the previous one, so a node that leaves the
+  tree more than once (moved under a mount with `Reparent()`) writes rows that add up instead of
+  counting twice. All durations are integer milliseconds of game time.
 - The stats module has its own bridge, `StatsTelemetry` (`fsm_modifier`, `fsm_stats`), in
   `stats-and-modifiers.md`.
 - Loop errors reach the log through `GD.PushError`, which the telemetry error logger already

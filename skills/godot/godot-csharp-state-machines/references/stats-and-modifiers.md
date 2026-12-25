@@ -312,6 +312,18 @@ They sit beside `StateChanged` and `TransitionBlocked`, so the HUD, the bars, au
 telemetry connect to the machine and nothing else. C# listeners that need the whole `Modifier`
 use the node's `StatModifierAdded` and `StatModifierRemoved` events.
 
+- **A listener may change the sheet** while it is told (a rule that applies "winded" when stamina
+  hits 0): the change goes to the next `Flush()`, nothing is lost and nothing throws. A `Flush()`
+  called from a listener does nothing.
+- **What came and went within one step is not reported:** a modifier applied and removed, expired
+  or replaced before the `Flush()` leaves no `ModifierAdded`/`ModifierRemoved` pair, so a bar never
+  appears for a boost nobody saw.
+- **A listener that throws** does not silence the others; the first exception is thrown again when
+  `Flush()` ends.
+- **Mistakes the sheet refuses:** an amount that is NaN or infinite (`ArgumentOutOfRangeException`,
+  so a NaN never poisons a pool), and unregistering the max of a live pool alone (unregister the
+  pool, which takes its max).
+
 ## Objects as triggers
 
 A pickup does not call the player: it sends an event to the player's machine and is used up only
@@ -416,7 +428,8 @@ the skill's `fsm_` prefix:
 | `fsm_stats` | 1 (standard) | `actor`, `modifiers` (`{id: {applied, ms}}`), `pools` (`{id: {lowest, emptied, end}}`) |
 
 `fsm_stats` is written when the node leaves the tree; it answers "which boosts do players use,
-for how long, and how often do they run out of stamina".
+for how long, and how often do they run out of stamina". Each row counts what happened since the
+previous one (`lowest` is the lowest so far), so rows of a node moved to another parent add up.
 
 ## C# and decorators
 

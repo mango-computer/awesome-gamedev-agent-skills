@@ -50,11 +50,15 @@ belongs on the left.
 ## Adding a state
 
 1. Write the failing test: which event or condition leads in, what the state does, how it leaves.
-2. Add `XxxState.cs` in the actor's `logic/` folder with its `Entries()`; touch no other state.
+2. Add `XxxState.cs` in the actor's `logic/` folder with its `Entries()`: how it is entered, and
+   in `Exits()` every state its own `To()` or `Push()` leads to. Touch no other state.
 3. Add one `Add(XxxIds.Xxx, new XxxState())` line in the composition, and the id constant.
-4. Run `dotnet test tests/Unit`; `Start()` fails fast if an entry names a state that is not there.
-5. If its entry competes with others from the same source, choose its `Priority()`: the more
-   specific condition goes higher, so it holds while true.
+4. Run `dotnet test tests/Unit`; `Start()` fails fast if an entry or an exit names a state that is
+   not there, and a strict machine refuses an exit nobody declared (`undeclared`).
+5. If its entry can hold at the same time as another from the same states, give it its own
+   `Priority()`: the more specific condition, or the action that should win when two buttons land
+   in one tick, goes higher. The composition test (`Describe().Ties` empty, `testing.md`) fails
+   on a shared number.
 6. If listeners key on ids (animation names, HUD), name the clip or entry after the new id.
 
 ## Adding an ability while the game runs
@@ -64,6 +68,8 @@ row per ability (id, parent, a factory for a new state) and adds or removes it b
 a pickup's callback calls `Unlock()`, a level without dashing or a lost power-up calls `Forget()`.
 Nothing else changes: the state's entries come with it and leave with it, its exits go to states
 that always exist, and removing it mid-use leaves it for the initial state, running its `Exit()`.
+A guard the composer sets on it (`Guard("dash", ...)`, a level without dashing) is kept by id, so
+it can be set before the ability is unlocked and still holds after `Forget()` and `Unlock()`.
 Save the unlocked abilities in the model or the save file and inject them again when loading.
 
 ## Two machines on one model
@@ -109,6 +115,13 @@ public sealed class SwingState : State<PlayerModel>
     {
         _timing = timing;
         _next = next;
+    }
+
+    protected override void Entries(StateEntries<PlayerModel> enter)
+    {
+        enter.Exits(PlayerIds.Move);
+        if (_next != null)
+            enter.Exits(_next);                  // each member declares its own next one
     }
 
     public override void Enter(in TransitionRecord t)

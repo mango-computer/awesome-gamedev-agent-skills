@@ -1,6 +1,7 @@
 // godot-csharp-state-machines stats v1 (Godot 4.8 .NET). Needs StateMachineNode.Stats.cs and the Telemetry
 // autoload of the godot-telemetry skill; copy it only into projects that use both.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Fsm;
 using Godot;
@@ -11,8 +12,9 @@ namespace GameStats;
 /// <summary>
 /// Records a stat sheet through godot-telemetry. fsm_modifier (detail 2, verbose) has one line per
 /// modifier added or removed; fsm_stats (detail 1) sums up, when this node leaves the tree, how
-/// often and how long each modifier was in effect and how low each pool got. Add it as a child of
-/// the StateMachineNode that RunStats() was called on.
+/// often and how long each modifier was in effect and how low each pool got. Each row counts what
+/// happened since the previous one (lowest is the lowest so far), so a node moved to another parent
+/// writes rows that add up. Add it as a child of the StateMachineNode that RunStats() was called on.
 /// </summary>
 public partial class StatsTelemetry : Node
 {
@@ -26,6 +28,10 @@ public partial class StatsTelemetry : Node
     [Export] public bool Modifiers { get; set; }
 
     [Export] public bool Summary { get; set; } = true;
+
+    // What the previous rows already counted.
+    private readonly Dictionary<string, (int Applied, double Seconds)> _sentModifiers = new();
+    private readonly Dictionary<string, int> _sentEmptied = new();
 
     public override void _EnterTree()
     {
@@ -80,16 +86,26 @@ public partial class StatsTelemetry : Node
         StatMetrics metrics = sheet.Metrics;
         var modifiers = new GodotDictionary();
         foreach (string id in metrics.Modifiers.OrderBy(id => id))
-            modifiers[id] = new GodotDictionary { ["applied"] = metrics.Applied(id), ["ms"] = Ms(metrics.Seconds(id)) };
+        {
+            int applied = metrics.Applied(id);
+            double seconds = metrics.Seconds(id);
+            _sentModifiers.TryGetValue(id, out var sent);
+            if (applied > sent.Applied || seconds > sent.Seconds)
+                modifiers[id] = new GodotDictionary { ["applied"] = applied - sent.Applied, ["ms"] = Ms(seconds - sent.Seconds) };
+            _sentModifiers[id] = (applied, seconds);
+        }
         var pools = new GodotDictionary();
         foreach (string pool in sheet.Pools.OrderBy(id => id))
         {
+            int emptied = metrics.Emptied(pool);
+            _sentEmptied.TryGetValue(pool, out int sentEmptied);
             pools[pool] = new GodotDictionary
             {
                 ["lowest"] = metrics.Lowest(pool),
-                ["emptied"] = metrics.Emptied(pool),
+                ["emptied"] = emptied - sentEmptied,
                 ["end"] = sheet.Current(pool),
             };
+            _sentEmptied[pool] = emptied;
         }
         Telemetry.Instance?.Track("fsm_stats", new GodotDictionary
         {

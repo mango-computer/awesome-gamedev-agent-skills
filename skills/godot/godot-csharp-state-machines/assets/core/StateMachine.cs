@@ -70,6 +70,8 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     private readonly List<State<TContext>> _top = new();
     private readonly HashSet<State<TContext>> _initialSet = new();   // composites whose initial was chosen
     private readonly Dictionary<string, Func<StateMachine<TContext>, SendResult>> _triggers = new();
+    // The composer's guards, by id: they outlive Remove() and Add(), and may name a state not added yet.
+    private readonly Dictionary<string, List<(Func<TContext, bool> Allow, string Reason)>> _guards = new();
     private readonly int _maxChain;
     private readonly int _maxStack;
 
@@ -117,6 +119,14 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     public string Name { get; }
 
     public bool Running { get; private set; }
+
+    /// <summary>
+    /// Refuse an exit from Tick() or Handle() that the graph does not declare: the source (or a
+    /// parent of it) lists the target in Exits(), or the target has an entry from an active state.
+    /// The refusal is a TransitionBlocked with reason "undeclared". On by default; turn it off only
+    /// while moving states that do not list their Exits() yet.
+    /// </summary>
+    public bool Strict { get; init; } = true;
 
     public string Current => Leaf?.Id ?? "";
 
@@ -187,6 +197,14 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
                     }
                 }
             }
+            if (Running)
+            {
+                foreach (string exit in entries.ExitIds)
+                {
+                    if (exit != id && !_byId.ContainsKey(exit))
+                        errors.Add($"\"{id}\" exits to \"{exit}\", which is not in this machine");
+                }
+            }
         }
         if (errors.Count > 0)
             throw new FsmConfigException(Name, errors);
@@ -222,6 +240,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             state.Rules.Add(rule);
         }
         state.Guards.AddRange(entries.Guards);
+        state.ExitIds.AddRange(entries.ExitIds);
         Metrics.Register(id);
         RebuildRules();
     }
@@ -255,6 +274,11 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
                     if (_byId.TryGetValue(source, out var from) && IsUnder(from, state))
                         errors.Add($"Remove(\"{id}\"): \"{other.Id}\" enters from \"{source}\"");
                 }
+            }
+            foreach (string exit in other.ExitIds)
+            {
+                if (_byId.TryGetValue(exit, out var to) && IsUnder(to, state))
+                    errors.Add($"Remove(\"{id}\"): \"{other.Id}\" exits to \"{exit}\"");
             }
         }
         if (errors.Count > 0)
@@ -309,20 +333,26 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         throw new KeyNotFoundException($"{Name}: no state has the id \"{id}\"");
     }
 
-    /// <summary>A guard set by the composer (a level, a mode) on top of the state's own guards.</summary>
+    /// <summary>
+    /// A guard set by the composer (a level, a mode) on top of the state's own guards. It is kept by
+    /// id, so it outlives Remove() and Add() of the state, and it may be set before the state exists
+    /// (an ability not unlocked yet). Describe() lists guards whose id the machine does not have.
+    /// </summary>
     public void Guard(string id, Func<TContext, bool> allow, string reason)
     {
         Between($"Guard(\"{id}\")");
         var errors = new List<string>();
-        if (id == null || !_byId.ContainsKey(id))
-            errors.Add($"Guard(\"{id}\"): no state has this id");
+        if (string.IsNullOrWhiteSpace(id))
+            errors.Add("Guard(): the state id is empty");
         if (allow == null)
             errors.Add($"Guard(\"{id}\"): the condition is null");
         if (string.IsNullOrWhiteSpace(reason))
             errors.Add($"Guard(\"{id}\"): the reason is empty");
         if (errors.Count > 0)
             throw new FsmConfigException(Name, errors);
-        _byId[id].Guards.Add((allow, reason));
+        if (!_guards.TryGetValue(id, out var guards))
+            _guards[id] = guards = new List<(Func<TContext, bool>, string)>();
+        guards.Add((allow, reason));
     }
 
     /// <summary>Lets Fire(name) send `value`: for editor signal connections, buttons and data.</summary>
@@ -503,6 +533,51 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             _listening = _observers.ToArray();
     }
 
+    /// <summary>
+    /// The composition as data: states, entries in evaluation order, exits and guards, with the
+    /// checks a composition test asserts (ambiguous ties, unreachable states, guards for unknown ids).
+    /// </summary>
+    public MachineDescription Describe()
+    {
+        List<State<TContext>> states = Composition();
+        var paths = states.ConvertAll(state => state.Path);
+        var tick = new List<EntryInfo>();
+        foreach (EntryRule<TContext> rule in _tickRules)
+            tick.Add(Info(rule));
+        var events = new List<EntryInfo>();
+        foreach (EntryRule<TContext> rule in _eventRules)
+            events.Add(Info(rule));
+        var exits = new List<ExitInfo>();
+        var guards = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (State<TContext> state in states)
+        {
+            foreach (string exit in state.ExitIds)
+                exits.Add(new ExitInfo(state.Id, exit));
+            if (state.Guards.Count > 0)
+                guards[state.Id] = state.Guards.ConvertAll(guard => guard.Reason);
+        }
+        var unknown = new List<string>();
+        foreach (var (id, composer) in _guards)
+        {
+            var reasons = guards.TryGetValue(id, out var own) ? new List<string>(own) : new List<string>();
+            reasons.AddRange(composer.ConvertAll(guard => guard.Reason));
+            guards[id] = reasons;
+            if (!_byId.ContainsKey(id))
+                unknown.Add(id);
+        }
+        var ties = new List<EntryTie>();
+        AddTies(_tickRules, ties);
+        AddTies(_eventRules, ties);
+        HashSet<State<TContext>> reached = Reachable();
+        var unreachable = new List<string>();
+        foreach (State<TContext> state in states)
+        {
+            if (!reached.Contains(state))
+                unreachable.Add(state.Id);
+        }
+        return new MachineDescription(paths, tick, events, exits, guards, ties, unreachable, unknown);
+    }
+
     public MachineSnapshot Snapshot()
     {
         var stack = new List<string>(_stack.Count);
@@ -533,6 +608,11 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             else
                 foreach (string source in rule.Sources)
                     text.Append($"  s_{source} -.->{label} s_{rule.Target.Id}\n");
+        }
+        foreach (State<TContext> state in Composition())
+        {
+            foreach (string exit in state.ExitIds)
+                text.Append($"  s_{state.Id} --> s_{exit}\n");
         }
         foreach (var edge in Metrics.Edges)
             text.Append($"  s_{edge.Key.From} -->|{edge.Value}| s_{edge.Key.To}\n");
@@ -672,6 +752,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
 
     private SendResult Apply(Next next, State<TContext> source, string cause)
     {
+        cause = next.Cause ?? cause;
         switch (next.Kind)
         {
             case NextKind.Stay or NextKind.Pass:
@@ -681,10 +762,15 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             case NextKind.Pop:
                 return Apply(NextKind.Pop, null, source, cause);
             case NextKind.Done:
-                return Apply(NextKind.To, source.Parent?.InitialChild ?? _initial, source, cause);
+                State<TContext> initial = source.Parent?.InitialChild ?? _initial;
+                if (initial == Leaf)
+                    return Block(initial.Id, "done_in_initial");   // finished where Done leads: a no-op that hid bugs
+                return Apply(NextKind.To, initial, source, cause);
             default:
                 if (next.Target == null || !_byId.TryGetValue(next.Target, out var target))
                     return Block(next.Target ?? "", "missing");
+                if (Strict && !Declared(source, target))
+                    return Block(target.Id, "undeclared");
                 return Apply(next.Kind, target, source, cause);
         }
     }
@@ -816,6 +902,14 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     /// <summary>Remove(): leave the state if it is active, and exit every stacked frame it is suspended in.</summary>
     private void LeaveRemoved(State<TContext> state)
     {
+        // A push that entered the removed part from outside it ends with a Pop: what it suspended
+        // resumes (a cutscene injected with Push() and removed gives the player back as it was).
+        while (IsActive(state) && _stack.Count > 0 && IsUnder(_stack[^1].PushedRoot, state)
+               && !IsUnder(_stack[^1].Leaf, state))
+        {
+            if (PopFrame("removed") != SendResult.Transitioned)
+                break;
+        }
         if (IsActive(state))
             Transition(state.Parent?.InitialChild ?? _initial, TransitionKind.Change, "removed");
         // Exiting one frame can drop others (their pushed root exits too), so the index is re-clamped.
@@ -1003,8 +1097,35 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
                 return false;
             }
         }
+        if (_guards.TryGetValue(state.Id, out var composer))
+        {
+            foreach (var (allow, why) in composer)
+            {
+                if (!allow(_context))
+                {
+                    reason = why;
+                    return false;
+                }
+            }
+        }
         reason = null;
         return true;
+    }
+
+    /// <summary>Strict: the source or a parent of it lists the target, or an entry of the target holds a source.</summary>
+    private bool Declared(State<TContext> source, State<TContext> target)
+    {
+        for (State<TContext> s = source; s != null; s = s.Parent)
+        {
+            if (s.ExitIds.Contains(target.Id))
+                return true;
+        }
+        foreach (EntryRule<TContext> rule in target.Rules)
+        {
+            if (SourceActive(rule))
+                return true;
+        }
+        return false;
     }
 
     private static bool IsUnder(State<TContext> state, State<TContext> ancestor)
@@ -1079,6 +1200,87 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             yield return rule;
     }
 
+    // --- Describe() ---------------------------------------------------------------------------
+
+    /// <summary>Every state, parents before children, in the order they were added.</summary>
+    private List<State<TContext>> Composition()
+    {
+        var all = new List<State<TContext>>();
+        foreach (State<TContext> state in _top)
+            Collect(state, all);
+        return all;
+    }
+
+    private static EntryInfo Info(EntryRule<TContext> rule) =>
+        new(rule.Target.Id, rule.Sources, rule.EventId, rule.Priority, rule.Push, rule.Cause, rule.Order);
+
+    /// <summary>Same priority, overlapping sources (and the same event), different targets.</summary>
+    private static void AddTies(EntryRule<TContext>[] rules, List<EntryTie> ties)
+    {
+        for (int i = 0; i < rules.Length; i++)
+        {
+            for (int j = i + 1; j < rules.Length && rules[j].Priority == rules[i].Priority; j++)
+            {
+                EntryRule<TContext> a = rules[i];
+                EntryRule<TContext> b = rules[j];
+                if (a.Target != b.Target && a.EventType == b.EventType && Overlap(a, b))
+                    ties.Add(new EntryTie(Info(a), Info(b)));
+            }
+        }
+    }
+
+    private static bool Overlap(EntryRule<TContext> a, EntryRule<TContext> b)
+    {
+        if (a.SourceStates == null || b.SourceStates == null)
+            return true;
+        foreach (State<TContext> x in a.SourceStates)
+        {
+            foreach (State<TContext> y in b.SourceStates)
+            {
+                if (x != null && y != null && (IsUnder(x, y) || IsUnder(y, x)))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The states the initial chain, entries and exits lead to, as a graph (conditions ignored).</summary>
+    private HashSet<State<TContext>> Reachable()
+    {
+        var reached = new HashSet<State<TContext>>();
+        void Enter(State<TContext> state)
+        {
+            for (State<TContext> s = state; s != null; s = s.Parent)
+                reached.Add(s);
+            for (State<TContext> s = state.InitialChild; s != null; s = s.InitialChild)
+                reached.Add(s);
+        }
+        if (_initial == null)
+            return reached;
+        Enter(_initial);
+        List<State<TContext>> states = Composition();
+        for (int count = -1; count != reached.Count;)
+        {
+            count = reached.Count;
+            foreach (State<TContext> state in states)
+            {
+                foreach (EntryRule<TContext> rule in state.Rules)
+                {
+                    if (rule.SourceStates == null || Array.Exists(rule.SourceStates, source => source != null && reached.Contains(source)))
+                        Enter(state);
+                }
+                if (!reached.Contains(state))
+                    continue;
+                foreach (string exit in state.ExitIds)
+                {
+                    if (_byId.TryGetValue(exit, out var to))
+                        Enter(to);
+                }
+            }
+        }
+        return reached;
+    }
+
     // --- Checks -----------------------------------------------------------------------------
 
     private static void CheckId(string id, List<string> errors)
@@ -1106,6 +1308,11 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
                     if (source == null || !_byId.ContainsKey(source))
                         errors.Add($"\"{state.Id}\" enters from \"{source}\", which is not in this machine");
                 }
+            }
+            foreach (string exit in state.ExitIds)
+            {
+                if (!_byId.ContainsKey(exit))
+                    errors.Add($"\"{state.Id}\" exits to \"{exit}\", which is not in this machine");
             }
         }
         if (errors.Count > 0)

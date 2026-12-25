@@ -95,6 +95,8 @@ public sealed class FightState : State<BossModel>
 
 public sealed class ChaseState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Windup);
+
     public override Next Tick(double dt)
     {
         Ctx.ChasePlayer();
@@ -105,6 +107,8 @@ public sealed class ChaseState : State<BossModel>
 
 public sealed class WindupState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Charge);
+
     public override void Enter(in TransitionRecord t) => Ctx.Halt();
 
     public override Next Tick(double dt) => TimeInState >= 0.6 ? To(BossIds.Charge) : Stay;
@@ -112,6 +116,8 @@ public sealed class WindupState : State<BossModel>
 
 public sealed class ChargeState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Recover);
+
     public override void Enter(in TransitionRecord t) => Ctx.BeginCharge();
 
     public override void Suspend() => Ctx.Halt();          // stunned mid-charge: stop, keep the timer
@@ -125,6 +131,8 @@ public sealed class ChargeState : State<BossModel>
 
 public sealed class RecoverState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Chase);
+
     public override void Enter(in TransitionRecord t) => Ctx.Halt();
 
     public override Next Tick(double dt) => TimeInState >= 0.6 ? To(BossIds.Chase) : Stay;
@@ -139,6 +147,7 @@ public sealed class StunnedState : State<BossModel>
     {
         enter.From(BossIds.Charge).On<Crashed>().Priority(10);   // the charge is over: nothing to resume
         enter.From(BossIds.Fight).On<Staggered>().Push();
+        enter.Exits(BossIds.Chase);
     }
 
     public override void Enter(in TransitionRecord t)

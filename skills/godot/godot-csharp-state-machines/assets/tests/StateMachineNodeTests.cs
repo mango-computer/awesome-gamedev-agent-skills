@@ -17,6 +17,8 @@ public readonly record struct Toggle;
 
 public sealed class OffState : State<Lamp>, IHandles<Toggle>
 {
+    protected override void Entries(StateEntries<Lamp> enter) => enter.Exits("lit");
+
     public Next Handle(in Toggle e) => To("lit");
 }
 
@@ -26,6 +28,8 @@ public sealed class LitState : State<Lamp>
 
 public sealed class GlowState : State<Lamp>, IHandles<Toggle>
 {
+    protected override void Entries(StateEntries<Lamp> enter) => enter.Exits("off");
+
     public override Next Tick(double dt) => TimeInState >= Ctx.OnSeconds ? To("off") : Stay;
 
     public Next Handle(in Toggle e) => To("off");

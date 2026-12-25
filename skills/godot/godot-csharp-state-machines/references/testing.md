@@ -229,6 +229,39 @@ transition taken since the machine was created; after a scripted run, a test can
 about were taken, and `brain.ToMermaid()` draws them for a review. `Metrics.Unhandled` lists
 events nobody handled, which often means a missing `IHandles<T>`.
 
+## Checking the composition
+
+One test per actor builds the real composition, injects every ability (as the game does at run
+time) and asserts what `Describe()` finds: no ambiguous ties, every state reachable, no guard for
+an id the machine does not have. It fails when a new state shares a priority with another entry
+from the same states, or when a state nobody can reach is added.
+
+```csharp
+// tests/Unit/CompositionTests.cs
+using System;
+using Fsm;
+using Xunit;
+
+public class CompositionTests
+{
+    private static void AssertSound(MachineDescription d)
+    {
+        Assert.True(d.Ties.Count == 0, "ambiguous ties:\n" + d);       // the table explains the failure
+        Assert.True(d.Unreachable.Count == 0, "unreachable:\n" + d);
+        Assert.True(d.UnknownGuardIds.Count == 0, "guards for unknown ids:\n" + d);
+    }
+
+    [Fact]
+    public void ThePlayerWithEveryAbilityIsSound()
+    {
+        var core = new PlayerCore();
+        foreach (Ability ability in Enum.GetValues<Ability>())
+            core.Unlock(ability);                        // as pickups do while the game runs
+        AssertSound(core.Brain.Describe());
+    }
+}
+```
+
 ## The engine tests
 
 Copy `godot-csharp-headless-testing`'s `GodotTestRunner.cs` and this skill's
@@ -293,11 +326,13 @@ dotnet build --disable-build-servers
 dotnet test tests/Unit --disable-build-servers
 if grep -rn "using Godot" fsm/core actors/*/logic; then exit 1; fi
 godot --headless --path . --import 2>&1 | tee import.log
-godot --headless --path . --script res://tests/GodotTestRunner.cs 2>&1 | tee test.log
+godot --headless --path . --fixed-fps 60 --script res://tests/GodotTestRunner.cs 2>&1 | tee test.log
 if grep -E '^[[:space:]]*(SCRIPT ERROR:|ERROR:)' import.log test.log; then exit 1; fi
 ```
 
-`godot-dev-cycle`'s `run_gate.py` runs the same stages in one command.
+`godot-dev-cycle`'s `run_gate.py` runs the same stages in one command. `--fixed-fps 60` runs the
+engine tests in game time: the runner waits in frames, so it need not wait for the clock (47 tests
+in about 3 s instead of 90).
 
 ## Proving a test can fail
 

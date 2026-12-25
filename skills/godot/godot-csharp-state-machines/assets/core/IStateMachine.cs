@@ -63,5 +63,8 @@ public interface IStateMachine
 
     MachineSnapshot Snapshot();
 
+    /// <summary>States, entries in evaluation order, exits, guards and the composition checks.</summary>
+    MachineDescription Describe();
+
     string ToMermaid();
 }

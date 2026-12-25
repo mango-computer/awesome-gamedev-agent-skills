@@ -28,6 +28,7 @@ public sealed class StatFeatures<TContext> where TContext : class
 {
     private readonly Dictionary<string, StatFeature<TContext>> _byId = new();
     private readonly List<StatFeature<TContext>> _order = new();
+    private StatFeature<TContext>[] _ticking = Array.Empty<StatFeature<TContext>>();   // a copy Tick() walks
     private readonly StatSheet _stats;
     private readonly TContext _context;
 
@@ -52,6 +53,7 @@ public sealed class StatFeatures<TContext> where TContext : class
         feature.Install(_stats);
         _byId[feature.Id] = feature;
         _order.Add(feature);
+        _ticking = _order.ToArray();
         return true;
     }
 
@@ -63,13 +65,22 @@ public sealed class StatFeatures<TContext> where TContext : class
         feature.Uninstall(_stats);
         _byId.Remove(id);
         _order.Remove(feature);
+        _ticking = _order.ToArray();
         return true;
     }
 
-    /// <summary>Runs every feature's rule, in the order they were added.</summary>
+    /// <summary>
+    /// Runs every feature's rule, in the order they were added. A rule may add or remove features
+    /// (a one-shot rule removes itself): the others still run, and a removed one does not.
+    /// </summary>
     public void Tick(double dt)
     {
-        for (int i = 0; i < _order.Count; i++)
-            _order[i].Tick(_context, _stats, dt);
+        StatFeature<TContext>[] features = _ticking;
+        for (int i = 0; i < features.Length; i++)
+        {
+            StatFeature<TContext> feature = features[i];
+            if (_byId.TryGetValue(feature.Id, out var current) && current == feature)
+                feature.Tick(_context, _stats, dt);
+        }
     }
 }

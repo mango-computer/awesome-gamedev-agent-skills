@@ -45,15 +45,14 @@ versus behaviour tree → `game-ai`; which clip plays and how it blends → `god
    from any state), the interruptions that must return where they were (stun, pause → a pushed
    entry), the states that share exits (Grounded with Idle and Run → a composite state) and the
    states that come and go (abilities).
-2. **Copy the templates** (paths relative to this skill): every file in `assets/core/` to
-   `res://fsm/core/`, and `assets/godot/StateMachineNode.cs` (plus `StateDebugLabel.cs`, and
-   `FsmTelemetry.cs` only with `godot-telemetry`) to `res://fsm/godot/`. Everything lives in
-   `namespace Fsm`.
+2. **Copy the templates** (paths relative to this skill): `assets/core/` to `res://fsm/core/`,
+   `assets/godot/StateMachineNode.cs` (plus `StateDebugLabel.cs`, and `FsmTelemetry.cs` only with
+   `godot-telemetry`) to `res://fsm/godot/`, all in `namespace Fsm`.
 3. **Write the actor's IO and model** in its `logic/` folder, with no Godot types (vectors from
    `System.Numerics`): input, senses, orders (Pattern 1) and the model, which holds everything
    that crosses states and the orders states give, which only change data (Pattern 2).
-4. **One class per state**, in `logic/` too. `Entries()` says how it is entered, `Enter()` sets
-   up, `Exit()` undoes (it runs on every way out), `Tick()` and `Handle()` return the next state.
+4. **One class per state**, in `logic/` too. `Entries()` says how it is entered and its `Exits()`,
+   `Enter()` sets up, `Exit()` undoes (on every way out), `Tick()` and `Handle()` return the next.
    States name other states only by id constants, and only states that always exist; they never
    read `Input`.
 5. **One composition and one core per actor:** the composition injects every state with its id
@@ -66,8 +65,9 @@ versus behaviour tree → `game-ai`; which clip plays and how it blends → `god
    `StateMachineNode.Fire(name)`.
 8. **Test first:** a failing xUnit test that drives the core (Pattern 7), then the state or rule.
 9. **Check before you finish:** `dotnet build` exits 0; `dotnet test tests/Unit` prints
-   `Failed: 0`; `grep -rn "using Godot" fsm/core actors/*/logic` prints nothing;
-   `godot --headless --path . --script res://tests/GodotTestRunner.cs` prints
+   `Failed: 0`, a composition test included (`Describe()`: no ties, nothing unreachable);
+   `grep -rn "using Godot" fsm/core actors/*/logic` prints nothing;
+   `godot --headless --path . --fixed-fps 60 --script res://tests/GodotTestRunner.cs` prints
    `Results: N passed, 0 failed`; the run log has no `ERROR:` (a loop logs
    `stopped a transition loop`).
 
@@ -211,9 +211,9 @@ public sealed class AttackState : State<PlayerModel>
 {
     private bool _comboQueued;
 
-    // How to get here. MoveState does not know this state exists.
+    // How to get here; MoveState does not know it. Attack 20 beats dash 10 in the same tick.
     protected override void Entries(StateEntries<PlayerModel> enter) =>
-        enter.From(PlayerIds.Move).When(p => p.ConsumeAttack());
+        enter.From(PlayerIds.Move).When(p => p.ConsumeAttack()).Priority(20);
 
     public override void Enter(in TransitionRecord t)
     {
@@ -241,7 +241,7 @@ public sealed class DashState : State<PlayerModel>
 {
     protected override void Entries(StateEntries<PlayerModel> enter)
     {
-        enter.From(PlayerIds.Move).When(p => p.ConsumeDash());
+        enter.From(PlayerIds.Move).When(p => p.ConsumeDash()).Priority(10);
         enter.Guard(p => p.DashCooldownLeft <= 0.0, "cooldown");
     }
 
@@ -272,11 +272,13 @@ public sealed class HurtState : State<PlayerModel>
 
 public sealed class DeadState : State<PlayerModel>, IHandles<Respawned>
 {
-    // Highest priority: checked first, and while it holds no other entry takes the turn.
-    protected override void Entries(StateEntries<PlayerModel> enter) =>
-        enter.FromAny().When(p => p.Health <= 0).Because("hp_zero").Priority(100);
+    protected override void Entries(StateEntries<PlayerModel> enter)
+    {
+        enter.FromAny().When(p => p.Health <= 0).Because("hp_zero").Priority(100);   // checked first, holds
+        enter.Exits(PlayerIds.Move);                 // where its own To() may lead
+    }
 
-    public Next Handle(in Respawned e) => To(PlayerIds.Move);
+    public Next Handle(in Respawned e) => To(PlayerIds.Move, "respawn");
 
     public override void Exit(in TransitionRecord t) => Ctx.Revive();   // or hp_zero sends it straight back
 }
@@ -284,7 +286,8 @@ public sealed class DeadState : State<PlayerModel>, IHandles<Respawned>
 
 Entries run before the states tick, highest `Priority()` first; the first one that holds decides
 or, if its state is already active, keeps the machine there. A state leaves only toward states
-that always exist (`To(PlayerIds.Move)`, `Done`).
+that always exist and lists them in `Exits()`; the strict machine refuses an undeclared `To()`
+(`undeclared`), and `Start()` checks every id (`references/core-semantics.md`).
 
 ### 4. The composition and the core
 
@@ -355,9 +358,8 @@ public sealed class PlayerCore
 ```
 
 `Add(id, state, parent: "grounded")` nests a state; the first one of each level is its initial
-state unless another says `initial: true`. `Start()` checks every reference at once; while it
-runs, each `Add()`/`Remove()` is checked on the spot, between steps only. The rules are in
-`references/core-semantics.md`.
+state unless another says `initial: true`. `Start()` checks every reference at once; while it runs,
+each `Add()`/`Remove()` is checked on the spot, between steps only (`references/core-semantics.md`).
 
 ### 5. The actor: only the coupling
 
@@ -462,8 +464,7 @@ chained by a press during the swing) and a small simulated body are in `referenc
 - **`TransitionBlocked` fires every frame** → an entry's state has a guard that keeps refusing
   while the condition stays true. Put that condition in the entry's `When()` instead.
 
-More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, refusals of
-`Add()`, `Remove()` and `To(id)` in `core-semantics.md` (all in `references/`).
+More in `references/`: node gotchas (`godot-layer.md`), refusals (`core-semantics.md`), tests.
 
 ## References
 
@@ -493,7 +494,6 @@ More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, re
 
 ## Version notes
 
-Last verified 2026-12-22 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
-runs the core v2 and stats suites, every C# block here and in the references, and the engine
-tests. A 3D test bench (two machines, abilities, weapons, stats) ran them under 124 xUnit and 42
-engine tests. Godot facts: end of `references/godot-layer.md`.
+Last verified 2026-12-25 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
+runs the core and stats suites, every C# block here and in the references, and the engine tests;
+a 3D test bench ran them under 159 xUnit and 47 engine tests. Godot facts: `references/godot-layer.md`.

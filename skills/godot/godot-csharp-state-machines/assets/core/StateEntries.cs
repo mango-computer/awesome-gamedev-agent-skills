@@ -19,6 +19,7 @@ public sealed class StateEntries<TContext> where TContext : class
 {
     internal readonly List<EntryRule<TContext>> Rules = new();
     internal readonly List<(Func<TContext, bool> Allow, string Reason)> Guards = new();
+    internal readonly List<string> ExitIds = new();
     internal readonly List<string> Problems = new();
 
     /// <summary>Enter from these states, or from any state inside them.</summary>
@@ -39,6 +40,23 @@ public sealed class StateEntries<TContext> where TContext : class
         var rule = new EntryRule<TContext>();
         Rules.Add(rule);
         return new Entry<TContext>(rule, Problems);
+    }
+
+    /// <summary>
+    /// The states this one leaves for with To() or Push() from Tick() or Handle(): the other half
+    /// of the graph. Start() and Add() check that they exist, Remove() keeps them, ToMermaid()
+    /// draws them, and a strict machine (the default) refuses an exit that neither this list nor
+    /// the target's entries declare. Done, Restart and Pop need no entry here.
+    /// </summary>
+    public StateEntries<TContext> Exits(params string[] states)
+    {
+        if (states == null || states.Length == 0)
+            Problems.Add("Exits() needs at least one state id");
+        else if (Array.Exists(states, string.IsNullOrWhiteSpace))
+            Problems.Add("Exits(): a state id is empty");
+        else
+            ExitIds.AddRange(states);
+        return this;
     }
 
     /// <summary>Entering this state, by any route, needs every guard to allow it.</summary>

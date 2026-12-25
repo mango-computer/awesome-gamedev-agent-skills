@@ -43,6 +43,23 @@ and releases use [semantic versioning](https://semver.org/).
   - Removing a state with pushes above and below it ends every one of those pushes.
   - A listener that retries every refusal is cut after a bounded number of queued requests,
     instead of freezing the game.
+
+  The graph is now declared and checked:
+  - Each state lists in `Exits()` where its own `To()` or `Push()` leads. `Start()` checks the ids,
+    `Remove()` keeps their targets, and `ToMermaid()` draws them. A strict machine (the default)
+    refuses an exit that neither side declares, so "from a only to b" holds.
+  - `Describe()` returns the composition as data: entries in evaluation order, exits and guards.
+    A composition test per actor asserts that no two entries tie on priority from the same
+    states, that every state is reachable, and that no guard names an unknown id.
+  - Exits carry an optional cause.
+  - `Done` from the initial state is refused instead of silent.
+  - Removing a state that a push brought in pops back to what it interrupted.
+  - The composer's guards are kept by id.
+
+  The stats sheet's `Flush()` lets listeners change the sheet; their changes are reported on the
+  next flush. It does not report a modifier that came and went within one step, and one listener
+  that throws does not silence the others. Telemetry summaries count since the previous row, so a
+  moved node writes rows that add up.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

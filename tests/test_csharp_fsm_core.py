@@ -62,6 +62,7 @@ def player_tests():
         "PlayerCoreTests.cs": csharp_snippet(TESTING, "## A first test of the whole player"),
         "PlayerSim.cs": csharp_snippet(TESTING, "## A simulated body"),
         "PlayerRulesTests.cs": csharp_snippet(TESTING, "## More player tests"),
+        "CompositionTests.cs": csharp_snippet(TESTING, "## Checking the composition"),
     }
 
 
@@ -228,11 +229,49 @@ public class FsmTelemetryTests
         t.Equal("lamp glow off tick 300", $"{off.GetProperty("machine").GetString()} {off.GetProperty("from").GetString()} "
             + $"{off.GetProperty("to").GetString()} {off.GetProperty("cause").GetString()} {off.GetProperty("in_state_ms").GetInt32()}",
             "glow to off");
-        JsonElement summary = events.Single(e => e.GetProperty("event").GetString() == "fsm_summary").GetProperty("data");
+        JsonElement summary = events.Single(e => e.GetProperty("event").GetString() == "fsm_summary"
+            && e.GetProperty("data").GetProperty("machine").GetString() == "lamp").GetProperty("data");
         t.Equal(300, summary.GetProperty("run_ms").GetInt32(), "run_ms");
         t.Equal(2, summary.GetProperty("transitions").GetInt32(), "transitions");
         t.Equal(300, summary.GetProperty("states").GetProperty("glow").GetProperty("ms").GetInt32(), "ms in glow");
         t.Equal(2, summary.GetProperty("states").GetProperty("off").GetProperty("entries").GetInt32(), "entries of off");
+    }
+
+    [GodotTest]
+    public static void MovingTheNodeWritesRowsThatAddUp(TestContext t)
+    {
+        var first = new Node();
+        var second = new Node();
+        t.Scratch.AddChild(first);
+        t.Scratch.AddChild(second);
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        node.AddChild(new FsmTelemetry());
+        first.AddChild(node);
+        var machine = new StateMachine<Lamp>("moved", new Lamp());
+        machine.Add("off", new OffState());
+        machine.Add("lit", new LitState());
+        machine.Add("glow", new GlowState(), parent: "lit");
+        machine.Trigger("toggle", new Toggle());
+        node.Run(machine);
+        node.Fire("toggle");
+        node.Tick(0.3);                                  // off > glow > off: 2 transitions
+        node.Reparent(second);                           // a mount takes the actor: the first row
+        node.Fire("toggle");                             // off > glow: 1 more
+        machine.Stop();                                  // the second row
+        Telemetry.Instance.Flush();
+        var rows = new List<JsonElement>();
+        foreach (string line in System.IO.File.ReadAllLines(ProjectSettings.GlobalizePath(Telemetry.Instance.FilePath)))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement row = document.RootElement;
+            if (row.GetProperty("event").GetString() == "fsm_summary" && row.GetProperty("data").GetProperty("machine").GetString() == "moved")
+                rows.Add(row.GetProperty("data").Clone());
+        }
+        t.Equal(2, rows.Count, "one row each time it left");
+        t.Equal(3, rows.Sum(r => r.GetProperty("transitions").GetInt32()), "transitions add up");
+        t.Equal(300, rows.Sum(r => r.GetProperty("run_ms").GetInt32()), "run_ms adds up");
+        t.Equal(2, rows.Sum(r => r.GetProperty("states").TryGetProperty("glow", out JsonElement glow) ? glow.GetProperty("entries").GetInt32() : 0),
+            "entries add up");
     }
 
     [GodotTest]
@@ -376,6 +415,40 @@ public class StatsNodeTests
     }
 
     [GodotTest]
+    public static void MovingTheNodeWritesStatsRowsThatAddUp(TestContext t)
+    {
+        var sheet = new StatSheet();
+        sheet.Add("speed", 4.5f, min: 0f);
+        var first = new Node { Name = "Mover" };
+        var second = new Node();
+        t.Scratch.AddChild(first);
+        t.Scratch.AddChild(second);
+        var node = new StateMachineNode { Name = "StateMachine", Mode = TickMode.Manual };
+        node.AddChild(new StatsTelemetry());
+        first.AddChild(node);
+        node.RunStats(sheet);
+        sheet.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 1f, Seconds: 1.0));
+        sheet.Tick(0.4);
+        node.Reparent(second);                           // the first row
+        sheet.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 1f, Seconds: 1.0));
+        sheet.Tick(0.2);
+        node.GetParent().RemoveChild(node);              // the second row
+        node.Free();
+        Telemetry.Instance.Flush();
+        var rows = new List<JsonElement>();
+        foreach (string line in System.IO.File.ReadAllLines(ProjectSettings.GlobalizePath(Telemetry.Instance.FilePath)))
+        {
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement row = document.RootElement;
+            if (row.GetProperty("event").GetString() == "fsm_stats" && row.GetProperty("data").GetProperty("actor").GetString() == "mover")
+                rows.Add(row.GetProperty("data").Clone());
+        }
+        t.Equal(2, rows.Count, "one row each time it left");
+        t.Equal(2, rows.Sum(r => r.GetProperty("modifiers").GetProperty("boost").GetProperty("applied").GetInt32()), "applied adds up");
+        t.Equal(600, rows.Sum(r => r.GetProperty("modifiers").GetProperty("boost").GetProperty("ms").GetInt32()), "ms adds up");
+    }
+
+    [GodotTest]
     public static async System.Threading.Tasks.Task TheSummaryIsWrittenWhenTheNodeLeaves(TestContext t)
     {
         await t.ProcessFrames(1);
@@ -389,7 +462,8 @@ public class StatsNodeTests
         }
         var modifiers = events.Where(e => e.GetProperty("event").GetString() == "fsm_modifier").ToList();
         t.Equal("added,removed", string.Join(",", modifiers.Select(e => e.GetProperty("data").GetProperty("change").GetString())), "fsm_modifier changes");
-        JsonElement summary = events.Single(e => e.GetProperty("event").GetString() == "fsm_stats").GetProperty("data");
+        JsonElement summary = events.Single(e => e.GetProperty("event").GetString() == "fsm_stats"
+            && e.GetProperty("data").GetProperty("actor").GetString() == "runner").GetProperty("data");
         t.Equal("runner", summary.GetProperty("actor").GetString(), "actor");
         t.Equal(1, summary.GetProperty("modifiers").GetProperty("boost").GetProperty("applied").GetInt32(), "applied");
         t.Equal(500, summary.GetProperty("modifiers").GetProperty("boost").GetProperty("ms").GetInt32(), "ms in effect");
@@ -539,7 +613,7 @@ class GodotLayer(DotnetExampleCase):
             files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
         settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
                     "[telemetry]\nrequire_consent.editor=false\ndetail=2\n")
-        log = self.run_csharp(files, TELEMETRY_TESTS, expect_passed=2, filter_="FsmTelemetryTests",
+        log = self.run_csharp(files, TELEMETRY_TESTS, expect_passed=3, filter_="FsmTelemetryTests",
                               project_settings=settings, allowed_errors=r"stopped a transition loop")
         self.assertRegex(log, r"(?m)^\s*ERROR:.*machine 'lamp' stopped a transition loop")
 
@@ -552,4 +626,4 @@ class GodotLayer(DotnetExampleCase):
             files[name] = (TELEMETRY / name).read_text(encoding="utf-8")
         settings = ('[autoload]\nTelemetry="*res://Telemetry.cs"\n'
                     "[telemetry]\nrequire_consent.editor=false\ndetail=2\n")
-        self.run_csharp(files, STATS_NODE_TESTS, expect_passed=2, filter_="StatsNodeTests", project_settings=settings)
+        self.run_csharp(files, STATS_NODE_TESTS, expect_passed=3, filter_="StatsNodeTests", project_settings=settings)
