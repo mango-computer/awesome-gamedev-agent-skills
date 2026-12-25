@@ -51,9 +51,11 @@ or a `Push()`, with a `Priority()` (default 0) and a `Because()` cause for the r
   `grounded/locomotion/walk`. A suspended source does not count.
 - The entries of all states are sorted once per `Add()`/`Remove()`: higher priority first, equal
   priorities in the order the states were added.
-- **The first entry that holds decides.** If its state can be entered it transitions (a guard may
-  refuse); if its state is already active or suspended, it holds the machine there and no lower
-  entry is checked. That is what lets crouching be added beside idle: crouch (priority 20) holds
+- **The first entry that holds decides.** If its state can be entered it transitions; if its state
+  is already active or suspended, it holds the machine there and no lower entry is checked. A
+  refused one (a guard, an undeclared exit) is reported and the next true entry gets its turn:
+  stopping there froze the rest of the step, and a dash refused for stamina kept a tired player
+  running at full speed. That is what lets crouching be added beside idle: crouch (priority 20) holds
   while the crouch key is down, so idle (priority 10, "no direction pressed") never takes the turn
   back. Without holding, the two would swap every tick.
 - A condition may consume a buffered press (`When(p => p.Nearby == Lever && p.ConsumeInteract())`):
@@ -115,7 +117,8 @@ exits:
 
 1. Refuse a `dt` that is negative, NaN or infinite (`ArgumentOutOfRangeException`). Add `dt` to
    the machine clock and to `TimeInState` of every active state (not suspended ones).
-2. The `When()` entries, in priority order, as above. A transition there ends the decision.
+2. The `When()` entries, in priority order, as above. A transition there, or an entry whose state
+   is already active, ends the decision; a refused one does not.
 3. If no entry transitioned, tick the active states from the outermost to the innermost. The
    first one that returns `To`, `Done`, `Restart`, `Push` or `Pop` decides; the states inside it
    do not tick. A refused transition (a guard, a missing id) does not stop the inner states.
@@ -333,6 +336,10 @@ with `Start(snapshot)`.
 - A snapshot that names a path, a frame or a push this composition lacks throws
   `ArgumentException` before anything changes; so does starting a machine that runs. Ids are
   the save format: renaming one breaks old saves.
+- **Start a loaded machine before you remove a state.** A core that starts its machines on its
+  first step keeps the snapshot until then; taking an ability's state away first (a level without
+  abilities) leaves the snapshot naming a state that is gone, and the start throws. Start the
+  machines, then `Remove()`: the state exits as it would in play.
 - The snapshot, the sheet's `SheetSnapshot` and the game's records serialize with
   `System.Text.Json` as they are. Prefer JSON to a `.tres` for saves: loading a resource can run
   scripts.
@@ -383,6 +390,9 @@ Events a state or a handler sends during a step are not reported; a replay makes
   list of where it went another way.
 - On an exception, write the recording before letting it go: the replay throws on the same step,
   so the dump becomes a unit test of the bug.
+- **Write down what each command did.** An unlock of an ability already owned does nothing; a
+  recorder that writes every command down as done makes its replay report a difference that
+  is not there. Record the command after it runs, with its result.
 - **Start the replay's machines before the first step's events.** The checkpoint is taken at the
   end of a step, so an event that came right after it reached running machines live. A core that
   starts its machines in its first `Step()` answers that event `Ignored` in the replay: start

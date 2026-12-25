@@ -481,10 +481,14 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             if (!SourceActive(rule) || !rule.When(_context))
                 continue;
             // The first true entry decides; if its state is already active it holds the machine there.
-            if (CanTarget(rule.Target))
-                decided = Apply(rule.Push ? NextKind.Push : NextKind.To, rule.Target, null, rule.Cause ?? "entry")
-                    == SendResult.Transitioned;
-            break;
+            // A refused one (a guard, an undeclared exit) is reported and the next true entry gets its
+            // turn: stopping froze the rest of the step (a refused dash kept a player running exhausted).
+            if (!CanTarget(rule.Target))
+                break;
+            SendResult result = Apply(rule.Push ? NextKind.Push : NextKind.To, rule.Target, null, rule.Cause ?? "entry");
+            decided = result == SendResult.Transitioned;
+            if (result != SendResult.Blocked)
+                break;
         }
         for (int i = 0; !decided && i < _path.Count; i++)
         {

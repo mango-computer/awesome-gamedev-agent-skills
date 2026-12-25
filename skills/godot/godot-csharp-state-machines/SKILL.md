@@ -463,8 +463,8 @@ chained by a press during the swing) and a small simulated body are in `referenc
 - **A buffered press vanishes without doing anything** → the entry consumed it before a check
   that said no: `When(p => p.ConsumeInteract() && p.Nearby == Lever)` eats the press when no
   lever is near. Consume last: `When(p => p.Nearby == Lever && p.ConsumeInteract())`. A guard
-  refuses after the consume, so a dash pressed during its cooldown is lost; keep that when a
-  `TransitionBlocked` listener says why, or test the cooldown in `When()` to let the press wait.
+  refuses after the consume, so a dash pressed in its cooldown is lost (the next entry decides);
+  keep that when a listener says why, or test the cooldown in `When()` to let the press wait.
 
 ## References
 
@@ -496,4 +496,4 @@ chained by a press during the swing) and a small simulated body are in `referenc
 
 Last verified 2026-12-25 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
 runs the core and stats suites, every C# block here and in the references, and the engine tests;
-a 3D test bench ran them under 223 xUnit, 87 engine tests, 348 mutations and 8.5 h of bot play. Godot facts: `references/godot-layer.md`.
+a 3D test bench ran them under 227 xUnit, 87 engine tests, 351 mutations, 14 h of bot play and 24 M explored steps. Godot facts: `references/godot-layer.md`.

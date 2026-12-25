@@ -373,6 +373,17 @@ that 300 tests missed. The checks that paid off:
 - **A replay every few seconds:** the actor's recording, through JSON, in a fresh core, step by
   step against what was seen live. It also checks saving in the middle of an action.
 
+**Every pair of actions in every situation, without the engine.** A bot leaves combinations out
+and cannot say which. On the simulated body, a recipe reaches each situation (each state, and
+moments inside it: a swing's active window, the coyote time, exhausted, just respawned, armed,
+switching); the core is saved there, and each branch continues from the save (so it also checks
+saving), takes one action, then another, and settles. The same checks run on every step, plus
+"settles in `idle` with no input" and "a saved copy goes on the same". On the test bench, 34
+situations × 37 actions (inputs and world events) × 14 seconds took 6 s and found two faults
+the bot had not: a refused entry freezing the step, and removing a state before a loaded machine
+started. Its reachable transitions, body×arms pairs and state×action pairs are the list the bot's
+coverage is measured against.
+
 Test the oracle the same way as the tests: break one thing at a time on purpose and see it fire.
 Expect most early alarms to be the oracle's own (a heal made by code, damage clamped at zero
 health, time under a pushed state): tune each rule against real runs before trusting it.

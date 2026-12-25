@@ -103,6 +103,11 @@ and releases use [semantic versioning](https://semver.org/).
   engine on every tick. It found six faults the tests missed and led to two rules: a refused
   `Restart()` keeps a timed state a step past its time, and a replay starts its machines before
   the first step's events. `testing.md` lists the checks that paid off.
+  Exploring every pair of actions in every situation on the simulated body (with saving and
+  continuing on each branch) found two more, and one changed the core: a refused entry (a guard,
+  an undeclared exit) is reported and the next true entry gets its turn, where it used to end the
+  step's decision (a dash refused for stamina kept a tired player running). A loaded machine is
+  started before a state is removed from it, so its snapshot never names a state that is gone.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`. The runner collects and finalizes the

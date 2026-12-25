@@ -692,6 +692,29 @@ public class FsmCoreTests
         Assert.Equal(SendResult.Transitioned, Go(m, "to:b"));
     }
 
+    /// <summary>
+    /// A refused entry is reported and the next true entry still gets its turn. Stopping there froze
+    /// the rest of the step: a refused dash kept a player running while exhausted (found by exploring
+    /// every pair of actions in every situation).
+    /// </summary>
+    [Fact]
+    public void ARefusedEntryLetsTheNextOneDecide()
+    {
+        var (m, p) = Run(entries: new()
+        {
+            ["b"] = enter =>
+            {
+                enter.From("a").When(_ => true).Priority(10);
+                enter.Guard(probe => probe.Allow, "cooldown");
+            },
+            ["p"] = enter => enter.From("a").When(_ => true).Priority(5),
+        });
+        p.Allow = false;
+        m.Tick(0.1);
+        Assert.Equal("p", m.Current);
+        Assert.Equal(1, m.Metrics.Blocked["cooldown"]);
+    }
+
     [Fact]
     public void EveryGuardMustAllowTheStatesOwnFirstThenTheComposers()
     {
