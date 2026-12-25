@@ -45,5 +45,23 @@ public enum SendResult : byte
 public readonly record struct TransitionRecord(
     long Seq, double At, string From, string To, TransitionKind Kind, string Cause, int InStateMs);
 
-/// <summary>A copy of where a machine is, for debug views, playtest agents and save files.</summary>
-public sealed record MachineSnapshot(string Machine, string Path, IReadOnlyList<string> Stack, double TimeInState);
+/// <summary>
+/// Where a machine is: the active path, the suspended frames under it (oldest first), how long
+/// each state has been in and the fields of its IPersistentState states. Debug views and playtest
+/// agents read it; a save file stores it (as JSON) and StateMachine.Start(snapshot) restores it.
+/// </summary>
+public sealed record MachineSnapshot(string Machine, string Path, IReadOnlyList<string> Stack, double TimeInState)
+{
+    /// <summary>The machine clock: seconds of Tick() since Start().</summary>
+    public double Clock { get; init; }
+
+    /// <summary>For each frame of Stack, the outermost state its push entered (the frame comes back under it).</summary>
+    public IReadOnlyList<string> PushedRoots { get; init; } = System.Array.Empty<string>();
+
+    /// <summary>TimeInState of every active and suspended state, by id.</summary>
+    public IReadOnlyDictionary<string, double> Times { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>The fields of each IPersistentState, active or suspended, by id.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Data { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>();
+}

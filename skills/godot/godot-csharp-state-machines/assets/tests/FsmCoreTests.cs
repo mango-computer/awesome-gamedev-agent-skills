@@ -1341,6 +1341,99 @@ public class FsmCoreTests
         Assert.False(m.IsIn("c"));                        // suspended is not active
     }
 
+    // --- Saving and loading ---------------------------------------------------------------------
+
+    private sealed class Counter : Scripted, IPersistentState
+    {
+        public int Presses;
+        public double Unseen;
+
+        public override void Enter(in TransitionRecord t)
+        {
+            base.Enter(in t);
+            Presses = 0;
+            Unseen = 0.0;
+        }
+
+        public void Save(StateData data)
+        {
+            data.Set("presses", Presses);
+            data.Set("unseen", Unseen);
+        }
+
+        public void Load(StateData data)
+        {
+            Presses = (int)data.Number("presses");
+            Unseen = data.Number("unseen");
+        }
+    }
+
+    private static MachineSnapshot ThroughJson(MachineSnapshot snapshot) =>
+        System.Text.Json.JsonSerializer.Deserialize<MachineSnapshot>(System.Text.Json.JsonSerializer.Serialize(snapshot));
+
+    [Fact]
+    public void AMachineStartedFromASnapshotIsBackWhereItWasWithoutEnteringAgain()
+    {
+        var (m, _) = Run(at: "c21");
+        m.Tick(0.5);
+        Go(m, "push:q");                                 // c/c2/c21 suspended under q/q1
+        m.Tick(0.25);
+        MachineSnapshot saved = ThroughJson(m.Snapshot());
+
+        var probe = new Probe();
+        StateMachine<Probe> loaded = Tree(probe);
+        probe.Machine = loaded;
+        var observer = new Recorder();
+        loaded.Observe(observer);
+        loaded.Start(saved);
+        Assert.Equal(("q/q1", 1, m.Clock), (loaded.CurrentPath, loaded.StackDepth, loaded.Clock));
+        Assert.Equal(0.25, loaded.Get<Scripted>("q1").TimeInState, 6);
+        Assert.Empty(probe.Calls);                       // no Enter(): nothing is spent twice
+        Assert.Equal(new[] { "entered q", "entered q1", "transition >q1 Start restore" }, observer.Lines);
+        Assert.False(loaded.IsIn("c"));                  // suspended, as before
+        Go(loaded, "pop");
+        Assert.Equal("c/c2/c21", loaded.CurrentPath);
+        Assert.Equal(0.5, loaded.Get<Scripted>("c21").TimeInState, 6);   // kept its time while suspended
+        Assert.Equal("exit q1, exit q, resume c, resume c2, resume c21", probe.Hooks);
+    }
+
+    [Fact]
+    public void AStateWithFieldsKeepsThemThroughASave()
+    {
+        var probe = new Probe();
+        var machine = new StateMachine<Probe>("saves", probe);
+        var watch = new Counter();
+        machine.Add("watch", watch);
+        machine.Add("away", new Scripted());
+        machine.Start();
+        watch.Presses = 3;
+        watch.Unseen = 1.25;
+        MachineSnapshot saved = ThroughJson(machine.Snapshot());
+        Assert.Equal("3", saved.Data["watch"]["presses"]);
+
+        var copy = new Counter();
+        var loaded = new StateMachine<Probe>("saves", new Probe());
+        loaded.Add("watch", copy);
+        loaded.Add("away", new Scripted());
+        loaded.Start(saved);
+        Assert.Equal((3, 1.25), (copy.Presses, copy.Unseen));   // Load(), not the Enter() that resets them
+    }
+
+    [Fact]
+    public void ASnapshotThisCompositionCannotHoldIsRefusedAndNothingStarts()
+    {
+        var (m, _) = Run(at: "c21");
+        MachineSnapshot saved = m.Snapshot();
+        StateMachine<Probe> other = Tree(new Probe());
+        Assert.Throws<ArgumentException>(() => other.Start(saved with { Path = "c/c21" }));        // not its path
+        Assert.Throws<ArgumentException>(() => other.Start(saved with { Path = "c/c2/ghost" }));   // not a state
+        Assert.Throws<ArgumentException>(() => other.Start(saved with { Stack = new[] { "a" }, PushedRoots = Array.Empty<string>() }));
+        Assert.False(other.Running);
+        other.Start(saved);
+        Assert.Equal("c/c2/c21", other.CurrentPath);
+        Assert.Throws<InvalidOperationException>(() => other.Start(saved));   // running: stop it first
+    }
+
     // --- Time ---------------------------------------------------------------------------------
 
     private sealed class TimedState : State<Probe>

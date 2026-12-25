@@ -47,6 +47,9 @@ public interface IStateMachine
 
     void Start();
 
+    /// <summary>Starts at a snapshot (a loaded save) instead of the initial chain; see StateMachine.Start(snapshot).</summary>
+    void Start(MachineSnapshot snapshot);
+
     void Stop();
 
     void Tick(double dt);

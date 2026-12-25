@@ -30,7 +30,7 @@ public sealed class GlowState : State<Lamp>, IHandles<Toggle>
 {
     protected override void Entries(StateEntries<Lamp> enter) => enter.Exits("off");
 
-    public override Next Tick(double dt) => TimeInState >= Ctx.OnSeconds ? To("off") : Stay;
+    public override Next Tick(double dt) => Lasted(Ctx.OnSeconds) ? To("off") : Stay;
 
     public Next Handle(in Toggle e) => To("off");
 }
@@ -72,6 +72,28 @@ public class StateMachineNodeTests
         t.Equal("entered off | changed >off start | exited off | entered lit | entered glow | changed off>glow toggle",
             string.Join(" | ", log.Lines), "signals");
         t.Equal("lit/glow", node.CurrentState, "CurrentState");
+    }
+
+    [GodotTest]
+    public static void RunFromASaveRestoresTheStateAndTellsTheListenersOnce(TestContext t)
+    {
+        StateMachine<Lamp> playing = LampStates.Compose(new Lamp { OnSeconds = 1.0 });
+        playing.Start();
+        playing.Fire("toggle");
+        playing.Tick(0.4);
+        MachineSnapshot saved = playing.Snapshot();
+
+        var node = new StateMachineNode { Mode = TickMode.Manual };
+        t.Scratch.AddChild(node);
+        var log = new SignalLog();
+        t.Scratch.AddChild(log);
+        log.Listen(node);
+        StateMachine<Lamp> loaded = LampStates.Compose(new Lamp { OnSeconds = 1.0 });
+        node.Run(loaded, saved);
+        t.Equal("entered lit | entered glow | changed >glow restore", string.Join(" | ", log.Lines), "the restored states");
+        t.Equal("lit/glow", node.CurrentState, "CurrentState");
+        node.Tick(0.6);
+        t.Equal("off", loaded.Current, "it goes on from where it was: off at 1 s, not 1.4");
     }
 
     [GodotTest]

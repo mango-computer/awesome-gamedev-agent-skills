@@ -34,6 +34,68 @@ public class StatSheetTests
         return stats;
     }
 
+    private static Modifier Cap() => Modifier.Decorate("carry", "speed", v => MathF.Min(v, 2.5f), source: "carry");
+
+    private static SheetSnapshot ThroughJson(SheetSnapshot snapshot) =>
+        System.Text.Json.JsonSerializer.Deserialize<SheetSnapshot>(System.Text.Json.JsonSerializer.Serialize(snapshot));
+
+    [Fact]
+    public void ASheetComesBackFromASaveWithItsTimesLeftAndItsDecorators()
+    {
+        StatSheet stats = Sheet();
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0, "pickup", "Boost"));
+        stats.Apply(Cap());
+        stats.Drain("stamina", 30f);
+        stats.SetBase("speed", 5f);
+        stats.Tick(3.0);
+        SheetSnapshot saved = ThroughJson(stats.Snapshot());
+
+        StatSheet loaded = Sheet();
+        Assert.Throws<InvalidOperationException>(() => loaded.Restore(saved));    // a decorator is a function
+        Assert.False(loaded.IsActive("boost"));                                    // checked first: nothing changed
+        loaded.Restore(saved, m => m.Id == "carry" ? Cap() : null);
+        Assert.Equal((2.5f, 70f, 7.0), (loaded["speed"], loaded.Current("stamina"), loaded.Remaining("boost")));
+        loaded.Remove("carry");
+        Assert.Equal(7.5f, loaded["speed"]);                                       // base 5, +50%
+        loaded.Tick(7.0);
+        Assert.False(loaded.IsActive("boost"));                                    // it ends on time, not 10 s later
+    }
+
+    [Fact]
+    public void ARestoreReplacesWhatWasThereAndIsReportedOnTheNextFlush()
+    {
+        StatSheet stats = Sheet();
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0));
+        stats.Tick(4.0);
+        stats.Drain("health", 2f);
+        SheetSnapshot saved = stats.Snapshot();
+
+        StatSheet loaded = Sheet();
+        loaded.Apply(new Modifier("slow", "speed", ModifierKind.More, -0.5f));     // what the new game had
+        loaded.Flush();
+        var recorder = new Recorder();
+        loaded.Observe(recorder);
+        loaded.Restore(saved);
+        Assert.Empty(recorder.Lines);
+        loaded.Flush();
+        Assert.Contains("removed slow removed", recorder.Lines);
+        Assert.Contains("added boost 10", recorder.Lines);                         // its full seconds: a bar's length
+        Assert.Contains("pool health 3/5", recorder.Lines);
+        Assert.Equal(6.0, loaded.Remaining("boost"), 6);
+    }
+
+    [Fact]
+    public void ASnapshotWithAStatTheSheetLacksIsRefusedBeforeAnythingChanges()
+    {
+        StatSheet stats = Sheet();
+        stats.AddPool("sanity", 100f);                                             // a feature the new sheet lacks
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0));
+        SheetSnapshot saved = stats.Snapshot();
+        StatSheet loaded = Sheet();
+        Assert.Throws<KeyNotFoundException>(() => loaded.Restore(saved));
+        Assert.False(loaded.IsActive("boost"));
+    }
+
     [Fact]
     public void TheValueIsBasePlusFlatsTimesThePercentsTimesEachMore()
     {

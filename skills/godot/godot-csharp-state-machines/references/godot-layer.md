@@ -94,7 +94,7 @@ public partial class PlayerAnimation : AnimatedSprite2D
 
 | Member | Use |
 |---|---|
-| `Run(machine)` | Observe the machine and start it (once, from the actor's `_Ready()`) |
+| `Run(machine, snapshot)` | Observe the machine and start it (once, from the actor's `_Ready()`): at its initial state, or at a loaded snapshot without `Enter()` |
 | `Mode` | `Physics` (ticks in `_PhysicsProcess`), `Process` (menus), `Manual` (a core's `Step()` ticks the machine); can change at any time, also while the node is out of the tree |
 | `Tick(delta)` | One tick, for `Manual` without a core of its own (a door, a menu) |
 | `Fire(name)` | Send the event registered with `Trigger(name, value)`; returns a `SendResult` |

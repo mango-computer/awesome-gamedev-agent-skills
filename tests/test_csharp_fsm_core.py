@@ -15,6 +15,7 @@ SKILL = ROOT / "skills/godot/godot-csharp-state-machines"
 ASSETS = SKILL / "assets"
 MD = "skills/godot/godot-csharp-state-machines/SKILL.md"
 LAYER = "skills/godot/godot-csharp-state-machines/references/godot-layer.md"
+CORE = "skills/godot/godot-csharp-state-machines/references/core-semantics.md"
 TESTING = "skills/godot/godot-csharp-state-machines/references/testing.md"
 RULES = "skills/godot/godot-csharp-state-machines/references/design-rules.md"
 MIGRATION = "skills/godot/godot-csharp-state-machines/references/migration.md"
@@ -403,6 +404,44 @@ public class SwingTests
 """
 
 
+BLOCK_TESTS = """\
+using System.Text.Json;
+using Fsm;
+using Xunit;
+
+public sealed class Knight { }
+
+public readonly record struct Hit;
+
+public sealed class StaggerState : State<Knight> { }
+
+public class BlockTests
+{
+    private static StateMachine<Knight> Compose()
+    {
+        var machine = new StateMachine<Knight>("knight", new Knight());
+        machine.Add("block", new BlockState());
+        machine.Add("stagger", new StaggerState());
+        return machine;
+    }
+
+    [Fact]
+    public void TheThirdHitBreaksTheShieldAlsoAcrossASave()
+    {
+        StateMachine<Knight> playing = Compose();
+        playing.Start();
+        playing.Send(new Hit());
+        playing.Send(new Hit());
+        string json = JsonSerializer.Serialize(playing.Snapshot());
+        StateMachine<Knight> loaded = Compose();
+        loaded.Start(JsonSerializer.Deserialize<MachineSnapshot>(json));
+        Assert.Equal("block", loaded.Current);
+        loaded.Send(new Hit());
+        Assert.Equal("stagger", loaded.Current);    // two blocked before the save, the third after
+    }
+}
+"""
+
 TUNING_TESTS = """\
 using System.Linq;
 using System.Reflection;
@@ -620,6 +659,12 @@ class CoreUnderXunit(DotnetExampleCase):
         files["BossLogic.cs"] = csharp_snippet(MIGRATION, "## A boss with a dozen states")
         files["BossTests.cs"] = csharp_snippet(MIGRATION, "## Testing the boss")
         self.run_xunit(files, expect_passed=count(r"^\s*\[Fact\]", files["BossTests.cs"]))
+
+    def test_persistent_state_example(self):
+        files = core_files()
+        files["BlockState.cs"] = "using Fsm;\n\n" + csharp_snippet(CORE, "## Saving and loading")
+        files["BlockTests.cs"] = BLOCK_TESTS
+        self.run_xunit(files, expect_passed=1)
 
     def test_state_family_example(self):
         files = core_files()

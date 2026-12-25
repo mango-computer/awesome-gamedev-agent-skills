@@ -82,6 +82,13 @@ and releases use [semantic versioning](https://semver.org/).
   `Lasted(seconds)` ends a state's timer on the step its time is up (summed steps round down, so
   `TimeInState >= 0.2` waited a step more), and the docs cover big steps and an entry that would
   swallow a press for a state that is already active.
+
+  Saves in the middle of an action: `Snapshot()` keeps the clock, every state's time, the pushes
+  and the fields of `IPersistentState` states, and `Start(snapshot)` puts a stopped machine back
+  there without calling `Enter()`, so nothing is spent twice; `StateMachineNode.Run(machine,
+  snapshot)` lets listeners hear the restored states. `StatSheet.Snapshot()` and `Restore()` bring
+  back bases, pools and modifiers with their time left (a function decorator through a factory).
+  All of it serializes with `System.Text.Json`.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

@@ -2,7 +2,7 @@
 
 Contents: why a separate module · the value of a stat · what owns a modifier · a runner with
 stats · testing the stats · the machine as the hub · objects as triggers · bars that listen ·
-telemetry · C# and decorators · gotchas
+saving the sheet · telemetry · C# and decorators · gotchas
 
 `assets/stats/` is an optional module that sits next to the machine, not inside it: copy
 `assets/stats/core/*.cs` to `res://stats/core/` (no Godot, `namespace GameStats`) and
@@ -429,6 +429,15 @@ Godot's own bars draw them; the code only feeds values and colours.
 - A HUD scene's children are ready before the HUD: the bars do not connect in their own
   `_Ready()`; the HUD hands them the player from its `_Ready()`.
 - An engine test reads the controls (`FillMode`, `Ratio`, `GetGlobalRect()`), not pixels.
+
+## Saving the sheet
+
+`Snapshot()` returns a `SheetSnapshot`: every base, every pool's current value and the modifiers
+in effect with their time left, in the order they were applied. `Restore(snapshot, decorator)`
+puts a sheet with the same stats and pools back there (install the features first): a boost with
+3 s left comes back with 3 s, not its full 10. A `Decorate` modifier is a function, so
+`decorator` builds it again from its saved data, by id; without one, restoring it throws. The
+checks run before anything changes, and the changes reach observers on the next `Flush()`.
 
 ## Telemetry
 

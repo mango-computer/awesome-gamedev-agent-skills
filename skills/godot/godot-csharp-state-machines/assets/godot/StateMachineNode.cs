@@ -122,8 +122,12 @@ public partial class StateMachineNode : Node, ITransitionObserver
         public void Dispose() => _node?.Release();
     }
 
-    /// <summary>Observes the machine and starts it if it is stopped. Call it from the actor's _Ready().</summary>
-    public void Run(IStateMachine machine)
+    /// <summary>
+    /// Observes the machine and starts it if it is stopped: at its initial state, or at `snapshot`
+    /// (a loaded save; see StateMachine.Start(snapshot)), so listeners hear the restored states.
+    /// Call it from the actor's _Ready().
+    /// </summary>
+    public void Run(IStateMachine machine, MachineSnapshot snapshot = null)
     {
         ArgumentNullException.ThrowIfNull(machine);
         if (Machine != null && Machine != machine)
@@ -132,7 +136,11 @@ public partial class StateMachineNode : Node, ITransitionObserver
         machine.Observe(this);
         CurrentState = machine.CurrentPath;
         using HoldScope hold = Hold();
-        if (!machine.Running)
+        if (machine.Running)
+            return;
+        if (snapshot != null)
+            machine.Start(snapshot);
+        else
             machine.Start();
     }
 

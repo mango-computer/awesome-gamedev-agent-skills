@@ -204,6 +204,75 @@ public sealed class StatSheet
         SetCurrent(pool, data, Max(pool));
     }
 
+    // --- Saving -------------------------------------------------------------------------------
+
+    /// <summary>Every base, every pool's current value and the modifiers in effect, with their time left.</summary>
+    public SheetSnapshot Snapshot()
+    {
+        var bases = new Dictionary<string, float>(_stats.Count);
+        var modifiers = new List<SavedModifier>(_active.Count);
+        foreach (var (id, stat) in _stats)
+        {
+            bases[id] = stat.Base;
+            foreach (Entry entry in stat.Modifiers)
+            {
+                Modifier m = entry.Modifier;
+                modifiers.Add(new SavedModifier(m.Id, m.Stat, m.Kind, m.Value, m.Seconds, m.Source, m.Label, entry.Remaining));
+            }
+        }
+        var pools = new Dictionary<string, float>(_pools.Count);
+        foreach (var (id, pool) in _pools)
+            pools[id] = pool.Current;
+        return new SheetSnapshot(bases, pools, modifiers);
+    }
+
+    /// <summary>
+    /// Puts the sheet back to a snapshot: bases, modifiers with their time left, then the pools. The
+    /// sheet must already hold the same stats and pools (install the features first). A Decorate
+    /// modifier is a function, so `decorator` builds it again from its saved data (by id); without
+    /// it, restoring one throws. Everything is checked before anything changes, and the changes are
+    /// reported on the next Flush(), like any other.
+    /// </summary>
+    public void Restore(SheetSnapshot snapshot, Func<SavedModifier, Modifier> decorator = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        foreach (string id in snapshot.Bases.Keys)
+        {
+            if (!_stats.ContainsKey(id))
+                throw new KeyNotFoundException($"the snapshot has a stat \"{id}\" this sheet lacks: install its feature first");
+        }
+        foreach (string id in snapshot.Pools.Keys)
+        {
+            if (!_pools.ContainsKey(id))
+                throw new KeyNotFoundException($"the snapshot has a pool \"{id}\" this sheet lacks: install its feature first");
+        }
+        var built = new List<(Modifier Modifier, double Remaining)>(snapshot.Modifiers.Count);
+        foreach (SavedModifier saved in snapshot.Modifiers)
+        {
+            Modifier modifier = saved.Kind != ModifierKind.Decorate
+                ? new Modifier(saved.Id, saved.Stat, saved.Kind, saved.Value, saved.Seconds, saved.Source, saved.Label)
+                : decorator?.Invoke(saved) ?? throw new InvalidOperationException(
+                    $"modifier \"{saved.Id}\" is a function: pass a decorator that builds it again");
+            if (!_stats.ContainsKey(modifier.Stat ?? ""))
+                throw new KeyNotFoundException($"modifier \"{saved.Id}\": no stat \"{modifier.Stat}\"");
+            built.Add((modifier, saved.Remaining));
+        }
+        _scratch.Clear();
+        _scratch.AddRange(_active.Values);
+        foreach (Entry active in _scratch)
+            Detach(active, "removed");
+        foreach (var (id, value) in snapshot.Bases)
+            SetBase(id, value);
+        foreach (var (modifier, remaining) in built)
+        {
+            Apply(modifier);
+            if (modifier.Seconds > 0.0)
+                _active[modifier.Id].Remaining = Math.Clamp(remaining, 0.0, modifier.Seconds);   // reported with its full seconds
+        }
+        foreach (var (id, current) in snapshot.Pools)
+            SetCurrent(id, _pools[id], Math.Clamp(current, 0f, Max(id)));
+    }
+
     // --- Modifiers ------------------------------------------------------------------------------
 
     /// <summary>Puts a modifier in effect. The same id again replaces it and restarts its time.</summary>

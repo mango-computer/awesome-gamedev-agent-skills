@@ -612,12 +612,143 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         return new MachineDescription(paths, tick, events, exits, guards, handlers, ties, unreachable, unknown);
     }
 
+    /// <summary>
+    /// Where the machine is, with what a save needs to come back: the active path, the suspended
+    /// frames, each state's TimeInState and the fields of its IPersistentState states.
+    /// </summary>
     public MachineSnapshot Snapshot()
     {
         var stack = new List<string>(_stack.Count);
+        var roots = new List<string>(_stack.Count);
+        var times = new Dictionary<string, double>();
+        var data = new Dictionary<string, IReadOnlyDictionary<string, string>>();
         foreach (Frame frame in _stack)
+        {
             stack.Add(frame.Leaf.Path);
-        return new MachineSnapshot(Name, CurrentPath, stack, Leaf?.TimeInState ?? 0.0);
+            roots.Add(frame.PushedRoot.Id);
+            for (State<TContext> s = frame.Leaf; s != frame.Lca; s = s.Parent)
+                Keep(s, times, data);
+        }
+        foreach (State<TContext> state in _path)
+            Keep(state, times, data);
+        return new MachineSnapshot(Name, CurrentPath, stack, Leaf?.TimeInState ?? 0.0)
+        {
+            Clock = Clock,
+            PushedRoots = roots,
+            Times = times,
+            Data = data,
+        };
+    }
+
+    private static void Keep(State<TContext> state, Dictionary<string, double> times,
+        Dictionary<string, IReadOnlyDictionary<string, string>> data)
+    {
+        times[state.Id] = state.TimeInState;
+        if (state is not IPersistentState persistent)
+            return;
+        var values = new StateData();
+        persistent.Save(values);
+        data[state.Id] = values.Values;
+    }
+
+    /// <summary>
+    /// Starts at a snapshot instead of the initial chain: the same active path and suspended
+    /// frames, each state's TimeInState and clock, and Load() on IPersistentState states. Enter()
+    /// is not called, because it would spend again (stamina for a dash, a press for a combo):
+    /// restore the model first, then the machine. Observers hear the active states entered and a
+    /// Start record with cause "restore". Throws when the machine runs or the snapshot names a
+    /// path this composition lacks; nothing changes then.
+    /// </summary>
+    public void Start(MachineSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (Running || _draining)
+            throw new InvalidOperationException($"machine '{Name}': stop it before starting from a snapshot");
+        Validate();
+        State<TContext> leaf = AtPath(snapshot.Path, "path");
+        if (snapshot.PushedRoots.Count != snapshot.Stack.Count)
+            throw new ArgumentException($"machine '{Name}': the snapshot has {snapshot.Stack.Count} frames and {snapshot.PushedRoots.Count} pushed roots");
+        var frames = new List<Frame>(snapshot.Stack.Count);
+        for (int i = 0; i < snapshot.Stack.Count; i++)
+        {
+            State<TContext> suspended = AtPath(snapshot.Stack[i], "frame");
+            if (!_byId.TryGetValue(snapshot.PushedRoots[i] ?? "", out State<TContext> root)
+                || (root.Parent != null && !IsAncestorOrSelf(root.Parent, suspended)))
+                throw new ArgumentException($"machine '{Name}': no push from {snapshot.Stack[i]} into '{snapshot.PushedRoots[i]}' in this composition");
+            frames.Add(new Frame(suspended, root.Parent, root));
+        }
+        BeginStep();
+        try
+        {
+            Running = true;
+            Clock = snapshot.Clock;
+            _stack.Clear();
+            _stack.AddRange(frames);
+            foreach (Frame frame in frames)
+            {
+                for (State<TContext> s = frame.Leaf; s != frame.Lca; s = s.Parent)
+                {
+                    s.Suspended = true;
+                    Restore(s, snapshot);
+                }
+            }
+            _path.Clear();
+            _chain.Clear();
+            for (State<TContext> s = leaf; s != null; s = s.Parent)
+                _chain.Add(s);
+            for (int i = _chain.Count - 1; i >= 0; i--)
+            {
+                State<TContext> state = _chain[i];
+                _path.Add(state);
+                _entered.Add(state.Id);
+                Restore(state, snapshot);
+            }
+            if (!snapshot.Times.ContainsKey(leaf.Id))
+                leaf.TimeInState = snapshot.TimeInState;    // a snapshot from before Times existed
+            var record = new TransitionRecord(++_seq, Clock, "", leaf.Id, TransitionKind.Start, "restore", 0);
+            _stamp++;
+            Finish(in record);
+            RunQueue();
+        }
+        finally
+        {
+            _draining = false;
+        }
+        RethrowFault();
+    }
+
+    private State<TContext> AtPath(string path, string what)
+    {
+        string id = path?[(path.LastIndexOf('/') + 1)..];
+        if (id == null || !_byId.TryGetValue(id, out State<TContext> state) || state.Path != path)
+            throw new ArgumentException($"machine '{Name}': the snapshot's {what} '{path}' is not a state of this composition");
+        return state;
+    }
+
+    private static bool IsAncestorOrSelf(State<TContext> ancestor, State<TContext> state)
+    {
+        for (State<TContext> s = state; s != null; s = s.Parent)
+        {
+            if (s == ancestor)
+                return true;
+        }
+        return false;
+    }
+
+    private void Restore(State<TContext> state, MachineSnapshot snapshot)
+    {
+        state.TimeInState = snapshot.Times.TryGetValue(state.Id, out double time) ? time : 0.0;
+        if (state is not IPersistentState persistent)
+            return;
+        try
+        {
+            persistent.Load(new StateData(snapshot.Data.TryGetValue(state.Id, out var values)
+                ? values : new Dictionary<string, string>()));
+        }
+        catch (Exception error)
+        {
+            Fault(error);
+        }
     }
 
     /// <summary>

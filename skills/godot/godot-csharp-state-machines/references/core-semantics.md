@@ -3,8 +3,8 @@
 Contents: API at a glance · composing a machine · entries · exits and the strict machine ·
 Describe() and the composition test · one Tick() · one event · run to completion · entering and
 leaving · guards and refusals · pushdown · adding and removing while it runs · the loop limit ·
-exceptions · ids · reading the cause in Enter() · snapshots, log and metrics · cost · when Add,
-Remove or To refuse
+exceptions · ids · reading the cause in Enter() · snapshots, log and metrics · saving and loading ·
+cost · when Add, Remove or To refuse
 
 The rules follow the statechart semantics of W3C SCXML (run to completion, exit and entry through
 the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`.
@@ -17,8 +17,10 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
 | `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)`, `Exits(ids...)` |
 | `Entry<TContext>` | `When(ctx => ...)` or `On<TEvent>((ctx, e) => ...)`, then `Push()`, `Priority(n)`, `Because(cause)` |
 | `IHandles<TEvent>` | `Next Handle(in TEvent e)` on a state that reacts to `TEvent` |
-| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Handle<T>(id, handler)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
+| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Handle<T>(id, handler)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Start(snapshot)`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
 | `MachineDescription` | `States`, `TickEntries`, `EventEntries` (evaluation order), `Exits`, `Guards`, `Handlers`, `Ties`, `Unreachable`, `UnknownIds`; `ToString()` is a table |
+| `MachineSnapshot` | `Machine`, `Path`, `Stack`, `TimeInState`; for saves `Clock`, `PushedRoots`, `Times`, `Data` |
+| `IPersistentState` | `Save(StateData)`, `Load(StateData)` on a state whose fields a save keeps; `StateData` has `Set(key, value)`, `Number`, `Flag`, `Text` |
 
 ## Composing a machine
 
@@ -287,7 +289,9 @@ model before returning the transition.
 ## Snapshots, log and metrics
 
 - `Snapshot()`: machine name, `CurrentPath`, the suspended paths (oldest first) and the current
-  `TimeInState`. Use it for debug views, playtest agents and save files.
+  `TimeInState`, plus what a save needs: the clock, the state each push entered, every active and
+  suspended state's `TimeInState`, and the fields of `IPersistentState` states.
+- `Start(snapshot)` puts a stopped machine back there (see "Saving and loading").
 - `Log`: the last 64 records (`logSize` in the constructor), oldest first; `Path()` joins the
   visited ids with `>`; `Clear()` resets it between test phases.
 - `Metrics`: `Entries(id)`, `Seconds(id)` (the current visit included), `Edges`, `Transitions`,
@@ -295,6 +299,52 @@ model before returning the transition.
 - `ToMermaid()`: composites as subgraphs, entries as dotted edges from their sources (or from
   `any`) labelled with their cause, declared exits as solid edges, edges taken with counts.
 - `Describe()`: the composition as data and its checks (see above).
+
+## Saving and loading
+
+A save in the middle of an action (mid-dash, mid-combo, carrying) has three parts, restored in
+this order: the model (the game's own data, the stat sheet's `Snapshot()`), then each machine
+with `Start(snapshot)`.
+
+- `Start(snapshot)` rebuilds the active path and the suspended frames, sets every state's
+  `TimeInState` and the clock, and calls `Load()` on `IPersistentState` states. It does not call
+  `Enter()`: that would spend again (stamina for the dash, a press for the combo) and count a
+  second visit. Observers hear the active states entered, outermost first, and a `Start` record
+  with cause `restore`, so the HUD and the animation follow; `StateMachineNode.Run(machine,
+  snapshot)` observes before it starts.
+- A state with fields that must survive (a queued press, the seconds it has not seen the player)
+  implements `IPersistentState`: `Save(StateData)` writes them, `Load(StateData)` reads them.
+  `StateData` keeps text in the invariant culture, so the snapshot survives JSON and any locale.
+  A field that `Enter()` always resets needs nothing.
+- A snapshot that names a path, a frame or a push this composition lacks throws
+  `ArgumentException` before anything changes; so does starting a machine that runs. Ids are
+  the save format: renaming one breaks old saves.
+- The snapshot, the sheet's `SheetSnapshot` and the game's records serialize with
+  `System.Text.Json` as they are. Prefer JSON to a `.tres` for saves: loading a resource can run
+  scripts.
+
+```csharp
+// The persistence contract of a state with fields: the shield breaks on the third hit, also
+// when the second came before the save.
+public sealed class BlockState : State<Knight>, IPersistentState, IHandles<Hit>
+{
+    private int _blocked;                            // hits blocked since the shield went up
+
+    protected override void Entries(StateEntries<Knight> enter) => enter.Exits("stagger");
+
+    public override void Enter(in TransitionRecord t) => _blocked = 0;
+
+    public Next Handle(in Hit e) => ++_blocked >= 3 ? To("stagger") : Stay;
+
+    public void Save(StateData data) => data.Set("blocked", _blocked);
+
+    public void Load(StateData data) => _blocked = (int)data.Number("blocked");
+}
+```
+
+A test of the whole loop plays to a moment, saves, loads into a fresh core, then feeds both the
+same controls: the orders must match step for step. A composition test can also require every
+state with a mutable field to implement `IPersistentState` (reflection over its fields).
 
 ## Cost
 
