@@ -216,8 +216,9 @@ public class PlayerRulesTests
 
 - Sixty `Step()` calls of `1.0 / 60.0` are one second at the default physics rate. Count steps
   with an integer loop; adding 1/60 in a `double` loop drifts by a tick at some lengths.
-- Timed states compare `TimeInState`, so a test can also jump: one `Step()` with `dt = 0.3` ends a
-  0.28 s attack. The next state still ticks only on the following call.
+- Timed states ask `Lasted(seconds)`, so a test can also jump: one `Step()` with `dt = 0.3` ends a
+  0.28 s attack. The next state still ticks only on the following call. Count the steps a timer
+  takes at 1/60 in a test: the plain `TimeInState >= x` is a step late at many lengths.
 - Nothing in the logic reads a clock, a random generator or `Input`: the same controls give the
   same path every run. Randomness belongs to the model (`new Random(seed)` passed in), so a test
   picks the seed.

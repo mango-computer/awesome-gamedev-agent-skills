@@ -147,12 +147,15 @@ public sealed class PlayerModel
     {
         _move = input.Move;
         Position = senses.Position;
-        _attackBuffer = input.Attack ? BufferTime : Math.Max(_attackBuffer - dt, 0.0);
-        _dashBuffer = input.Dash ? BufferTime : Math.Max(_dashBuffer - dt, 0.0);
-        DashCooldownLeft = Math.Max(DashCooldownLeft - dt, 0.0);
-        InvulnerableLeft = Math.Max(InvulnerableLeft - dt, 0.0);
+        _attackBuffer = input.Attack ? BufferTime : Countdown(_attackBuffer, dt);
+        _dashBuffer = input.Dash ? BufferTime : Countdown(_dashBuffer, dt);
+        DashCooldownLeft = Countdown(DashCooldownLeft, dt);
+        InvulnerableLeft = Countdown(InvulnerableLeft, dt);
         _wished = Vector2.Zero;
     }
+
+    // 0 on the step the time is up: subtracting steps rounds, and Max(left - dt, 0) lingers a step.
+    private static double Countdown(double left, double dt) => left - dt > 1e-9 ? left - dt : 0.0;
 
     /// <summary>A hit that counts lowers Health and returns the push direction; null if it does not count.</summary>
     internal Vector2? TakeHit(in HitInfo hit)
@@ -223,12 +226,12 @@ public sealed class AttackState : State<PlayerModel>
 
     public override Next Tick(double dt)
     {
-        if (TimeInState >= 0.12)             // the active window is over
+        if (Lasted(0.12))                    // the active window is over (Lasted: TimeInState, rounding allowed)
         {
             Ctx.SetAttackHitbox(false);
             _comboQueued |= Ctx.ConsumeAttack();
         }
-        if (TimeInState < 0.28)
+        if (!Lasted(0.28))
             return Stay;
         return _comboQueued ? Restart() : Done;   // Done: back to the initial state
     }
@@ -250,7 +253,7 @@ public sealed class DashState : State<PlayerModel>
     public override Next Tick(double dt)
     {
         Ctx.DashStep();
-        return TimeInState >= 0.18 ? Done : Stay;
+        return Lasted(0.18) ? Done : Stay;
     }
 
     public override void Exit(in TransitionRecord t) => Ctx.EndDash();
@@ -267,7 +270,7 @@ public sealed class HurtState : State<PlayerModel>
             Ctx.Push(hit.Push);
     }
 
-    public override Next Tick(double dt) => TimeInState >= 0.22 ? Done : Stay;
+    public override Next Tick(double dt) => Lasted(0.22) ? Done : Stay;
 }
 
 public sealed class DeadState : State<PlayerModel>, IHandles<Respawned>
@@ -462,8 +465,6 @@ chained by a press during the swing) and a small simulated body are in `referenc
   lever is near. Consume last: `When(p => p.Nearby == Lever && p.ConsumeInteract())`. A guard
   refuses after the consume, so a dash pressed during its cooldown is lost; keep that when a
   `TransitionBlocked` listener says why, or test the cooldown in `When()` to let the press wait.
-
-More in `references/`: node gotchas (`godot-layer.md`), refusals (`core-semantics.md`), tests.
 
 ## References
 

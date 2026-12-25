@@ -132,12 +132,12 @@ public sealed class SwingState : State<PlayerModel>
 
     public override Next Tick(double dt)
     {
-        if (TimeInState >= _timing.Active)
+        if (Lasted(_timing.Active))
         {
             Ctx.SetAttackHitbox(false);
             _queued |= _next != null && Ctx.ConsumeAttack();
         }
-        if (TimeInState < _timing.Total)
+        if (!Lasted(_timing.Total))
             return Stay;
         return _queued ? To(_next) : To(PlayerIds.Move);
     }

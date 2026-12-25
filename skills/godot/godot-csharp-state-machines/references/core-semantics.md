@@ -13,7 +13,7 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
 
 | Type | Members |
 |---|---|
-| `State<TContext>` | `Entries(enter)`, `Enter(in t)`, `Exit(in t)`, `Suspend()`, `Resume()`, `Tick(dt)`; `Ctx`, `TimeInState`, `Id`, `Path`, `Parent`; `TryGetEvent<T>(out e)`; returns `Stay`, `Pass`, `Done`, `To(id, because)`, `Restart(because)`, `Push(id, because)`, `Pop(because)` (the cause is optional) |
+| `State<TContext>` | `Entries(enter)`, `Enter(in t)`, `Exit(in t)`, `Suspend()`, `Resume()`, `Tick(dt)`; `Ctx`, `TimeInState`, `Lasted(seconds)`, `Id`, `Path`, `Parent`; `TryGetEvent<T>(out e)`; returns `Stay`, `Pass`, `Done`, `To(id, because)`, `Restart(because)`, `Push(id, because)`, `Pop(because)` (the cause is optional) |
 | `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)`, `Exits(ids...)` |
 | `Entry<TContext>` | `When(ctx => ...)` or `On<TEvent>((ctx, e) => ...)`, then `Push()`, `Priority(n)`, `Because(cause)` |
 | `IHandles<TEvent>` | `Next Handle(in TEvent e)` on a state that reacts to `TEvent` |
@@ -117,6 +117,18 @@ exits:
 The state entered in step 2 or 3 first ticks on the next call, so one press cannot drive two
 transitions in one frame. A state that moves the body applies its velocity in `Enter()` as well,
 or the step that enters it stands still.
+
+- **Timers:** `Lasted(0.2)` is `TimeInState >= 0.2` with the rounding of summed steps allowed:
+  twelve steps of 1/60 add up to 0.19999999999999998, and the plain compare ends the timer a step
+  late. Countdowns in the model (`left -= dt`) need the same care.
+- **Big steps** (`Engine.TimeScale`, fewer physics ticks, a simulation): a window shorter than a
+  step must still open for one step (start it, end it on a later step), something switched on and
+  off in one step must not reach the body as both, and a movement bounded in time (a dash) moves
+  only for the part of its last step that it has left.
+- **An entry whose state is already active** still runs its `When()`: one that consumes a press
+  (`p.ConsumeJump()`) swallows it, and the hold does nothing. A state that should take that press
+  again (a second air jump) gates its own entry with a model flag while active and restarts from
+  `Tick()`: `if (Ctx.ConsumeJump()) return Restart("air_jump");`.
 
 ## One event
 

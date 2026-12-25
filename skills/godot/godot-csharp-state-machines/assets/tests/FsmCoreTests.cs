@@ -1341,6 +1341,41 @@ public class FsmCoreTests
         Assert.False(m.IsIn("c"));                        // suspended is not active
     }
 
+    // --- Time ---------------------------------------------------------------------------------
+
+    private sealed class TimedState : State<Probe>
+    {
+        private readonly double _seconds;
+
+        public TimedState(double seconds) => _seconds = seconds;
+
+        protected override void Entries(StateEntries<Probe> enter) => enter.Exits("after");
+
+        public override Next Tick(double dt) => Lasted(_seconds) ? To("after") : Stay;
+    }
+
+    [Fact]
+    public void LastedEndsATimerOnTheStepItsTimeIsUp()
+    {
+        // Six steps of 1/60 add up to 0.09999999999999999: TimeInState >= 0.1 would wait a seventh.
+        Assert.True(6 * (1.0 / 60.0) < 0.1 || Enumerable.Repeat(1.0 / 60.0, 6).Sum() < 0.1);
+        var m = new StateMachine<Probe>("timer", new Probe());
+        m.Add("wait", new TimedState(0.1));
+        m.Add("after", new Scripted());
+        m.Start();
+        int steps = 0;
+        while (m.Current == "wait" && steps < 20)
+        {
+            m.Tick(1.0 / 60.0);
+            steps++;
+        }
+        Assert.Equal(("after", 6), (m.Current, steps));
+        m.Stop();
+        m.Start();
+        m.Tick(0.05);
+        Assert.Equal("wait", m.Current);                 // not before its time
+    }
+
     // --- Cost --------------------------------------------------------------------------------
 
     private sealed class PingState : State<Probe>

@@ -35,6 +35,9 @@ public abstract class State<TContext> where TContext : class
     /// <summary>Seconds of Tick() since this state was entered. Frozen while suspended by a push.</summary>
     public double TimeInState { get; internal set; }
 
+    // Far below a step, far above the error of summing steps.
+    private const double TimeTolerance = 1e-9;
+
     /// <summary>The model the machine runs on. A plain C# object, so tests use the real one.</summary>
     protected TContext Ctx { get; private set; }
 
@@ -64,6 +67,13 @@ public abstract class State<TContext> where TContext : class
     /// for example the damage of the Hurt event that entered HurtState.
     /// </summary>
     protected bool TryGetEvent<TEvent>(out TEvent e) where TEvent : struct => _machine.TryGetEvent(out e);
+
+    /// <summary>
+    /// True once the state has been active for `seconds`. Prefer it to `TimeInState >= seconds`:
+    /// summed steps round down (six steps of 1/60 add up to 0.09999999999999999), so that compare
+    /// ends a timer one step late.
+    /// </summary>
+    protected bool Lasted(double seconds) => TimeInState >= seconds - TimeTolerance;
 
     protected static Next Stay => Next.Stay;
 
