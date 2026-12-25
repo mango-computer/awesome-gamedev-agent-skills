@@ -343,8 +343,17 @@ public sealed class BlockState : State<Knight>, IPersistentState, IHandles<Hit>
 ```
 
 A test of the whole loop plays to a moment, saves, loads into a fresh core, then feeds both the
-same controls: the orders must match step for step. A composition test can also require every
-state with a mutable field to implement `IPersistentState` (reflection over its fields).
+same controls: the orders, states and numbers must match step for step. Save at several moments
+(mid-dash, a combo press queued, a weapon being drawn, in the air), and make sure the controls
+after the save do not rescue a lost field (a second press that re-queues the combo). Two
+reflection tests keep the contract as the game grows: every state with a mutable value field
+implements `IPersistentState`, and every field of the model is either in its save record or on a
+list of what `Sense()` measures again each step.
+
+- `System.Numerics.Vector3` keeps `X`, `Y` and `Z` in fields, which `System.Text.Json` skips: pass
+  `new JsonSerializerOptions { IncludeFields = true }`, or a facing and a momentum load as zero.
+- A function decorator cannot be saved: keep its id, and build it again from a factory that both
+  the state and the loader call.
 
 ## Cost
 
