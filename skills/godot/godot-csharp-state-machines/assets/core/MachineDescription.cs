@@ -28,24 +28,26 @@ public sealed record EntryTie(EntryInfo First, EntryInfo Second);
 /// The composition as data, from StateMachine.Describe(): the states, every entry in the order the
 /// machine evaluates them, the declared exits and the guards, plus what a composition test checks:
 /// ambiguous ties, states nothing can reach from the initial state, and guards set for ids the
-/// machine does not have (a typo, or an ability not injected yet). ToString() is a readable table
+/// machine does not have (a typo, or an ability not injected yet), and the same for the composer's
+/// event handlers. ToString() is a readable table
 /// for logs and approval tests.
 /// </summary>
 public sealed class MachineDescription
 {
     internal MachineDescription(IReadOnlyList<string> states, IReadOnlyList<EntryInfo> tickEntries,
         IReadOnlyList<EntryInfo> eventEntries, IReadOnlyList<ExitInfo> exits,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> guards, IReadOnlyList<EntryTie> ties,
-        IReadOnlyList<string> unreachable, IReadOnlyList<string> unknownGuardIds)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> guards, IReadOnlyDictionary<string, IReadOnlyList<string>> handlers,
+        IReadOnlyList<EntryTie> ties, IReadOnlyList<string> unreachable, IReadOnlyList<string> unknownIds)
     {
         States = states;
         TickEntries = tickEntries;
         EventEntries = eventEntries;
         Exits = exits;
         Guards = guards;
+        Handlers = handlers;
         Ties = ties;
         Unreachable = unreachable;
-        UnknownGuardIds = unknownGuardIds;
+        UnknownIds = unknownIds;
     }
 
     /// <summary>State paths in composition order.</summary>
@@ -62,13 +64,16 @@ public sealed class MachineDescription
     /// <summary>Guard reasons per state id: the state's own first, then the composer's.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Guards { get; }
 
+    /// <summary>The composer's event handlers per state id: the event ids each one takes.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Handlers { get; }
+
     public IReadOnlyList<EntryTie> Ties { get; }
 
     /// <summary>Ids no entry, exit or initial chain leads to from the machine's initial state.</summary>
     public IReadOnlyList<string> Unreachable { get; }
 
-    /// <summary>Ids that have a composer guard but no state in the machine.</summary>
-    public IReadOnlyList<string> UnknownGuardIds { get; }
+    /// <summary>Ids that have a composer guard or handler but no state in the machine.</summary>
+    public IReadOnlyList<string> UnknownIds { get; }
 
     public override string ToString()
     {
@@ -84,12 +89,14 @@ public sealed class MachineDescription
             text.Append("  ").Append(exit.From).Append(" -> ").Append(exit.To).Append('\n');
         foreach (var (id, reasons) in Guards)
             text.Append("guards ").Append(id).Append(": ").AppendJoin(", ", reasons).Append('\n');
+        foreach (var (id, events) in Handlers)
+            text.Append("handlers ").Append(id).Append(": ").AppendJoin(", ", events).Append('\n');
         foreach (EntryTie tie in Ties)
             text.Append("tie: ").Append(tie.First).Append(" | ").Append(tie.Second).Append('\n');
         if (Unreachable.Count > 0)
             text.Append("unreachable: ").AppendJoin(", ", Unreachable).Append('\n');
-        if (UnknownGuardIds.Count > 0)
-            text.Append("guards for unknown ids: ").AppendJoin(", ", UnknownGuardIds).Append('\n');
+        if (UnknownIds.Count > 0)
+            text.Append("guards or handlers for unknown ids: ").AppendJoin(", ", UnknownIds).Append('\n');
         return text.ToString();
     }
 }

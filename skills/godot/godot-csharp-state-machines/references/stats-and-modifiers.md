@@ -332,7 +332,10 @@ if a state handled it. `StateMachineNode.Send(in e)` returns the `SendResult`, s
 check is `player.Machine.Send(new HealFound(Amount)) == SendResult.Handled` before it frees itself.
 
 The events bubble up from the active state, so one root state that holds every living state
-handles them for all of them, and a dead player (outside that root) picks nothing up:
+handles them for all of them, and a dead player (outside that root) picks nothing up. The root can
+implement the handlers itself (below), or the composition can attach them to it with
+`machine.Handle<HealFound>("alive", (hero, e) => hero.Heal(e.Amount))`, which keeps the root
+empty and makes a new trigger a line in the composition:
 
 ```csharp
 // actors/hero/logic/Hero.cs: a root "alive" state takes what the world offers; "dead" is outside it.

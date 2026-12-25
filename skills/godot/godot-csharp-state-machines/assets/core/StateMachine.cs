@@ -72,6 +72,8 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
     private readonly Dictionary<string, Func<StateMachine<TContext>, SendResult>> _triggers = new();
     // The composer's guards, by id: they outlive Remove() and Add(), and may name a state not added yet.
     private readonly Dictionary<string, List<(Func<TContext, bool> Allow, string Reason)>> _guards = new();
+    // The composer's event handlers, by state id and event type, kept the same way.
+    private readonly Dictionary<(string Id, Type Event), (string EventId, List<Delegate> List)> _handlers = new();
     private readonly int _maxChain;
     private readonly int _maxStack;
 
@@ -355,6 +357,29 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
         guards.Add((allow, reason));
     }
 
+    /// <summary>
+    /// An event handler the composer attaches to a state: when TEvent bubbles to that state and the
+    /// state's own Handle() passes (or it has none), `handler` runs; true means handled (no
+    /// transition), false lets the parent try. A new world trigger (a checkpoint, a pickup) is then
+    /// one line in the composition and no edit to the state. Kept by id like Guard(): it outlives
+    /// Remove() and Add(), may name a state not added yet, and Describe() lists it.
+    /// </summary>
+    public void Handle<TEvent>(string id, Func<TContext, TEvent, bool> handler) where TEvent : struct
+    {
+        Between($"Handle(\"{id}\")");
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(id))
+            errors.Add("Handle(): the state id is empty");
+        if (handler == null)
+            errors.Add($"Handle(\"{id}\"): the handler is null");
+        if (errors.Count > 0)
+            throw new FsmConfigException(Name, errors);
+        var key = (id, typeof(TEvent));
+        if (!_handlers.TryGetValue(key, out var entry))
+            _handlers[key] = entry = (EventId<TEvent>.Value, new List<Delegate>());
+        entry.List.Add(handler);
+    }
+
     /// <summary>Lets Fire(name) send `value`: for editor signal connections, buttons and data.</summary>
     public void Trigger<TEvent>(string name, TEvent value = default) where TEvent : struct
     {
@@ -565,6 +590,15 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             if (!_byId.ContainsKey(id))
                 unknown.Add(id);
         }
+        var handlers = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var ((id, _), (eventId, _)) in _handlers)
+        {
+            if (!handlers.TryGetValue(id, out var taken))
+                handlers[id] = taken = new List<string>();
+            ((List<string>)taken).Add(eventId);
+            if (!_byId.ContainsKey(id) && !unknown.Contains(id))
+                unknown.Add(id);
+        }
         var ties = new List<EntryTie>();
         AddTies(_tickRules, ties);
         AddTies(_eventRules, ties);
@@ -575,7 +609,7 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             if (!reached.Contains(state))
                 unreachable.Add(state.Id);
         }
-        return new MachineDescription(paths, tick, events, exits, guards, ties, unreachable, unknown);
+        return new MachineDescription(paths, tick, events, exits, guards, handlers, ties, unreachable, unknown);
     }
 
     public MachineSnapshot Snapshot()
@@ -734,11 +768,20 @@ public sealed class StateMachine<TContext> : IStateMachine where TContext : clas
             }
             for (int i = _path.Count - 1; i >= 0; i--)
             {
-                if (_path[i] is IHandles<TEvent> handler)
+                State<TContext> state = _path[i];
+                if (state is IHandles<TEvent> handler)
                 {
                     Next next = handler.Handle(in e);
                     if (next.Kind != NextKind.Pass)
-                        return Apply(next, _path[i], cause);
+                        return Apply(next, state, cause);
+                }
+                if (_handlers.Count > 0 && _handlers.TryGetValue((state.Id, typeof(TEvent)), out var composed))
+                {
+                    foreach (Delegate taker in composed.List)
+                    {
+                        if (((Func<TContext, TEvent, bool>)taker)(_context, e))
+                            return SendResult.Handled;
+                    }
                 }
             }
             Metrics.CountUnhandled(cause);

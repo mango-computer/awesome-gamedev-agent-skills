@@ -17,8 +17,8 @@ the least common ancestor) and are all checked by `assets/tests/FsmCoreTests.cs`
 | `StateEntries<TContext>` | `From(ids...)`, `FromAny()`, `Guard(allow, reason)`, `Exits(ids...)` |
 | `Entry<TContext>` | `When(ctx => ...)` or `On<TEvent>((ctx, e) => ...)`, then `Push()`, `Priority(n)`, `Because(cause)` |
 | `IHandles<TEvent>` | `Next Handle(in TEvent e)` on a state that reacts to `TEvent` |
-| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
-| `MachineDescription` | `States`, `TickEntries`, `EventEntries` (evaluation order), `Exits`, `Guards`, `Ties`, `Unreachable`, `UnknownGuardIds`; `ToString()` is a table |
+| `StateMachine<TContext>` | `new(name, context, maxChain, maxStack, logSize) { Strict = true }`; `Add(id, state, parent, initial)`, `Remove(id)`, `Has(id)`, `Get<T>(id)`, `States`, `Guard(id, allow, reason)`, `Handle<T>(id, handler)`, `Trigger(name, value)`; `Start()`, `Stop()`, `Tick(dt)`, `Send(e)`, `Fire(name)`, `IsIn(id)`, `Current`, `CurrentPath`, `StackDepth`, `Clock`, `Running`, `Log`, `Metrics`, `Snapshot()`, `Describe()`, `ToMermaid()`, `Observe()`, `Transitioned` |
+| `MachineDescription` | `States`, `TickEntries`, `EventEntries` (evaluation order), `Exits`, `Guards`, `Handlers`, `Ties`, `Unreachable`, `UnknownIds`; `ToString()` is a table |
 
 ## Composing a machine
 
@@ -90,8 +90,9 @@ asserts on each actor's real composition (with every ability injected first, as 
   it, or one is `FromAny`) and that lead to different states.
 - **`Unreachable`**: states no entry, exit or initial chain leads to from the initial state
   (conditions ignored).
-- **`UnknownGuardIds`**: composer guards set for ids the machine does not have (a typo, or an
-  ability that is never injected).
+- **`UnknownIds`**: composer guards or handlers set for ids the machine does not have (a typo, or
+  an ability that is never injected). `Handlers` lists the event ids each state's composer handlers
+  take.
 
 ```text
 entries:
@@ -125,7 +126,12 @@ or the step that enters it stands still.
    is true decides: it transitions if it can; if its state is already active, the event goes on
    to the states.
 2. The innermost active state that implements `IHandles<Hurt>`, then its parents. A handler that
-   returns `Pass` lets the parent try; `Stay` means handled.
+   returns `Pass` lets the parent try; `Stay` means handled. At each state, after its own
+   handler passed (or when it has none), the composer's handlers for that state run:
+   `machine.Handle<HealFound>("alive", (m, e) => m.Heal(e.Amount))` takes the event when it returns
+   true and passes it up when it returns false, with no transition. A new world trigger is then
+   one line in the composition, and no state's code changes. Like `Guard(id, ...)`, they are kept by
+   id: they outlive `Remove()` and `Add()`, and may name a state that is not added yet.
 3. Nobody handled it: `SendResult.Unhandled`, and `Metrics.Unhandled["hurt"]` grows. Nothing
    throws.
 

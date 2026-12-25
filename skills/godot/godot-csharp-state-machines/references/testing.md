@@ -248,7 +248,7 @@ public class CompositionTests
     {
         Assert.True(d.Ties.Count == 0, "ambiguous ties:\n" + d);       // the table explains the failure
         Assert.True(d.Unreachable.Count == 0, "unreachable:\n" + d);
-        Assert.True(d.UnknownGuardIds.Count == 0, "guards for unknown ids:\n" + d);
+        Assert.True(d.UnknownIds.Count == 0, "guards or handlers for unknown ids:\n" + d);
     }
 
     [Fact]

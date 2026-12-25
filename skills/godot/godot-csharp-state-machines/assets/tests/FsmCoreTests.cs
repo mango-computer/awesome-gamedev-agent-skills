@@ -914,6 +914,33 @@ public class FsmCoreTests
         Assert.Equal("x", m.Current);
     }
 
+    [Fact]
+    public void AComposerHandlerTakesAnEventAtItsStateAfterTheStatesOwnHandler()
+    {
+        var (m, _) = Run(at: "c21");
+        var seen = new List<string>();
+        m.Handle<Hurt>("c2", (probe, hit) => false);                          // declines: the event goes on up
+        m.Handle<Hurt>("c", (probe, hit) =>
+        {
+            seen.Add($"c {hit.Damage}");
+            return true;
+        });
+        m.Handle<Hurt>("ghost", (probe, hit) => true);                         // no such state yet: kept and listed
+        Assert.Equal(SendResult.Handled, m.Send(new Hurt(3)));
+        Assert.Equal(("c 3", "c/c2/c21"), (string.Join(",", seen), m.CurrentPath));   // taken where it is: no transition
+        m.Handle<Poke>("c21", (probe, poke) =>
+        {
+            seen.Add("composer");
+            return true;
+        });
+        Assert.Equal(SendResult.Transitioned, m.Send(new Poke("c21", "to:a")));       // the state's own Handle() first
+        Assert.Equal(SendResult.Unhandled, m.Send(new Hurt(1)));               // outside c nobody takes it
+        Assert.Equal("c 3", string.Join(",", seen));
+        MachineDescription d = m.Describe();
+        Assert.Equal(new[] { "hurt" }, d.Handlers["c"]);
+        Assert.Contains("ghost", d.UnknownIds);
+    }
+
     // --- Describe(): the composition as data --------------------------------------------------
 
     [Fact]
@@ -943,7 +970,7 @@ public class FsmCoreTests
         Assert.Equal(new[] { "own" }, d.Guards["p"]);
         Assert.Equal(new[] { ("b", "d"), ("p", "q") }, d.Ties.Select(tie => (tie.First.Target, tie.Second.Target)));
         Assert.Equal(new[] { "c", "c1", "c2", "c21", "c22", "d", "d1", "d2", "q2" }, d.Unreachable);
-        Assert.Equal(new[] { "ghost" }, d.UnknownGuardIds);
+        Assert.Equal(new[] { "ghost" }, d.UnknownIds);
         Assert.Contains("  50 q <- a, b", d.ToString());
         Assert.Contains("p -> b", d.ToString());
     }

@@ -67,6 +67,9 @@ and releases use [semantic versioning](https://semver.org/).
   - Each C# listener runs on its own, so one that throws is reported and the others still hear.
   - Telemetry rows name their actor and count refusals by reason.
 
+  `machine.Handle<T>("alive", ...)` attaches an event handler to a state from the composition, so a
+  new world trigger is one line there and no state's code changes.
+
   `FsmMonitors` puts a machine's transitions, refusals, loops and stack depth in the debugger's
   Monitors tab. The nodes are `[GlobalClass]`. The docs show how to read mouse-bound presses in
   `_UnhandledInput`, so a click on the HUD neither fires nor attacks.
