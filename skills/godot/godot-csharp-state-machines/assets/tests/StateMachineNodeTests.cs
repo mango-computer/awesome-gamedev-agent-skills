@@ -169,6 +169,35 @@ public class StateMachineNodeTests
     }
 
     [GodotTest]
+    public static void TheNodeIsAGlobalClass(TestContext t)
+    {
+        var names = new System.Collections.Generic.HashSet<string>();
+        foreach (Godot.Collections.Dictionary entry in ProjectSettings.GetGlobalClassList())
+            names.Add(entry["class"].AsString());
+        t.Check(names.Contains("StateMachineNode"), "in Add Node, and the Inspector filters exports by it");
+        t.Check(names.Contains("FsmMonitors"), "FsmMonitors too");
+    }
+
+    [GodotTest]
+    public static void MonitorsShowTheMachineInTheDebuggerWhileItIsInTheTree(TestContext t)
+    {
+        var actor = new Node { Name = "Lamp2" };
+        t.Scratch.AddChild(actor);
+        var node = new StateMachineNode { Name = "Machine", Mode = TickMode.Manual };
+        node.AddChild(new FsmMonitors());
+        actor.AddChild(node);
+        node.Run(LampStates.Compose(new Lamp()));
+        node.Fire("toggle");
+        var transitions = new StringName("FSM lamp2.Machine/transitions");
+        t.Check(Performance.HasCustomMonitor(transitions), "registered under the actor and the machine node");
+        t.Equal(1.0, Performance.GetCustomMonitor(transitions).AsDouble(), "one transition so far");
+        t.Check(Performance.HasCustomMonitor(new StringName("FSM lamp2.Machine/stack")), "the stack depth too");
+        actor.RemoveChild(node);
+        t.Check(!Performance.HasCustomMonitor(transitions), "gone with the node");
+        node.QueueFree();
+    }
+
+    [GodotTest]
     public static async Task PhysicsModeTicksTheMachine(TestContext t)
     {
         var (node, machine) = Host(t);

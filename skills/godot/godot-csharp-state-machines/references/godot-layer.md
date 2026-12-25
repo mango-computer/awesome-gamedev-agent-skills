@@ -203,6 +203,12 @@ method on the actor that sends a typed event instead. Data such as dialogue comm
   blocked ones. It only listens, so deleting it changes nothing.
 - `CurrentState` is shown read-only in the Inspector; in a running game, select the node in the
   Remote scene tree.
+- `FsmMonitors` (`assets/godot/`), a child of the machine's node, puts its transitions, refusals,
+  loops and stack depth in Debugger → Monitors as graphs, under `FSM actor.node`. Add it to the
+  machines worth watching (the player, a boss), not to every enemy; it removes its monitors when
+  it leaves the tree.
+- The nodes are `[GlobalClass]`: they appear in Add Node, and an `[Export] StateMachineNode`
+  accepts only them in the Inspector.
 - `Machine.ToMermaid()` returns a flowchart: composites as subgraphs, entries as dotted edges from
   their sources (or from `any`), and every transition taken so far with its count. Print it from
   a debug key:
@@ -259,6 +265,11 @@ queued requests.
 
 - **`TransitionBlocked` fires every frame** → an entry's state has a guard that keeps refusing
   while the condition stays true. Put that condition in the entry's `When()` instead.
+- **A click on a HUD button also attacks, fires or switches weapons** → the actor read a
+  mouse-bound action with `Input.IsActionJustPressed()`, which is true even when a `Control` took
+  the click. Note mouse-bound presses in `_UnhandledInput()` and hand them to the next
+  `PlayerInput`; tests then press with `Input.ParseInputEvent(new InputEventAction {...})`
+  (`Input.ActionPress()` makes no event), which takes effect at the next frame.
 - **`ERROR: Can't change this state while flushing queries`** (or `Function blocked during in/out
   signal`) when a hit lands → the hurtbox's `area_entered` sent the event at once, so `Exit()` and
   `Enter()` changed shapes, areas or a carried body while Godot was flushing collisions. The

@@ -66,6 +66,10 @@ and releases use [semantic versioning](https://semver.org/).
   sees the body where it ended up, and its `Send()` is an ordinary send.
   - Each C# listener runs on its own, so one that throws is reported and the others still hear.
   - Telemetry rows name their actor and count refusals by reason.
+
+  `FsmMonitors` puts a machine's transitions, refusals, loops and stack depth in the debugger's
+  Monitors tab. The nodes are `[GlobalClass]`. The docs show how to read mouse-bound presses in
+  `_UnhandledInput`, so a click on the HUD neither fires nor attacks.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

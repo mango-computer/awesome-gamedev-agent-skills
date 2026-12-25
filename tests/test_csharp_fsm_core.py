@@ -631,7 +631,7 @@ class UnitProjectTemplate(DotnetExampleCase):
 class GodotLayer(DotnetExampleCase):
     def node_files(self):
         files = core_files()
-        files.update(godot_files("StateMachineNode.cs", "StateDebugLabel.cs"))
+        files.update(godot_files("StateMachineNode.cs", "StateDebugLabel.cs", "FsmMonitors.cs"))
         return files
 
     def test_node_template_tests(self):

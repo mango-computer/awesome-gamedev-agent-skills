@@ -410,7 +410,8 @@ records a request in the model and the core injects the state at the start of th
 
 - **A bar over the player** (a `Control` in the HUD's canvas, placed each frame with
   `camera.UnprojectPosition()` above the highest point of the model, plus a few pixels, so it never
-  covers it) can carry two values: length for energy (`PoolChanged("stamina")`, anchored on one
+  covers it; read the body's `GetGlobalTransformInterpolated()`, not `GlobalPosition`, or the bar
+  runs a physics tick ahead of the drawn model on screens above 60 Hz) can carry two values: length for energy (`PoolChanged("stamina")`, anchored on one
   side) and colour for a second pool by bands (sanity: mint, light blue, amber, burnt orange,
   crimson).
 - **Timers at the top of the screen**: one bar per modifier whose `seconds` is above 0, created on

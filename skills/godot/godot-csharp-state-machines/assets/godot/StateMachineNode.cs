@@ -27,6 +27,7 @@ public enum TickMode
 /// after their Flush(), and a listener's Send() is an ordinary send between steps. The node's own
 /// Tick(), Send(), Fire() and Run() hold the same way.
 /// </summary>
+[GlobalClass]
 public partial class StateMachineNode : Node, ITransitionObserver
 {
     /// <summary>A state became active: one emission per level, outermost first.</summary>

@@ -16,6 +16,7 @@ namespace GameStats;
 /// happened since the previous one (lowest is the lowest so far), so a node moved to another parent
 /// writes rows that add up. Add it as a child of the StateMachineNode that RunStats() was called on.
 /// </summary>
+[GlobalClass]
 public partial class StatsTelemetry : Node
 {
     /// <summary>The machine node whose stats to record. Empty means this node's parent.</summary>

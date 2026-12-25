@@ -15,6 +15,7 @@ namespace Fsm;
 /// a node that leaves the tree more than once (moved under a mount) writes rows that add up. Add it
 /// as a child of a StateMachineNode.
 /// </summary>
+[GlobalClass]
 public partial class FsmTelemetry : Node
 {
     /// <summary>The machine to record. Empty means this node's parent.</summary>
