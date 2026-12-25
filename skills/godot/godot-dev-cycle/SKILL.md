@@ -74,7 +74,8 @@ playtest of a whole game → `game-loop`; a throwaway prototype → `prototype-f
    `DoorTests.cs`.
 2. Run only that test and see it fail:
    `godot --headless --path . --script res://tests/test_runner.gd -- --filter door`
-   (C#: `dotnet build`, then `--script res://tests/GodotTestRunner.cs -- --filter Door`).
+   (C#: `dotnet build`, then `--fixed-fps 60 --script res://tests/GodotTestRunner.cs -- --filter Door`;
+   the C# runner waits in game time, so it need not wait for the clock).
 3. Make it pass with the owning skill's patterns.
 4. Run the gate: `python3 scripts/run_gate.py <project> --marker GAME_READY`. Fix the first
    `FAIL` line and run it again until `Gate: PASS`. `--list` shows what each stage would run;
@@ -198,6 +199,10 @@ binary, or C# without `dotnet` or a .NET editor.
   the end of the test.
 - **A test that expects an error fails** → the runner treats every logged error as a failure.
   Call `t.expect_error("part of the message")` before the line that logs it.
+- **A C# test passes on its own but fails under the gate's `cs-tests`, around a wait** → the
+  gate runs C# tests with `--fixed-fps 60`, so game time runs ahead of the wall clock. Wait in
+  frames or game-time timers (`t.PhysicsFrames()`, `CreateTimer()`), never on
+  `Time.GetTicksMsec()`.
 - **A C# test passes in the runner but `cs-tests` fails on an `ERROR:` line** → the C# runner
   does not watch the engine log, so the gate scans its output, as the C# CI step does. Fix the
   error, or pass `--allow-error "part of the line"` when the test triggers it on purpose.
