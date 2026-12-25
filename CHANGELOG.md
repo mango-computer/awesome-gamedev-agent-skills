@@ -99,6 +99,10 @@ and releases use [semantic versioning](https://semver.org/).
   and new things to use out of the core.
   For more than one player, each actor reads its own input source, names its machines and
   registers itself, instead of reading the global `Input` and being "the first node of a group".
+  A seeded bot played the test bench for hours with an oracle checking the machines against the
+  engine on every tick. It found six faults the tests missed and led to two rules: a refused
+  `Restart()` keeps a timed state a step past its time, and a replay starts its machines before
+  the first step's events. `testing.md` lists the checks that paid off.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`. The runner collects and finalizes the
@@ -158,6 +162,10 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `godot-physics` gotchas, measured on Godot 4.8 with Jolt: a frozen `RigidBody3D` let go right
+  after it moved keeps the speed of that move (a crate flew through the walls at about 200 m/s),
+  teleporting a kinematic body drags or launches what touches it (500 m/s), and a
+  `CharacterBody3D` running on a light body takes it as a moving platform (19 m/s).
 - `godot-dev-cycle`'s gate runs the C# engine tests in game time (`--fixed-fps 60`). In the FSM
   Lab, 47 engine tests went from 89 s to 3 s.
 - `godot-telemetry` keeps the last quarter of `max_session_bytes` for core events, in GDScript and

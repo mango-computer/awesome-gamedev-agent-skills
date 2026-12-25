@@ -1,7 +1,7 @@
 # Testing state machines: xUnit without the engine, GodotTestRunner with it (Godot 4.8 .NET)
 
 Contents: two layers · the unit project · a first test of the whole player · a simulated body · more player tests · driving time ·
-checking coverage · the engine tests · CI order · proving a test can fail
+checking coverage · the engine tests · CI order · proving a test can fail · playing it with a bot
 
 ## Two layers
 
@@ -350,3 +350,29 @@ Before trusting a new test, break the thing it checks and watch it fail:
 
 Restore the code and see it pass. For the core, `FsmCoreTests.cs` already covers the semantics;
 run it after any change to `fsm/core/`.
+
+## Playing it with a bot
+
+Tests check what someone thought of. A seeded bot that plays the real level with real input
+(`godot-agent-playtest` has the harness: routes, seeds, reports), with an oracle that checks the
+machines at the end of every tick, finds what nobody did. On the test bench it found six faults
+that 300 tests missed. The checks that paid off:
+
+- **The machine itself:** each leaf's path is the composition's; no stack where nothing pushes;
+  no `LoopAborted`; a `Blocked` record only with the reasons the guards give.
+- **Timers:** each timed state's own `TimeInState` stays within its time (time suspended under a
+  pushed state does not count), and the exit's `InStateMs` is at most the whole steps that cover
+  it.
+- **The model's flags against the active state:** dashing ⇔ `dash`, gliding ⇔ `glide` and the
+  glider shown, the hands counter ⇔ any state that holds the hands, the crate in the hands ⇔
+  `carry`, dead ⇔ no health.
+- **The engine:** in `grounded` with no floor for three ticks, or in the air standing on it; each
+  state's speed within what its stats allow; the body inside the level and not inside a wall.
+- **The world and the interface:** a lever toggles only when its use finishes; each HUD text
+  equals the model; with no input for a while, the body settles in `idle`.
+- **A replay every few seconds:** the actor's recording, through JSON, in a fresh core, step by
+  step against what was seen live. It also checks saving in the middle of an action.
+
+Test the oracle the same way as the tests: break one thing at a time on purpose and see it fire.
+Expect most early alarms to be the oracle's own (a heal made by code, damage clamped at zero
+health, time under a pushed state): tune each rule against real runs before trusting it.

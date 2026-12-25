@@ -496,4 +496,4 @@ chained by a press during the swing) and a small simulated body are in `referenc
 
 Last verified 2026-12-25 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
 runs the core and stats suites, every C# block here and in the references, and the engine tests;
-a 3D test bench ran them under 220 xUnit and 81 engine tests and 340 mutations. Godot facts: `references/godot-layer.md`.
+a 3D test bench ran them under 223 xUnit, 87 engine tests, 348 mutations and 8.5 h of bot play. Godot facts: `references/godot-layer.md`.

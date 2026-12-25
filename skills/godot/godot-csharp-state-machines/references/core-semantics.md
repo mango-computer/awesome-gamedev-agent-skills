@@ -59,6 +59,11 @@ or a `Push()`, with a `Priority()` (default 0) and a `Because()` cause for the r
 - A condition may consume a buffered press (`When(p => p.Nearby == Lever && p.ConsumeInteract())`):
   it only runs when no higher entry decided, and after it returns true nothing else checks the
   press. Consume last, after the checks that may say no.
+- **A refused `Restart()` or `To()` keeps the state a step longer.** A timed state that starts
+  itself again (the next shot when a weapon's interval ends) stays one step past its time when a
+  guard says no (hands busy, no ammo). Check in `Tick()` what the guard checks and go `To()` the
+  waiting state when it cannot; the entry from there still reports the refusal. A playtest bot
+  found a pistol's 0.3 s lasting 0.317 s.
 - Two entries that can hold at once from the same states never share a priority: which one wins
   would depend on the order the states were added, so unlocking abilities in another order, or
   loading a save, would change the game. `Describe().Ties` lists such pairs; give them different
@@ -378,6 +383,10 @@ Events a state or a handler sends during a step are not reported; a replay makes
   list of where it went another way.
 - On an exception, write the recording before letting it go: the replay throws on the same step,
   so the dump becomes a unit test of the bug.
+- **Start the replay's machines before the first step's events.** The checkpoint is taken at the
+  end of a step, so an event that came right after it reached running machines live. A core that
+  starts its machines in its first `Step()` answers that event `Ignored` in the replay: start
+  them from the snapshot first.
 - Copy what the body reuses (a list of hits it clears after the step), and save events with their
   type name and JSON.
 - **Something the core sends itself between its machine's steps** (a `Hurt` it sends from the hits
