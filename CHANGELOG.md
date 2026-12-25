@@ -97,6 +97,8 @@ and releases use [semantic versioning](https://semver.org/).
   freezing an actor with Godot's `ProcessMode` (dropping the hits it reports while frozen).
   Movement modes declared by states and an open list of interaction kinds keep new ways of moving
   and new things to use out of the core.
+  For more than one player, each actor reads its own input source, names its machines and
+  registers itself, instead of reading the global `Input` and being "the first node of a group".
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
   engine-free logic with `dotnet test`.

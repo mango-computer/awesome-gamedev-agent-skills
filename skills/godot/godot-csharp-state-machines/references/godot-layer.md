@@ -2,8 +2,8 @@
 
 Contents: the player scene · the actor's step · listening: the animation · StateMachineNode
 members · signal timing and payloads · listening without leaks · editor connections to Fire ·
-pausing and tick modes · seeing the state while the game runs · FsmTelemetry · a loop in the log ·
-gotchas of the node · Godot facts it relies on
+pausing and tick modes · more than one player · seeing the state while the game runs ·
+FsmTelemetry · a loop in the log · gotchas of the node · Godot facts it relies on
 
 ## The player scene
 
@@ -201,6 +201,20 @@ method on the actor that sends a typed event instead. Data such as dialogue comm
   Its Hurtbox still detects, though: drop the hits it reports while frozen, or they all land on
   the first tick after. A thing that takes over on top (a mount) is a pushed state instead (see
   the suspension policy in `core-semantics.md`).
+
+## More than one player
+
+- **Controls per actor.** The actor reads its `PlayerInput` from a source it owns (an
+  `IInputSource` with `Read()`, in `logic/`), not from the global `Input`: a controls node in the
+  scene reads Godot's actions (with a prefix for a second local player, `"p2_jump"`, and the mouse
+  for one player only), and a test, a bot, a tutorial or a replay passes a scripted source. Turn
+  off `_UnhandledInput` on a controls node that is not its actor's source: every event that
+  reaches C# is one more object for the collector.
+- **A name per actor.** Give the core an id and name its machines from it (`player2`,
+  `player2_arms`): logs, telemetry rows and the debugger's monitors then tell the players apart.
+- **A registry, not "the first node of a group".** Actors add themselves in `_EnterTree()` and
+  remove themselves in `_ExitTree()` from a static list; an enemy asks it for the nearest living
+  player each tick, with no group search and no array allocated per tick.
 
 ## Seeing the state while the game runs
 
