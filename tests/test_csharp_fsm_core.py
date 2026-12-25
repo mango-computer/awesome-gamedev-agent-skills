@@ -403,6 +403,49 @@ public class SwingTests
 """
 
 
+TUNING_TESTS = """\
+using System.Linq;
+using System.Reflection;
+using Godot;
+
+public class TuningDataTests
+{
+    private static PropertyInfo[] Exports() =>
+        typeof(HeroTuningData).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(p => p.GetCustomAttribute<ExportAttribute>() != null).ToArray();
+
+    [GodotTest]
+    public static void EveryNumberOfTheLogicIsExportedUnderItsName(TestContext t)
+    {
+        foreach (PropertyInfo property in typeof(HeroTuning).GetProperties())
+            t.Check(Exports().Any(p => p.Name == property.Name), "HeroTuningData exports " + property.Name);
+    }
+
+    [GodotTest]
+    public static void EveryExportReachesItsFieldAndATresKeepsOnlyWhatItChanges(TestContext t)
+    {
+        var data = new HeroTuningData();
+        int n = 0;
+        foreach (PropertyInfo p in Exports())
+        {
+            n++;
+            p.SetValue(data, p.PropertyType == typeof(int) ? n : p.PropertyType == typeof(float) ? n + 0.25f : (object)(n + 0.5));
+        }
+        HeroTuning tuning = data.ToTuning();
+        foreach (PropertyInfo p in Exports())
+            t.Equal(p.GetValue(data), typeof(HeroTuning).GetProperty(p.Name).GetValue(tuning), "sentinel " + p.Name);
+        HeroTuning fresh = new HeroTuningData().ToTuning(), defaults = new HeroTuning();
+        foreach (PropertyInfo p in typeof(HeroTuning).GetProperties())
+            t.Equal(p.GetValue(defaults), p.GetValue(fresh), "default " + p.Name);
+        t.Equal(Error.Ok, ResourceSaver.Save(new HeroTuningData { MaxHealth = 9 }, "res://hero.tres"), "saved");
+        var loaded = ResourceLoader.Load("res://hero.tres", "", ResourceLoader.CacheMode.Ignore) as HeroTuningData;
+        t.Equal((9, 4.5f), (loaded?.MaxHealth ?? 0, loaded?.WalkSpeed ?? 0f), "it loads as its class, with its change and the defaults");
+        string text = FileAccess.GetFileAsString("res://hero.tres");
+        t.Check(text.Contains("MaxHealth = 9") && !text.Contains("WalkSpeed"), "only the change is written:\\n" + text);
+    }
+}
+"""
+
 STATS_NODE_TESTS = """\
 using System.Collections.Generic;
 using System.Linq;
@@ -658,6 +701,13 @@ class GodotLayer(DotnetExampleCase):
         self.assertIn("flowchart LR", log)
         self.assertIn("any -.->|hp_zero| s_dead", log)
         self.assertIn("s_move -->|1| s_attack", log)
+
+    def test_tuning_resource_example(self):
+        files = {
+            "actors/hero/logic/HeroTuning.cs": csharp_snippet(RULES, "## Tuning as Resources", index=0),
+            "data/HeroTuningData.cs": csharp_snippet(RULES, "## Tuning as Resources", index=1),
+        }
+        self.run_csharp(files, TUNING_TESTS, expect_passed=2, filter_="TuningDataTests")
 
     def test_telemetry_bridge_and_loop_error(self):
         files = self.node_files()

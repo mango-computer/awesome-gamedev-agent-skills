@@ -411,16 +411,24 @@ records a request in the model and the core injects the state at the start of th
 
 ## Bars that listen
 
-- **A bar over the player** (a `Control` in the HUD's canvas, placed each frame with
-  `camera.UnprojectPosition()` above the highest point of the model, plus a few pixels, so it never
-  covers it; read the body's `GetGlobalTransformInterpolated()`, not `GlobalPosition`, or the bar
-  runs a physics tick ahead of the drawn model on screens above 60 Hz) can carry two values: length for energy (`PoolChanged("stamina")`, anchored on one
-  side) and colour for a second pool by bands (sanity: mint, light blue, amber, burnt orange,
-  crimson).
-- **Timers at the top of the screen**: one bar per modifier whose `seconds` is above 0, created on
-  `ModifierAdded`, removed on `ModifierRemoved` (except `replaced`, which an add follows), shrinking
-  from both ends toward the centre and turning from green to amber to red as it runs out.
-- Expose what is drawn (`FillRect`) so an engine test can check the geometry without pixels.
+Godot's own bars draw them; the code only feeds values and colours.
+
+- **A bar over the player**: a `ProgressBar` with Fill Mode `End to Begin` for energy
+  (`PoolChanged("stamina")`: set `MaxValue`, then `Value`) and the colour of its fill for a second
+  pool by bands (sanity: mint, light blue, amber, burnt orange, crimson). Its look is a
+  `StyleBoxFlat` in the HUD scene. Each frame it is placed with `camera.UnprojectPosition()` above
+  the highest point of the model, plus a few pixels, so it never covers it; read the body's
+  `GetGlobalTransformInterpolated()`, not `GlobalPosition`, or the bar runs a physics tick ahead of
+  the drawn model on screens above 60 Hz.
+- **Timers at the top of the screen**: one `TextureProgressBar` per modifier whose `seconds` is
+  above 0, created on `ModifierAdded`, freed on `ModifierRemoved` (except `replaced`, which an add
+  follows). Fill Mode `Bilinear Left and Right` shrinks it from both ends toward the centre, and
+  `TintProgress` turns it from green to amber to red. Its value is `Stats.Remaining(id)`, read
+  each frame: a bar that counts its own `delta` keeps running while a frozen player's boost does
+  not.
+- A HUD scene's children are ready before the HUD: the bars do not connect in their own
+  `_Ready()`; the HUD hands them the player from its `_Ready()`.
+- An engine test reads the controls (`FillMode`, `Ratio`, `GetGlobalRect()`), not pixels.
 
 ## Telemetry
 
@@ -457,6 +465,14 @@ and off, inject features by id, like states.
   Wait for part of the pool (30%), and do the same for panic (in below 30, out above 50).
 - **The HUD misses the first values** → it connected after the first flush; read them from the
   sheet once in `_Ready()`, then listen.
+- **A bar from 0 to 1 jumps between empty and full** → a `Range` rounds `Value` to `Step`, which
+  is 1 by default. Set `step = 0`.
+- **A `TextureProgressBar` shows nothing** → without `NinePatchStretch` it draws its texture at the
+  texture's own size. Turn it on, and a small white texture (a `GradientTexture2D`) tinted by
+  `TintProgress` fills the bar.
+- **Every player's bar turns the same colour** → the fill `StyleBoxFlat` of the scene is shared by
+  all its instances. Duplicate it in `_Ready()` and set the copy as the override before changing
+  its colour.
 - **`InvalidOperationException` when a pickup grants an ability** → the handler tried to `Add()` a
   state during the send. Record the request in the model; the core adds it in the next `Step()`.
 - **A state allocates a modifier on every entry** → keep it in a field (`??=`) or a static

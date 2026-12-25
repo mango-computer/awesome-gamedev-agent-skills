@@ -2,8 +2,8 @@
 
 Contents: the patterns and why · where each line goes · patterns left out · adding a state ·
 adding an ability while the game runs · two machines on one model · splitting a god state · a
-family of similar states · ids and versioning · file layout and naming · when this core is too
-much
+family of similar states · tuning as Resources · ids and versioning · file layout and naming ·
+when this core is too much
 
 ## The patterns and why
 
@@ -171,6 +171,59 @@ public static class ComboComposition
 - Tuning lives in the data (`SwingTiming`); a state that tests its own id to behave differently
   has lost the point of the family.
 
+## Tuning as Resources
+
+The numbers live twice, on purpose: a plain class in `logic/` that the states read and the unit
+tests use, and a `[GlobalClass]` Resource that the Inspector edits, one `.tres` per variant
+(`godot-resources` covers Resources themselves). The resource takes its defaults from the logic:
+
+```csharp
+// logic/HeroTuning.cs: no Godot. The numbers the unit tests check.
+public sealed class HeroTuning
+{
+    public int MaxHealth { get; init; } = 5;
+    public float WalkSpeed { get; init; } = 4.5f;
+    public double DashTime { get; init; } = 0.2;
+}
+```
+
+```csharp
+// data/HeroTuningData.cs: the same numbers for the Inspector, by group and with units.
+using Godot;
+
+[GlobalClass]
+public partial class HeroTuningData : Resource
+{
+    private static readonly HeroTuning Defaults = new();
+
+    [ExportGroup("Health")]
+    [Export(PropertyHint.Range, "1,20,1,or_greater")] public int MaxHealth { get; set; } = Defaults.MaxHealth;
+
+    [ExportGroup("Movement")]
+    [Export(PropertyHint.Range, "0,15,0.1,or_greater,suffix:m/s")] public float WalkSpeed { get; set; } = Defaults.WalkSpeed;
+    [Export(PropertyHint.Range, "0,1,0.01,or_greater,suffix:s")] public double DashTime { get; set; } = Defaults.DashTime;
+
+    public HeroTuning ToTuning() => new() { MaxHealth = MaxHealth, WalkSpeed = WalkSpeed, DashTime = DashTime };
+}
+```
+
+- A `.tres` stores only what it changes, the Inspector marks those values with its revert arrow,
+  and the numbers the unit tests check are the ones that ship.
+- The actor exports `HeroTuningData Tuning` and builds its core with `Tuning.ToTuning()` in
+  `_Ready()`. Every node that uses a resource shares it: never write to it while the game runs. A
+  variant is another `.tres`, and a change for one actor goes in a copy (`Duplicate()`).
+- Two engine tests keep the pair honest: every property of the logic's class has an `[Export]` of
+  the same name, and a different value in every export (a sentinel) reaches the field of the same
+  name after `ToTuning()`. A missing line gives the default, so a test with default values passes.
+  A third test loads every `.tres` the game ships and checks its class: with a stale build or a
+  renamed class, Godot loads a plain `Resource` and the values are lost without an error.
+- What a range cannot express (one value above another, a list with duplicates, a NaN from a
+  hand-edited file) goes in a `Problems()` method of the logic's class; the actor reports it with
+  `GD.PushError` when it loads the tuning.
+- A difficulty is a resource that holds the player's and the enemies' tunings. The level exports
+  it and hands it, in `_EnterTree()` (which runs before the children's `_Ready()`), to the actors
+  that bring no tuning of their own; one that does (a boss) keeps it.
+
 ## Ids and versioning
 
 Ids are public: listeners compare them, telemetry stores them, save files may hold a snapshot.
@@ -190,6 +243,7 @@ res://fsm/core/              the core (copied, no Godot)
 res://fsm/godot/             StateMachineNode, StateDebugLabel, FsmTelemetry
 res://actors/player/         Player.cs (the coupling), player.tscn
 res://actors/player/logic/   PlayerIO.cs, PlayerIds.cs, PlayerModel.cs, PlayerCore.cs (composition), MoveState.cs, ...
+res://data/                  PlayerTuningData.cs and its .tres files (tuning as Resources)
 tests/Unit/                  Fsm.Unit.csproj, FsmCoreTests.cs, PlayerSim.cs, PlayerCoreTests.cs
 tests/                       GodotTestRunner.cs, StateMachineNodeTests.cs, SignalLog.cs
 ```
