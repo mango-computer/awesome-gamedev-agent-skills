@@ -114,6 +114,7 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
   `godot-2d-movement`, `godot-tilemap`, `godot-3d-essentials`, `godot-physics`,
   `godot-ui-control`, `godot-animation`, `godot-shaders`, `godot-resources`, `godot-audio`,
   `godot-multiplayer`, `godot-gdscript-headless-testing`, `godot-csharp-headless-testing`,
+  `godot-csharp-bug-patterns`,
   `godot-export`, `godot-android-performance`, `godot-navigation`, `godot-particles`,
   `godot-localization`, `godot-state-machines`, `godot-csharp-state-machines`,
   `godot-dev-cycle`, `godot-telemetry`,

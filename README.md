@@ -3,7 +3,7 @@
 <a href="#game-loop">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/awesome-gamedev-mobile.jpg">
-    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 94 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
+    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 96 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
   </picture>
 </a>
 
@@ -11,7 +11,7 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[95 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[96 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
@@ -66,7 +66,7 @@ Open-source game development skills for AI coding agents. Created by
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-95%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-96%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/mango-computer/awesome-gamedev-agent-skills)](https://github.com/mango-computer/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -80,10 +80,10 @@ Godot 4.8 and a test was seen failing once.
 
 | | Original | This fork |
 |---|---|---|
-| Skills | 82 + router | 95 + router |
-| Godot skills | 16 | 26 |
+| Skills | 82 + router | 96 + router |
+| Godot skills | 16 | 27 |
 | Godot examples in C# | none | every Godot skill, tested on the 4.8 .NET editor |
-| Test modules | 24 | 53 |
+| Test modules | 24 | 55 |
 
 **New skills**
 
@@ -93,7 +93,9 @@ Godot 4.8 and a test was seen failing once.
   builds, imports, compiles, runs the GDScript and C# tests and smoke-runs the game),
   `godot-telemetry` (consented JSON Lines events and an analyzer for deaths, quits, funnels and
   frame times), `godot-agent-playtest` (bots that play the game headless and report softlocks,
-  unreachable goals and frame times), `godot-navigation`, `godot-particles`,
+  unreachable goals and frame times), `godot-csharp-bug-patterns` (nine bug patterns from a real
+  C# game review, each with a rule, a strict test that fails on the bug, and a checker),
+  `godot-navigation`, `godot-particles`,
   `godot-localization`, `godot-android-performance` and `godot-csharp-headless-testing`.
 - Disciplines: `player-experience` (how play feels, measured from events and short in-game
   surveys) and `adaptive-difficulty` (when to adapt and a bounded difficulty director).
@@ -327,7 +329,7 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-95 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+96 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
@@ -353,6 +355,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-csharp`](skills/godot/godot-csharp/SKILL.md) | C#/.NET in Godot: partial classes, `[Export]`/`[Signal]`, signals as events, GDScript interop |
 | [`godot-gdscript-headless-testing`](skills/godot/godot-gdscript-headless-testing/SKILL.md) | GDScript tests with `godot --headless`, non-zero exit on failure, CI jobs |
 | [`godot-csharp-headless-testing`](skills/godot/godot-csharp-headless-testing/SKILL.md) | C# tests: headless `[GodotTest]` runner with real exit codes, xUnit for engine-free logic, CI order |
+| [`godot-csharp-bug-patterns`](skills/godot/godot-csharp-bug-patterns/SKILL.md) | Nine bug patterns from a real Godot C# game review (values out of range, saves mid-beat, dropped events, delayed work after its context, retry locks, double rewards, skipped content, engine defaults, `_Ready` order): a rule, a strict test that fails on the bug, and a read-only checker |
 | [`godot-android-performance`](skills/godot/godot-android-performance/SKILL.md) | A repeatable process for games that are slow, freeze or crash on Android devices: on-device `PERF` log, simpleperf, exit reasons, texture-import and APK checker |
 | [`godot-navigation`](skills/godot/godot-navigation/SKILL.md) | `NavigationRegion`/`NavigationAgent` 2D and 3D, baking, avoidance, links, `AStarGrid2D` on tiles, headless reachability check |
 | [`godot-particles`](skills/godot/godot-particles/SKILL.md) | `GPUParticles`/`CPUParticles` 2D and 3D: one-shot bursts, pools, sub-emitters, collision, trails, CPU fallback, headless setup check |
@@ -529,7 +532,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        95 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        96 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results

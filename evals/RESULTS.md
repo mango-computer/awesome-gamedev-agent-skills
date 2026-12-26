@@ -55,6 +55,80 @@ scored them. One run per side, so treat small gaps as ties.
 - Not run: the Unity Editor, Unreal Editor, Roblox Studio and .NET builds of Godot C#.
   (Godot .NET builds have run in CI since 3.0.0.)
 
+## 4. `godot-csharp-bug-patterns` (2026-12-21)
+
+**Triggers.** 29 prompts: the new skill's own plus those of its five neighbours
+(`godot-csharp-headless-testing`, `godot-csharp`, `godot-state-machines`, `save-systems`,
+`godot-agent-playtest`). Three runs, with Claude Haiku 5.5 as the judge. The `claude` CLI was not
+logged in on the test machine. Instead, each selector prompt from `--print-prompt` went to a fresh
+Haiku subagent, one prompt per call, and `run-trigger-evals.py` scored the saved answers through a
+`--judge-cmd` that replays them.
+
+| Run | Should | Near-miss | Combo | Precision | Recall |
+|---|--:|--:|--:|--:|--:|
+| 1 | 19/19 | 8/8 | 2/2 | 80.0% | 100% |
+| 2 | 19/19 | 8/8 | 2/2 | 78.0% | 100% |
+| 3 | 19/19 | 8/8 | 1/2 | 81.6% | 96.9% |
+
+- The skill was picked for its three should prompts in all three runs, and never for its own
+  near-miss or for a neighbour's prompt.
+- Precision is low because companion skills are picked next to the target, such as `godot-csharp`
+  next to the new skill.
+- The one failure, `combo.06` missing `rpg`, involves none of these skills.
+- A held-out set of 7 prompts was written after scoring and passed 21 of 21 runs. Its should
+  prompts were a retry lock, skipped dialogue lines, `_Ready` order and an audit. Its near-misses
+  were a GDScript review, a Unity reward bug and a Godot C# build error.
+- The description was not changed. Two of the held-out prompts are now in `triggers.json`
+  (`godot-csharp-bug-patterns.s4` and `.nm2`).
+
+**Outcome.** We wrote three small Godot 4.8 .NET projects and planted catalog bugs in them. Each
+bug has a hidden reference test that fails on the original code.
+
+- *Review* (turret defense): a fire interval that goes negative with Overclock, a `CreateTimer`
+  bolt that lands while paused, a crate that pays every time, a dead player who can loot, and pads
+  other than device 0. Two decoys: a pause-menu timer that must run while paused, and an
+  already-clamped formula.
+- *Symptoms* (relay and arena): two player reports, a stale autosave after Continue and an arena
+  that Retry leaves locked, plus an unreported game-flow state that drops death and victory.
+- *Tests* (dialogue and barks): lines on `end` and `choices` nodes that never show, a bark whose
+  `_Ready` reads its position before `SayAt` sets it, `Vector3.Zero` used as "radio", and an
+  unreported NPC reward granted on every talk.
+
+Claude Sonnet 5.5 did each task with the skill and without it, three runs per side. For every run
+we built the final project, ran the agent's own tests on the original code, and ran the reference
+tests on the final code. Claude Opus 5.5 then compared each with/without pair blind (A and B
+shuffled), given the ground truth and those results.
+
+| Task | Pairs won with the skill | Overall score, 3 pairs (with vs without) | Planted bugs fixed (with vs without) |
+|---|--:|--:|--:|
+| Review | 3 of 3 | 27 vs 21 | 15/15 vs 12/15 |
+| Symptoms | 3 of 3 | 26 vs 23 | 9/9 vs 9/9 |
+| Tests | 3 of 3 | 27 vs 20 | 12/12 vs 9/12 |
+
+**What it means.**
+
+- The bugs that any careful reader finds were found and fixed on both sides: the reported ones, the
+  unreported flow bug and the unplanted idle-turret burst that all six Review runs found.
+- The skill decided the bugs that need a rule before they look like bugs. Its runs fixed the dead
+  player looting (3 of 3 against 0 of 3) and the repeated NPC reward (3 of 3 against 0 of 3).
+  The runs without the skill saw both and called them design questions.
+- Where both sides fixed everything (Symptoms), the skill's runs won on proof. Their tests swept
+  every state and event pair, every save point and several deaths.
+- The cost is scope. The skill's runs changed more than was asked: damage range checks, a boss
+  defeat during GameOver counted as a win, validator rewrites. The judges marked them lower on
+  precision in all three tasks.
+- No run broke the decoy.
+
+**Limits.**
+
+- The fixtures were written after reading the catalog, so they hold the patterns the skill names.
+  A real code base would dilute that.
+- Each pair had one judge.
+- Subagents may not write report files, so the report each run returned as text was saved as its
+  `REPORT.md`.
+- Two Tests pairs were judged again after a grader fix. The grader had under-counted two runs'
+  failing tests on the original code. The skill side won both before and after the fix.
+
 ## Method limits
 
 - Judges are models, not users, and each cell is one run.
