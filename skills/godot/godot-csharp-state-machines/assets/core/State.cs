@@ -17,6 +17,7 @@ public abstract class State<TContext> where TContext : class
     internal readonly List<State<TContext>> Children = new();
     internal readonly List<EntryRule<TContext>> Rules = new();
     internal readonly List<(Func<TContext, bool> Allow, string Reason)> Guards = new();
+    internal readonly List<string> ExitIds = new();
     internal State<TContext> InitialChild;
     internal int Depth;
     internal int ExitStamp;
@@ -33,6 +34,9 @@ public abstract class State<TContext> where TContext : class
 
     /// <summary>Seconds of Tick() since this state was entered. Frozen while suspended by a push.</summary>
     public double TimeInState { get; internal set; }
+
+    // Far below a step, far above the error of summing steps.
+    private const double TimeTolerance = 1e-9;
 
     /// <summary>The model the machine runs on. A plain C# object, so tests use the real one.</summary>
     protected TContext Ctx { get; private set; }
@@ -64,6 +68,13 @@ public abstract class State<TContext> where TContext : class
     /// </summary>
     protected bool TryGetEvent<TEvent>(out TEvent e) where TEvent : struct => _machine.TryGetEvent(out e);
 
+    /// <summary>
+    /// True once the state has been active for `seconds`. Prefer it to `TimeInState >= seconds`:
+    /// summed steps round down (six steps of 1/60 add up to 0.09999999999999999), so that compare
+    /// ends a timer one step late.
+    /// </summary>
+    protected bool Lasted(double seconds) => TimeInState >= seconds - TimeTolerance;
+
     protected static Next Stay => Next.Stay;
 
     protected static Next Pass => Next.Pass;
@@ -71,13 +82,14 @@ public abstract class State<TContext> where TContext : class
     /// <summary>Finished: back to the parent's initial state (the machine's initial one at the top level).</summary>
     protected static Next Done => new(NextKind.Done, null);
 
-    protected static Next To(string id) => new(NextKind.To, id);
+    /// <summary>Leave for the state `id`, which Entries() lists in Exits() (or whose entry declares it).</summary>
+    protected static Next To(string id, string because = null) => new(NextKind.To, id, because);
 
-    protected static Next Restart() => new(NextKind.Restart, null);
+    protected static Next Restart(string because = null) => new(NextKind.Restart, null, because);
 
-    protected static Next Push(string id) => new(NextKind.Push, id);
+    protected static Next Push(string id, string because = null) => new(NextKind.Push, id, because);
 
-    protected static Next Pop() => new(NextKind.Pop, null);
+    protected static Next Pop(string because = null) => new(NextKind.Pop, null, because);
 
     internal void DeclareEntries(StateEntries<TContext> enter) => Entries(enter);
 
@@ -104,6 +116,7 @@ public abstract class State<TContext> where TContext : class
         Children.Clear();
         Rules.Clear();
         Guards.Clear();
+        ExitIds.Clear();
         InitialChild = null;
         Suspended = false;
         TimeInState = 0.0;

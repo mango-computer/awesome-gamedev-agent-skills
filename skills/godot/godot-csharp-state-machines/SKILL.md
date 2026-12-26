@@ -45,15 +45,14 @@ versus behaviour tree → `game-ai`; which clip plays and how it blends → `god
    from any state), the interruptions that must return where they were (stun, pause → a pushed
    entry), the states that share exits (Grounded with Idle and Run → a composite state) and the
    states that come and go (abilities).
-2. **Copy the templates** (paths relative to this skill): every file in `assets/core/` to
-   `res://fsm/core/`, and `assets/godot/StateMachineNode.cs` (plus `StateDebugLabel.cs`, and
-   `FsmTelemetry.cs` only with `godot-telemetry`) to `res://fsm/godot/`. Everything lives in
-   `namespace Fsm`.
+2. **Copy the templates** (paths relative to this skill): `assets/core/` to `res://fsm/core/`,
+   `assets/godot/StateMachineNode.cs` (plus `StateDebugLabel.cs`, and `FsmTelemetry.cs` only with
+   `godot-telemetry`) to `res://fsm/godot/`, all in `namespace Fsm`.
 3. **Write the actor's IO and model** in its `logic/` folder, with no Godot types (vectors from
    `System.Numerics`): input, senses, orders (Pattern 1) and the model, which holds everything
    that crosses states and the orders states give, which only change data (Pattern 2).
-4. **One class per state**, in `logic/` too. `Entries()` says how it is entered, `Enter()` sets
-   up, `Exit()` undoes (it runs on every way out), `Tick()` and `Handle()` return the next state.
+4. **One class per state**, in `logic/` too. `Entries()` says how it is entered and its `Exits()`,
+   `Enter()` sets up, `Exit()` undoes (on every way out), `Tick()` and `Handle()` return the next.
    States name other states only by id constants, and only states that always exist; they never
    read `Input`.
 5. **One composition and one core per actor:** the composition injects every state with its id
@@ -66,8 +65,9 @@ versus behaviour tree → `game-ai`; which clip plays and how it blends → `god
    `StateMachineNode.Fire(name)`.
 8. **Test first:** a failing xUnit test that drives the core (Pattern 7), then the state or rule.
 9. **Check before you finish:** `dotnet build` exits 0; `dotnet test tests/Unit` prints
-   `Failed: 0`; `grep -rn "using Godot" fsm/core actors/*/logic` prints nothing;
-   `godot --headless --path . --script res://tests/GodotTestRunner.cs` prints
+   `Failed: 0`, a composition test included (`Describe()`: no ties, nothing unreachable);
+   `grep -rn "using Godot" fsm/core actors/*/logic` prints nothing;
+   `godot --headless --path . --fixed-fps 60 --script res://tests/GodotTestRunner.cs` prints
    `Results: N passed, 0 failed`; the run log has no `ERROR:` (a loop logs
    `stopped a transition loop`).
 
@@ -147,12 +147,15 @@ public sealed class PlayerModel
     {
         _move = input.Move;
         Position = senses.Position;
-        _attackBuffer = input.Attack ? BufferTime : Math.Max(_attackBuffer - dt, 0.0);
-        _dashBuffer = input.Dash ? BufferTime : Math.Max(_dashBuffer - dt, 0.0);
-        DashCooldownLeft = Math.Max(DashCooldownLeft - dt, 0.0);
-        InvulnerableLeft = Math.Max(InvulnerableLeft - dt, 0.0);
+        _attackBuffer = input.Attack ? BufferTime : Countdown(_attackBuffer, dt);
+        _dashBuffer = input.Dash ? BufferTime : Countdown(_dashBuffer, dt);
+        DashCooldownLeft = Countdown(DashCooldownLeft, dt);
+        InvulnerableLeft = Countdown(InvulnerableLeft, dt);
         _wished = Vector2.Zero;
     }
+
+    // 0 on the step the time is up: subtracting steps rounds, and Max(left - dt, 0) lingers a step.
+    private static double Countdown(double left, double dt) => left - dt > 1e-9 ? left - dt : 0.0;
 
     /// <summary>A hit that counts lowers Health and returns the push direction; null if it does not count.</summary>
     internal Vector2? TakeHit(in HitInfo hit)
@@ -211,9 +214,9 @@ public sealed class AttackState : State<PlayerModel>
 {
     private bool _comboQueued;
 
-    // How to get here. MoveState does not know this state exists.
+    // How to get here; MoveState does not know it. Attack 20 beats dash 10 in the same tick.
     protected override void Entries(StateEntries<PlayerModel> enter) =>
-        enter.From(PlayerIds.Move).When(p => p.ConsumeAttack());
+        enter.From(PlayerIds.Move).When(p => p.ConsumeAttack()).Priority(20);
 
     public override void Enter(in TransitionRecord t)
     {
@@ -223,12 +226,12 @@ public sealed class AttackState : State<PlayerModel>
 
     public override Next Tick(double dt)
     {
-        if (TimeInState >= 0.12)             // the active window is over
+        if (Lasted(0.12))                    // the active window is over (Lasted: TimeInState, rounding allowed)
         {
             Ctx.SetAttackHitbox(false);
             _comboQueued |= Ctx.ConsumeAttack();
         }
-        if (TimeInState < 0.28)
+        if (!Lasted(0.28))
             return Stay;
         return _comboQueued ? Restart() : Done;   // Done: back to the initial state
     }
@@ -241,7 +244,7 @@ public sealed class DashState : State<PlayerModel>
 {
     protected override void Entries(StateEntries<PlayerModel> enter)
     {
-        enter.From(PlayerIds.Move).When(p => p.ConsumeDash());
+        enter.From(PlayerIds.Move).When(p => p.ConsumeDash()).Priority(10);
         enter.Guard(p => p.DashCooldownLeft <= 0.0, "cooldown");
     }
 
@@ -250,7 +253,7 @@ public sealed class DashState : State<PlayerModel>
     public override Next Tick(double dt)
     {
         Ctx.DashStep();
-        return TimeInState >= 0.18 ? Done : Stay;
+        return Lasted(0.18) ? Done : Stay;
     }
 
     public override void Exit(in TransitionRecord t) => Ctx.EndDash();
@@ -267,16 +270,18 @@ public sealed class HurtState : State<PlayerModel>
             Ctx.Push(hit.Push);
     }
 
-    public override Next Tick(double dt) => TimeInState >= 0.22 ? Done : Stay;
+    public override Next Tick(double dt) => Lasted(0.22) ? Done : Stay;
 }
 
 public sealed class DeadState : State<PlayerModel>, IHandles<Respawned>
 {
-    // Highest priority: checked first, and while it holds no other entry takes the turn.
-    protected override void Entries(StateEntries<PlayerModel> enter) =>
-        enter.FromAny().When(p => p.Health <= 0).Because("hp_zero").Priority(100);
+    protected override void Entries(StateEntries<PlayerModel> enter)
+    {
+        enter.FromAny().When(p => p.Health <= 0).Because("hp_zero").Priority(100);   // checked first, holds
+        enter.Exits(PlayerIds.Move);                 // where its own To() may lead
+    }
 
-    public Next Handle(in Respawned e) => To(PlayerIds.Move);
+    public Next Handle(in Respawned e) => To(PlayerIds.Move, "respawn");
 
     public override void Exit(in TransitionRecord t) => Ctx.Revive();   // or hp_zero sends it straight back
 }
@@ -284,7 +289,8 @@ public sealed class DeadState : State<PlayerModel>, IHandles<Respawned>
 
 Entries run before the states tick, highest `Priority()` first; the first one that holds decides
 or, if its state is already active, keeps the machine there. A state leaves only toward states
-that always exist (`To(PlayerIds.Move)`, `Done`).
+that always exist and lists them in `Exits()`; the strict machine refuses an undeclared `To()`
+(`undeclared`), and `Start()` checks every id (`references/core-semantics.md`).
 
 ### 4. The composition and the core
 
@@ -355,9 +361,8 @@ public sealed class PlayerCore
 ```
 
 `Add(id, state, parent: "grounded")` nests a state; the first one of each level is its initial
-state unless another says `initial: true`. `Start()` checks every reference at once; while it
-runs, each `Add()`/`Remove()` is checked on the spot, between steps only. The rules are in
-`references/core-semantics.md`.
+state unless another says `initial: true`. `Start()` checks every reference at once; while it runs,
+each `Add()`/`Remove()` is checked on the spot, between steps only (`references/core-semantics.md`).
 
 ### 5. The actor: only the coupling
 
@@ -374,6 +379,7 @@ public partial class Player : CharacterBody2D
 
     private readonly PlayerCore _core = new();
     private readonly List<HitInfo> _hits = new();
+    private StateMachineNode _machine;
     private Area2D _hitbox;
 
     public StateMachine<PlayerModel> Brain => _core.Brain;
@@ -386,17 +392,19 @@ public partial class Player : CharacterBody2D
     {
         _core.Model.RespawnPoint = ToNumerics(GlobalPosition);
         _hitbox = GetNode<Area2D>("AttackHitbox");
-        GetNode<StateMachineNode>("StateMachine").Run(_core.Brain);   // Mode = Manual: Step() ticks it
+        _machine = GetNode<StateMachineNode>("StateMachine");   // Mode = Manual: Step() ticks it
+        _machine.Run(_core.Brain);
         GetNode<Area2D>("Hurtbox").AreaEntered += OnHurtboxEntered;
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using StateMachineNode.HoldScope hold = _machine.Hold();   // its signals come out after MoveAndSlide()
         Vector2 move = Input.GetVector("move_left", "move_right", "move_up", "move_down");
         var input = new PlayerInput(ToNumerics(move), Input.IsActionJustPressed("attack"),
             Input.IsActionJustPressed("dash"));
         PlayerOrders orders = _core.Step(input, new PlayerSenses(ToNumerics(GlobalPosition), _hits), delta);
-        _hits.Clear();
+        _hits.Clear();                               // in a finally in a real game (godot-layer.md)
         if (orders.Teleport)
             GlobalPosition = ToGodot(orders.TeleportTo);
         Velocity = ToGodot(orders.Velocity);
@@ -421,9 +429,9 @@ check, "if dashing, ignore the hit") belongs in the model, where xUnit can test 
 
 ### 6. Signals out
 
-Listeners `Connect()` to the node's `StateChanged` (play the clip named like the state) or
-`TransitionBlocked` (say "Dash not ready" on `cooldown`); editor signals and data commands call
-`Fire("respawn")`. `references/godot-layer.md` has the listeners and the editor connection.
+The node is the hub. Listeners `Connect()` to `StateChanged` (play the clip named like the state)
+or `TransitionBlocked` (say "Dash not ready"); triggers call `Fire("respawn")` or `Send(new HealFound(2))`,
+and a pickup is used up only if a state handled it. `godot-layer.md` and `stats-and-modifiers.md` show both.
 
 ### 7. Unit test of the whole player, without the engine
 
@@ -452,18 +460,11 @@ chained by a press during the swing) and a small simulated body are in `referenc
 - **A respawn or another order given between ticks never happens** (`Fire("respawn")` from a
   button) → the orders were cleared at the start of the next `Step()`. Keep one-off orders as
   pending flags in the model and clear them only when `Step()` hands them out (`TakeOrders()`).
-- **A rule crept into the actor** (a cooldown timer, "ignore hits while dashing") → it cannot be
-  unit-tested there. Move it into the model and pass the actor's measurement in the senses.
 - **A buffered press vanishes without doing anything** → the entry consumed it before a check
   that said no: `When(p => p.ConsumeInteract() && p.Nearby == Lever)` eats the press when no
   lever is near. Consume last: `When(p => p.Nearby == Lever && p.ConsumeInteract())`. A guard
-  refuses after the consume, so a dash pressed during its cooldown is lost; keep that when a
-  `TransitionBlocked` listener says why, or test the cooldown in `When()` to let the press wait.
-- **`TransitionBlocked` fires every frame** → an entry's state has a guard that keeps refusing
-  while the condition stays true. Put that condition in the entry's `When()` instead.
-
-More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, refusals of
-`Add()`, `Remove()` and `To(id)` in `core-semantics.md` (all in `references/`).
+  refuses after the consume, so a dash pressed in its cooldown is lost (the next entry decides);
+  keep that when a listener says why, or test the cooldown in `When()` to let the press wait.
 
 ## References
 
@@ -493,7 +494,6 @@ More: node gotchas in `godot-layer.md`, a crashing test host in `testing.md`, re
 
 ## Version notes
 
-Last verified 2026-12-22 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
-runs the core v2 and stats suites, every C# block here and in the references, and the engine
-tests. A 3D test bench (two machines, abilities, weapons, stats) ran them under 124 xUnit and 42
-engine tests. Godot facts: end of `references/godot-layer.md`.
+Last verified 2026-12-25 on Godot 4.8-stable .NET, .NET SDK 10.0.405, xUnit 2.9.3: the test module
+runs the core and stats suites, every C# block here and in the references, and the engine tests;
+a 3D test bench ran them under 227 xUnit, 87 engine tests, 351 mutations, 14 h of bot play and 24 M explored steps. Godot facts: `references/godot-layer.md`.

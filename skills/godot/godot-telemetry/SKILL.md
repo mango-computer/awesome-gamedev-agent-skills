@@ -245,6 +245,8 @@ them. With fewer than `--min-sessions` (3) sessions a level gets no rate finding
   whole sessions (`telemetry/sample_rate`); the decision comes from the session id.
 - **A file grows to megabytes** → an event fires every frame. Aggregate it (count per window)
   or lower its detail; `max_session_bytes` stops the file and `session_end.dropped` says so.
+  Standard and verbose events stop at three quarters of it: the last quarter stays for core
+  events (errors, deaths, level and session ends).
 - **Hesitation is reported in cutscenes and menus** → set `Telemetry.expect_input = false`
   while no input is expected; pause menus are excluded already, and a held key, button or stick
   counts as play.

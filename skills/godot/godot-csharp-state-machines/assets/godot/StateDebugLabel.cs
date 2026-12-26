@@ -9,6 +9,7 @@ namespace Fsm;
 /// Shows a machine's active path, its stack depth and its last transitions while testing. It only
 /// listens to signals, so removing it changes nothing in the game.
 /// </summary>
+[GlobalClass]
 public partial class StateDebugLabel : Label
 {
     [Export] public StateMachineNode Machine { get; set; }

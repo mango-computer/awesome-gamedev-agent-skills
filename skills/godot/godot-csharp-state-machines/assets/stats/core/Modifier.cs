@@ -1,4 +1,6 @@
 // godot-csharp-state-machines stats v1. Engine-free: never add `using Godot` to this folder.
+using System.Collections.Generic;
+
 namespace GameStats;
 
 /// <summary>
@@ -37,6 +39,17 @@ public sealed record Modifier(
 
 /// <summary>A modifier in effect and the seconds it has left (0 for an untimed one).</summary>
 public readonly record struct ActiveModifier(Modifier Modifier, double Remaining);
+
+/// <summary>A modifier in a save: its data and the seconds it had left. A Decorate one comes back through the game's factory.</summary>
+public sealed record SavedModifier(
+    string Id, string Stat, ModifierKind Kind, float Value, double Seconds, string Source, string Label, double Remaining);
+
+/// <summary>
+/// A sheet at one moment, for a save file (it serializes to JSON as is): every stat's base, every
+/// pool's current value and the modifiers in effect, in the order they were applied to each stat.
+/// </summary>
+public sealed record SheetSnapshot(
+    IReadOnlyDictionary<string, float> Bases, IReadOnlyDictionary<string, float> Pools, IReadOnlyList<SavedModifier> Modifiers);
 
 /// <summary>Told about changes once per Flush(): stats, pools, modifiers added or removed.</summary>
 public interface IStatObserver

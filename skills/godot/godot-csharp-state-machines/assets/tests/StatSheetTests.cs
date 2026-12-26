@@ -34,6 +34,68 @@ public class StatSheetTests
         return stats;
     }
 
+    private static Modifier Cap() => Modifier.Decorate("carry", "speed", v => MathF.Min(v, 2.5f), source: "carry");
+
+    private static SheetSnapshot ThroughJson(SheetSnapshot snapshot) =>
+        System.Text.Json.JsonSerializer.Deserialize<SheetSnapshot>(System.Text.Json.JsonSerializer.Serialize(snapshot));
+
+    [Fact]
+    public void ASheetComesBackFromASaveWithItsTimesLeftAndItsDecorators()
+    {
+        StatSheet stats = Sheet();
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0, "pickup", "Boost"));
+        stats.Apply(Cap());
+        stats.Drain("stamina", 30f);
+        stats.SetBase("speed", 5f);
+        stats.Tick(3.0);
+        SheetSnapshot saved = ThroughJson(stats.Snapshot());
+
+        StatSheet loaded = Sheet();
+        Assert.Throws<InvalidOperationException>(() => loaded.Restore(saved));    // a decorator is a function
+        Assert.False(loaded.IsActive("boost"));                                    // checked first: nothing changed
+        loaded.Restore(saved, m => m.Id == "carry" ? Cap() : null);
+        Assert.Equal((2.5f, 70f, 7.0), (loaded["speed"], loaded.Current("stamina"), loaded.Remaining("boost")));
+        loaded.Remove("carry");
+        Assert.Equal(7.5f, loaded["speed"]);                                       // base 5, +50%
+        loaded.Tick(7.0);
+        Assert.False(loaded.IsActive("boost"));                                    // it ends on time, not 10 s later
+    }
+
+    [Fact]
+    public void ARestoreReplacesWhatWasThereAndIsReportedOnTheNextFlush()
+    {
+        StatSheet stats = Sheet();
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0));
+        stats.Tick(4.0);
+        stats.Drain("health", 2f);
+        SheetSnapshot saved = stats.Snapshot();
+
+        StatSheet loaded = Sheet();
+        loaded.Apply(new Modifier("slow", "speed", ModifierKind.More, -0.5f));     // what the new game had
+        loaded.Flush();
+        var recorder = new Recorder();
+        loaded.Observe(recorder);
+        loaded.Restore(saved);
+        Assert.Empty(recorder.Lines);
+        loaded.Flush();
+        Assert.Contains("removed slow removed", recorder.Lines);
+        Assert.Contains("added boost 10", recorder.Lines);                         // its full seconds: a bar's length
+        Assert.Contains("pool health 3/5", recorder.Lines);
+        Assert.Equal(6.0, loaded.Remaining("boost"), 6);
+    }
+
+    [Fact]
+    public void ASnapshotWithAStatTheSheetLacksIsRefusedBeforeAnythingChanges()
+    {
+        StatSheet stats = Sheet();
+        stats.AddPool("sanity", 100f);                                             // a feature the new sheet lacks
+        stats.Apply(new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, 10.0));
+        SheetSnapshot saved = stats.Snapshot();
+        StatSheet loaded = Sheet();
+        Assert.Throws<KeyNotFoundException>(() => loaded.Restore(saved));
+        Assert.False(loaded.IsActive("boost"));
+    }
+
     [Fact]
     public void TheValueIsBasePlusFlatsTimesThePercentsTimesEachMore()
     {
@@ -80,17 +142,20 @@ public class StatSheetTests
         stats.Observe(recorder);
         var boost = new Modifier("boost", "speed", ModifierKind.Percent, 0.5f, Seconds: 1.0, Source: "pickup");
         stats.Apply(boost);
+        stats.Flush();                                         // each Flush() ends a step, as in the game
         stats.Tick(0.6);
         stats.Apply(boost);                                    // picked up again: the time starts over
+        stats.Flush();
         Assert.Equal(1.0, stats.Remaining("boost"), 6);
         Assert.Single(stats.Active);
         stats.Tick(0.9);
+        stats.Flush();
         Assert.True(stats.IsActive("boost"));
         stats.Tick(0.2);
+        stats.Flush();
         Assert.False(stats.IsActive("boost"));
         Assert.Equal(4.5f, stats["speed"]);
-        stats.Flush();
-        Assert.Equal(new[] { "removed boost replaced", "removed boost expired", "added boost 1", "added boost 1" },
+        Assert.Equal(new[] { "added boost 1", "removed boost replaced", "added boost 1", "removed boost expired" },
             recorder.Lines.Where(l => !l.StartsWith("pool") && !l.StartsWith("stat")).ToArray());
     }
 
@@ -237,6 +302,150 @@ public class StatSheetTests
         Assert.Equal((2, 1.4), (stats.Metrics.Applied("boost"), Math.Round(stats.Metrics.Seconds("boost"), 6)));
         Assert.Equal((0f, 2), (stats.Metrics.Lowest("stamina"), stats.Metrics.Emptied("stamina")));
         Assert.Equal(5f, stats.Metrics.Lowest("health"));
+    }
+
+    // --- Flush() when listeners change the sheet, and other mistakes -----------------------------
+
+    private sealed class Reacting : IStatObserver
+    {
+        public Action<string, float> OnPool;
+
+        public void OnStatChanged(string stat, float value) { }
+
+        public void OnPoolChanged(string pool, float current, float max) => OnPool?.Invoke(pool, current);
+
+        public void OnModifierAdded(Modifier modifier, double seconds) { }
+
+        public void OnModifierRemoved(Modifier modifier, string reason) { }
+
+        public void OnStatRemoved(string id) { }
+    }
+
+    [Fact]
+    public void AListenerThatChangesTheSheetDuringFlushIsHeardOnTheNextFlush()
+    {
+        StatSheet stats = Sheet();
+        stats.Flush();
+        var reacting = new Reacting
+        {
+            OnPool = (pool, current) =>
+            {
+                if (pool != "stamina" || current > 0f)
+                    return;
+                stats.Apply(new Modifier("winded", "speed", ModifierKind.Percent, -0.5f, Seconds: 2.0));   // a rule on a signal
+                stats.Drain("health", 1f);
+            },
+        };
+        var other = new Recorder();
+        stats.Observe(reacting);
+        stats.Observe(other);
+        stats.Drain("stamina", 100f);
+        stats.Flush();                                         // no "collection was modified", nothing lost
+        Assert.Equal(new[] { "pool stamina 0/100" }, other.Lines);
+        other.Lines.Clear();
+        stats.Flush();
+        Assert.Equal(new[] { "added winded 2", "stat speed 2.25", "pool health 4/5" }, other.Lines);
+    }
+
+    [Fact]
+    public void AModifierAddedAndTakenAwayInOneStepIsNotReported()
+    {
+        StatSheet stats = Sheet();
+        stats.Flush();
+        var recorder = new Recorder();
+        stats.Observe(recorder);
+        stats.Apply(new Modifier("blink", "speed", ModifierKind.Flat, 1f, Seconds: 0.01));
+        stats.Tick(0.02);                                      // expires in the step it came
+        stats.Apply(new Modifier("twice", "speed", ModifierKind.Flat, 1f));
+        stats.Apply(new Modifier("twice", "speed", ModifierKind.Flat, 2f));   // replaced before anyone heard of it
+        stats.Flush();
+        Assert.Equal(new[] { "added twice 0", "stat speed 6.5" }, recorder.Lines);
+    }
+
+    [Fact]
+    public void AThrowingListenerDoesNotSilenceTheOthers()
+    {
+        StatSheet stats = Sheet();
+        stats.Flush();
+        var loud = new Reacting { OnPool = (_, _) => throw new InvalidOperationException("hud") };
+        var quiet = new Recorder();
+        stats.Observe(loud);
+        stats.Observe(quiet);
+        stats.Drain("stamina", 10f);
+        Assert.Equal("hud", Assert.Throws<InvalidOperationException>(stats.Flush).Message);
+        Assert.Equal(new[] { "pool stamina 90/100" }, quiet.Lines);
+        stats.Unobserve(loud);
+        stats.Flush();
+        Assert.Single(quiet.Lines);                            // reported once, not again
+    }
+
+    [Fact]
+    public void TheMaxOfALivePoolCannotBeUnregisteredAlone()
+    {
+        StatSheet stats = Sheet();
+        var error = Assert.Throws<InvalidOperationException>(() => stats.Unregister("health_max"));
+        Assert.Contains("\"health_max\" is the max of the pool \"health\"", error.Message);
+        Assert.Equal(5f, stats.Max("health"));
+    }
+
+    [Fact]
+    public void AmountsThatAreNotFiniteNumbersAreRefused()
+    {
+        StatSheet stats = Sheet();
+        Assert.Throws<ArgumentOutOfRangeException>(() => stats.Drain("health", float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => stats.Restore("health", float.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => stats.Spend("stamina", float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => stats.SetBase("speed", float.NaN));
+        Assert.Throws<ArgumentException>(() => stats.Apply(new Modifier("bad", "speed", ModifierKind.Flat, float.NaN)));
+        Assert.Equal((5f, 4.5f), (stats.Current("health"), stats["speed"]));
+    }
+
+    [Fact]
+    public void ADecoratorThatThrowsStillLeavesItsChangeReported()
+    {
+        StatSheet stats = Sheet();
+        stats.Flush();
+        var recorder = new Recorder();
+        stats.Observe(recorder);
+        Assert.Throws<InvalidOperationException>(() =>
+            stats.Apply(Modifier.Decorate("broken", "speed", _ => throw new InvalidOperationException("bug"))));
+        stats.Flush();
+        Assert.Contains("added broken 0", recorder.Lines);
+        Assert.True(stats.IsActive("broken"));
+    }
+
+    private sealed class Hook : StatFeature<Model>
+    {
+        private readonly string _id;
+        private readonly Action _tick;
+
+        public Hook(string id, Action tick)
+        {
+            _id = id;
+            _tick = tick;
+        }
+
+        public override string Id => _id;
+
+        public override void Install(StatSheet stats) { }
+
+        public override void Tick(Model model, StatSheet stats, double dt) => _tick();
+    }
+
+    [Fact]
+    public void AFeatureThatRemovesItselfDuringTickDoesNotSkipTheNextOne()
+    {
+        var features = new StatFeatures<Model>(Sheet(), new Model());
+        var ran = new List<string>();
+        features.Add(new Hook("once", () =>
+        {
+            ran.Add("once");
+            features.Remove("once");                           // a one-shot rule
+        }));
+        features.Add(new Hook("every", () => ran.Add("every")));
+        features.Tick(0.1);
+        features.Tick(0.1);
+        Assert.Equal(new[] { "once", "every", "every" }, ran);
     }
 
     private sealed class Quiet : IStatObserver

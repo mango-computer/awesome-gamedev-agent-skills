@@ -163,6 +163,18 @@ assertion.
 - **A frozen kinematic `RigidBody3D` reports no contacts** with static or kinematic bodies,
   even with `max_contacts_reported > 0`. Enable
   `physics/jolt_physics_3d/simulation/generate_all_kinematic_contacts` if gameplay needs them.
+- **A frozen `RigidBody3D` let go right after it moved flies off** (a crate dropped on the tick
+  after it jumped to a carry point left at about 200 m/s, through the walls) → while frozen in
+  kinematic mode the solver gives it the speed of each move, a reparent included, and
+  `freeze = false` keeps it. Set `linear_velocity` and `angular_velocity` to zero after
+  unfreezing, then give it the speed you mean (a throw).
+- **Teleporting a kinematic body drags or launches what touches it** (a crate touching the
+  player when it respawned 10 m away flew off at about 500 m/s) → to the physics, a new position
+  is a move at that speed (600 m/s for 10 m in one step). Clear the body's `collision_layer` and
+  `collision_mask` for the step of the jump and put them back on the next.
+- **A `CharacterBody3D` running on a light `RigidBody3D` surfs** (19 m/s for a 7.7 m/s run): it
+  drags the body under it and takes that body's speed as a moving platform, which drags it
+  faster. Leave such bodies' layers out of the character's `platform_floor_layers`.
 - **Shape `margin` shrinks the shape instead of padding it**, so sizes stay true but shape
   queries can return odd normals on small shapes; the effective margin comes from
   `physics/jolt_physics_3d/collisions/collision_margin_fraction`.
@@ -207,6 +219,9 @@ reference).
 - 4.7 flipped how Jolt reads `WorldBoundaryShape3D` `plane.d` and added
   `one_way_collision_direction` on 2D collision shapes.
 - The `physics/jolt_physics_3d/*` settings named above exist in 4.8.
+- The notes on a frozen body let go, a teleported kinematic body and a character on a light body
+  were measured on 4.8-stable .NET with Jolt (2026-12-25), each with an engine test that fails
+  without the fix.
 
 Sources: [Godot 4.6 release](https://godotengine.org/releases/4.6),
 [Upgrading from 4.6 to 4.7](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.7.html),

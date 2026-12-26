@@ -2,8 +2,8 @@
 
 Contents: the patterns and why · where each line goes · patterns left out · adding a state ·
 adding an ability while the game runs · two machines on one model · splitting a god state · a
-family of similar states · ids and versioning · file layout and naming · when this core is too
-much
+family of similar states · movement and interaction as data · tuning as Resources · ids and
+versioning · file layout and naming · when this core is too much
 
 ## The patterns and why
 
@@ -50,11 +50,15 @@ belongs on the left.
 ## Adding a state
 
 1. Write the failing test: which event or condition leads in, what the state does, how it leaves.
-2. Add `XxxState.cs` in the actor's `logic/` folder with its `Entries()`; touch no other state.
+2. Add `XxxState.cs` in the actor's `logic/` folder with its `Entries()`: how it is entered, and
+   in `Exits()` every state its own `To()` or `Push()` leads to. Touch no other state.
 3. Add one `Add(XxxIds.Xxx, new XxxState())` line in the composition, and the id constant.
-4. Run `dotnet test tests/Unit`; `Start()` fails fast if an entry names a state that is not there.
-5. If its entry competes with others from the same source, choose its `Priority()`: the more
-   specific condition goes higher, so it holds while true.
+4. Run `dotnet test tests/Unit`; `Start()` fails fast if an entry or an exit names a state that is
+   not there, and a strict machine refuses an exit nobody declared (`undeclared`).
+5. If its entry can hold at the same time as another from the same states, give it its own
+   `Priority()`: the more specific condition, or the action that should win when two buttons land
+   in one tick, goes higher. The composition test (`Describe().Ties` empty, `testing.md`) fails
+   on a shared number.
 6. If listeners key on ids (animation names, HUD), name the clip or entry after the new id.
 
 ## Adding an ability while the game runs
@@ -64,6 +68,8 @@ row per ability (id, parent, a factory for a new state) and adds or removes it b
 a pickup's callback calls `Unlock()`, a level without dashing or a lost power-up calls `Forget()`.
 Nothing else changes: the state's entries come with it and leave with it, its exits go to states
 that always exist, and removing it mid-use leaves it for the initial state, running its `Exit()`.
+A guard the composer sets on it (`Guard("dash", ...)`, a level without dashing) is kept by id, so
+it can be set before the ability is unlocked and still holds after `Forget()` and `Unlock()`.
 Save the unlocked abilities in the model or the save file and inject them again when loading.
 
 ## Two machines on one model
@@ -75,6 +81,12 @@ through the model's data, never by naming each other's states: states that use t
 increment a counter in `Enter()` and decrement it in `Exit()`, and the shot's guard reads
 `HandsFree` (reason `hands_busy`). Tick the body first so the arms see this step's hands. Each
 machine gets its own `StateMachineNode`, so animation and debug views follow both.
+
+Give the second machine a narrow contract: `StateMachine<IArmsModel>` over the same model object,
+where `IArmsModel` lists what the arms need (weapons, ammo, the trigger, the hands, the tuning).
+`TContext` may be an interface, so the compiler stops an arms state from reaching movement or
+health, and the contract says at a glance what the arms depend on. A composition test checks
+that every arms state runs on the contract and that the contract holds nothing of the body.
 
 ## Splitting a god state
 
@@ -111,6 +123,13 @@ public sealed class SwingState : State<PlayerModel>
         _next = next;
     }
 
+    protected override void Entries(StateEntries<PlayerModel> enter)
+    {
+        enter.Exits(PlayerIds.Move);
+        if (_next != null)
+            enter.Exits(_next);                  // each member declares its own next one
+    }
+
     public override void Enter(in TransitionRecord t)
     {
         _queued = false;
@@ -119,12 +138,12 @@ public sealed class SwingState : State<PlayerModel>
 
     public override Next Tick(double dt)
     {
-        if (TimeInState >= _timing.Active)
+        if (Lasted(_timing.Active))
         {
             Ctx.SetAttackHitbox(false);
             _queued |= _next != null && Ctx.ConsumeAttack();
         }
-        if (TimeInState < _timing.Total)
+        if (!Lasted(_timing.Total))
             return Stay;
         return _queued ? To(_next) : To(PlayerIds.Move);
     }
@@ -158,6 +177,76 @@ public static class ComboComposition
 - Tuning lives in the data (`SwingTiming`); a state that tests its own id to behave differently
   has lost the point of the family.
 
+## Movement and interaction as data
+
+Two places tend to grow a chain of flags that every new feature edits: how the core composes the
+velocity, and what the body says is in reach.
+
+- **Movement modes.** Each state that moves the body its own way declares a mode (an `IMoves`
+  interface with a record: gravity scale, fastest fall, momentum or the step's wish, level), and
+  the core composes the velocity from the innermost active state that has one, walking up from
+  the leaf with `Get<T>(Current)` and `Parent`. Air, a glide and a dash are modes; a wall run, a
+  ladder or a mount is a new state with its mode, and the core does not change. A mode read from
+  the active path is also right after a load and under a pushed state, with no code for either.
+- **What is in reach** is a kind from an open list (string constants) and a place, not an enum:
+  `Nearby("lever", position)`. A world object says its kind; a new one (a button, a ladder) is a
+  constant and a state whose entry tests it, with no enum to edit and no `switch` to extend.
+- Test both with a state the game does not have (a hover, a button) added in the test: it must
+  work through the same data, with no edit to the core.
+
+## Tuning as Resources
+
+The numbers live twice, on purpose: a plain class in `logic/` that the states read and the unit
+tests use, and a `[GlobalClass]` Resource that the Inspector edits, one `.tres` per variant
+(`godot-resources` covers Resources themselves). The resource takes its defaults from the logic:
+
+```csharp
+// logic/HeroTuning.cs: no Godot. The numbers the unit tests check.
+public sealed class HeroTuning
+{
+    public int MaxHealth { get; init; } = 5;
+    public float WalkSpeed { get; init; } = 4.5f;
+    public double DashTime { get; init; } = 0.2;
+}
+```
+
+```csharp
+// data/HeroTuningData.cs: the same numbers for the Inspector, by group and with units.
+using Godot;
+
+[GlobalClass]
+public partial class HeroTuningData : Resource
+{
+    private static readonly HeroTuning Defaults = new();
+
+    [ExportGroup("Health")]
+    [Export(PropertyHint.Range, "1,20,1,or_greater")] public int MaxHealth { get; set; } = Defaults.MaxHealth;
+
+    [ExportGroup("Movement")]
+    [Export(PropertyHint.Range, "0,15,0.1,or_greater,suffix:m/s")] public float WalkSpeed { get; set; } = Defaults.WalkSpeed;
+    [Export(PropertyHint.Range, "0,1,0.01,or_greater,suffix:s")] public double DashTime { get; set; } = Defaults.DashTime;
+
+    public HeroTuning ToTuning() => new() { MaxHealth = MaxHealth, WalkSpeed = WalkSpeed, DashTime = DashTime };
+}
+```
+
+- A `.tres` stores only what it changes, the Inspector marks those values with its revert arrow,
+  and the numbers the unit tests check are the ones that ship.
+- The actor exports `HeroTuningData Tuning` and builds its core with `Tuning.ToTuning()` in
+  `_Ready()`. Every node that uses a resource shares it: never write to it while the game runs. A
+  variant is another `.tres`, and a change for one actor goes in a copy (`Duplicate()`).
+- Two engine tests keep the pair honest: every property of the logic's class has an `[Export]` of
+  the same name, and a different value in every export (a sentinel) reaches the field of the same
+  name after `ToTuning()`. A missing line gives the default, so a test with default values passes.
+  A third test loads every `.tres` the game ships and checks its class: with a stale build or a
+  renamed class, Godot loads a plain `Resource` and the values are lost without an error.
+- What a range cannot express (one value above another, a list with duplicates, a NaN from a
+  hand-edited file) goes in a `Problems()` method of the logic's class; the actor reports it with
+  `GD.PushError` when it loads the tuning.
+- A difficulty is a resource that holds the player's and the enemies' tunings. The level exports
+  it and hands it, in `_EnterTree()` (which runs before the children's `_Ready()`), to the actors
+  that bring no tuning of their own; one that does (a boss) keeps it.
+
 ## Ids and versioning
 
 Ids are public: listeners compare them, telemetry stores them, save files may hold a snapshot.
@@ -177,6 +266,7 @@ res://fsm/core/              the core (copied, no Godot)
 res://fsm/godot/             StateMachineNode, StateDebugLabel, FsmTelemetry
 res://actors/player/         Player.cs (the coupling), player.tscn
 res://actors/player/logic/   PlayerIO.cs, PlayerIds.cs, PlayerModel.cs, PlayerCore.cs (composition), MoveState.cs, ...
+res://data/                  PlayerTuningData.cs and its .tres files (tuning as Resources)
 tests/Unit/                  Fsm.Unit.csproj, FsmCoreTests.cs, PlayerSim.cs, PlayerCoreTests.cs
 tests/                       GodotTestRunner.cs, StateMachineNodeTests.cs, SignalLog.cs
 ```

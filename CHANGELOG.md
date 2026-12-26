@@ -27,16 +27,92 @@ and releases use [semantic versioning](https://semver.org/).
   machine: a `StatSheet` of stats and pools by id (speed, gravity, health, stamina...), modifiers
   (flat, percent, multiplier, and `Decorate`, a function that wraps the value) that states own
   from `Enter()` to `Exit()` or that last a few seconds (pickups), optional features injected by
-  id (sanity with panic), metrics, a `StatsNode` that emits signals once per step and a
-  `StatsTelemetry` bridge (`fsm_modifier`, `fsm_stats`). A 3D test bench (a player with two
+  id (sanity with panic), metrics, and a `StatsTelemetry` bridge (`fsm_modifier`, `fsm_stats`).
+  The machine's node is the hub: with the module, a partial part of `StateMachineNode` emits the
+  stats signals once per step beside `StateChanged`, and world objects are triggers that
+  `Send()` events to it (a pickup is used up only if a state handled it; a root "alive" state
+  takes them and a dead actor picks nothing up). A 3D test bench (a player with two
   machines, abilities, weapons and stats; an enemy put to sleep by injecting a state) shaped it: hits
   recorded by physics callbacks are handed to the next step, one-off orders given between steps
   wait until a step hands them out, a family of states is one class under several ids, a state
   that arrives pushed or not leaves the matching way, and a buffered press is consumed only when
-  its transition will be tried.
+  its transition will be tried. A review for production made the core hold together when a state
+  or a listener throws: the step finishes (the remaining hooks, the stack, the listeners, the
+  queue) and then the first exception is thrown again. It also fixed these cases:
+  - Restarting a pushed state keeps its push.
+  - Removing a state with pushes above and below it ends every one of those pushes.
+  - A listener that retries every refusal is cut after a bounded number of queued requests,
+    instead of freezing the game.
+
+  The graph is now declared and checked:
+  - Each state lists in `Exits()` where its own `To()` or `Push()` leads. `Start()` checks the ids,
+    `Remove()` keeps their targets, and `ToMermaid()` draws them. A strict machine (the default)
+    refuses an exit that neither side declares, so "from a only to b" holds.
+  - `Describe()` returns the composition as data: entries in evaluation order, exits and guards.
+    A composition test per actor asserts that no two entries tie on priority from the same
+    states, that every state is reachable, and that no guard names an unknown id.
+  - Exits carry an optional cause.
+  - `Done` from the initial state is refused instead of silent.
+  - Removing a state that a push brought in pops back to what it interrupted.
+  - The composer's guards are kept by id.
+
+  The stats sheet's `Flush()` lets listeners change the sheet; their changes are reported on the
+  next flush. It does not report a modifier that came and went within one step, and one listener
+  that throws does not silence the others. Telemetry summaries count since the previous row, so a
+  moved node writes rows that add up.
+
+  The machine's node publishes once per tick, after the body moved. The actor holds its tick with
+  `Hold()`, and the transitions and stats come out together after `MoveAndSlide()`: a listener
+  sees the body where it ended up, and its `Send()` is an ordinary send.
+  - Each C# listener runs on its own, so one that throws is reported and the others still hear.
+  - Telemetry rows name their actor and count refusals by reason.
+
+  `machine.Handle<T>("alive", ...)` attaches an event handler to a state from the composition, so a
+  new world trigger is one line there and no state's code changes.
+
+  `FsmMonitors` puts a machine's transitions, refusals, loops and stack depth in the debugger's
+  Monitors tab. The nodes are `[GlobalClass]`. The docs show how to read mouse-bound presses in
+  `_UnhandledInput`, so a click on the HUD neither fires nor attacks.
+
+  Tuning can live in `[GlobalClass]` Resources whose defaults come from the engine-free class, so a
+  `.tres` stores only what it changes; engine tests check that every number is exported and
+  reaches its field. The HUD's bars are Godot's own (`ProgressBar`, `TextureProgressBar`), and a
+  power's bar reads the time left from the sheet instead of counting its own.
+
+  `Lasted(seconds)` ends a state's timer on the step its time is up (summed steps round down, so
+  `TimeInState >= 0.2` waited a step more), and the docs cover big steps and an entry that would
+  swallow a press for a state that is already active.
+
+  Saves in the middle of an action: `Snapshot()` keeps the clock, every state's time, the pushes
+  and the fields of `IPersistentState` states, and `Start(snapshot)` puts a stopped machine back
+  there without calling `Enter()`, so nothing is spent twice; `StateMachineNode.Run(machine,
+  snapshot)` lets listeners hear the restored states. `StatSheet.Snapshot()` and `Restore()` bring
+  back bases, pools and modifiers with their time left (a function decorator through a factory).
+  All of it serializes with `System.Text.Json`. `Received` reports every event that reaches a
+  machine from outside a step, so a recorder can write down what enters an actor's logic and a
+  replay can play a crash again in a unit test.
+
+  The docs give a suspension policy for a state pushed on top (a mount: each state gives back what
+  it holds and takes it again on resume), a test that pushes an empty state over every state, and
+  freezing an actor with Godot's `ProcessMode` (dropping the hits it reports while frozen).
+  Movement modes declared by states and an open list of interaction kinds keep new ways of moving
+  and new things to use out of the core.
+  For more than one player, each actor reads its own input source, names its machines and
+  registers itself, instead of reading the global `Input` and being "the first node of a group".
+  A seeded bot played the test bench for hours with an oracle checking the machines against the
+  engine on every tick. It found six faults the tests missed and led to two rules: a refused
+  `Restart()` keeps a timed state a step past its time, and a replay starts its machines before
+  the first step's events. `testing.md` lists the checks that paid off.
+  Exploring every pair of actions in every situation on the simulated body (with saving and
+  continuing on each branch) found two more, and one changed the core: a refused entry (a guard,
+  an undeclared exit) is reported and the next true entry gets its turn, where it used to end the
+  step's decision (a dash refused for stamina kept a tired player running). A loaded machine is
+  started before a state is removed from it, so its snapshot never names a state that is gone.
 - `godot-csharp-headless-testing`: Godot C# tests that run headless and in CI. A bundled
   C# runner exits 1 on a failed check, a thrown exception or a hung await, and xUnit covers
-  engine-free logic with `dotnet test`.
+  engine-free logic with `dotnet test`. The runner collects and finalizes the
+  Godot objects the tests made from C# before it quits, so a passing run no longer aborts at
+  exit.
 - `godot-android-performance`: a repeatable process for a Godot game that is slow, freezes
   or closes itself on Android devices. It measures on the device, classifies the failure,
   isolates it one test at a time and verifies the fix. It includes an on-device `PERF` log
@@ -91,6 +167,14 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `godot-physics` gotchas, measured on Godot 4.8 with Jolt: a frozen `RigidBody3D` let go right
+  after it moved keeps the speed of that move (a crate flew through the walls at about 200 m/s),
+  teleporting a kinematic body drags or launches what touches it (500 m/s), and a
+  `CharacterBody3D` running on a light body takes it as a moving platform (19 m/s).
+- `godot-dev-cycle`'s gate runs the C# engine tests in game time (`--fixed-fps 60`). In the FSM
+  Lab, 47 engine tests went from 89 s to 3 s.
+- `godot-telemetry` keeps the last quarter of `max_session_bytes` for core events, in GDScript and
+  C#, so verbose rows can no longer crowd out errors, deaths or the end of a level.
 - **Every Godot skill now has a tested C# version** in its `references/csharp.md`, with C#
   twins of the copy-ready templates, and the checkers that read scripts also read `.cs` files.
 - `procedural-gen` covers block (voxel) worlds in Godot: chunk data, face-culled meshes that

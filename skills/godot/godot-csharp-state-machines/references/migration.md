@@ -22,7 +22,7 @@ boss · from godot-state-machines node states · from a hand-made generic core
 | `enum State { Normal, Attack, Dash, Hurt, Dead }` and a `switch` in `_PhysicsProcess` | one class per state, injected with `Add(id, state)`; `Tick()` returns the next |
 | `StartAttack()`, `StartDash()` called before setting the state | `Enter()` |
 | cleanup in `SetState()` (`if (CurrentState == State.Dash) restore the mask`) and in hit handlers (`AttackHitbox.Active = false`) | `Exit()`, which runs on every way out |
-| `_stateTime` reset by hand | `TimeInState` |
+| `_stateTime` reset by hand | `TimeInState`, compared with `Lasted(seconds)` |
 | `CurrentState = State.X` written from helpers all over the class | the entry of `XState` (`From(...).When(...)`), or `return To(Ids.X)` from one place |
 | a stun handled in the base class before the AI runs, its timers frozen meanwhile | StunnedState's entry with `.Push()`: the AI state is suspended with its time frozen, then resumed |
 | `if (DialogueManager.Instance.IsBusy()) return;` inside a state | a sense the actor fills (`DialogueBusy`), read from the model in an entry, a guard or the state |
@@ -95,23 +95,29 @@ public sealed class FightState : State<BossModel>
 
 public sealed class ChaseState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Windup);
+
     public override Next Tick(double dt)
     {
         Ctx.ChasePlayer();
         double delay = Ctx.Enraged ? 0.9 : 1.5;
-        return TimeInState >= delay && Ctx.PlayerNear ? To(BossIds.Windup) : Stay;
+        return Lasted(delay) && Ctx.PlayerNear ? To(BossIds.Windup) : Stay;
     }
 }
 
 public sealed class WindupState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Charge);
+
     public override void Enter(in TransitionRecord t) => Ctx.Halt();
 
-    public override Next Tick(double dt) => TimeInState >= 0.6 ? To(BossIds.Charge) : Stay;
+    public override Next Tick(double dt) => Lasted(0.6) ? To(BossIds.Charge) : Stay;
 }
 
 public sealed class ChargeState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Recover);
+
     public override void Enter(in TransitionRecord t) => Ctx.BeginCharge();
 
     public override void Suspend() => Ctx.Halt();          // stunned mid-charge: stop, keep the timer
@@ -119,15 +125,17 @@ public sealed class ChargeState : State<BossModel>
     public override Next Tick(double dt)
     {
         Ctx.ChargeStep();
-        return TimeInState >= 1.2 ? To(BossIds.Recover) : Stay;
+        return Lasted(1.2) ? To(BossIds.Recover) : Stay;
     }
 }
 
 public sealed class RecoverState : State<BossModel>
 {
+    protected override void Entries(StateEntries<BossModel> enter) => enter.Exits(BossIds.Chase);
+
     public override void Enter(in TransitionRecord t) => Ctx.Halt();
 
-    public override Next Tick(double dt) => TimeInState >= 0.6 ? To(BossIds.Chase) : Stay;
+    public override Next Tick(double dt) => Lasted(0.6) ? To(BossIds.Chase) : Stay;
 }
 
 /// <summary>Pushed by a stagger (resume the interrupted state) or entered from a crash (chase again).</summary>
@@ -139,6 +147,7 @@ public sealed class StunnedState : State<BossModel>
     {
         enter.From(BossIds.Charge).On<Crashed>().Priority(10);   // the charge is over: nothing to resume
         enter.From(BossIds.Fight).On<Staggered>().Push();
+        enter.Exits(BossIds.Chase);
     }
 
     public override void Enter(in TransitionRecord t)
@@ -149,7 +158,7 @@ public sealed class StunnedState : State<BossModel>
 
     public override Next Tick(double dt)
     {
-        if (TimeInState < 0.5)
+        if (!Lasted(0.5))
             return Stay;
         return _pushed ? Pop() : To(BossIds.Chase);
     }

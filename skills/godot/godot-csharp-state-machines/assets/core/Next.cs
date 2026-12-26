@@ -22,20 +22,25 @@ public enum NextKind : byte
 
 /// <summary>
 /// A transition request returned by a state. A struct, so returning one never allocates.
-/// States build it with Stay, Pass, Done, To(id), Restart(), Push(id) and Pop().
+/// States build it with Stay, Pass, Done, To(id), Restart(), Push(id) and Pop(), each with an
+/// optional cause for the transition record ("dash_over" instead of "tick").
 /// </summary>
 public readonly struct Next
 {
-    internal Next(NextKind kind, string target)
+    internal Next(NextKind kind, string target, string cause = null)
     {
         Kind = kind;
         Target = target;
+        Cause = cause;
     }
 
     public NextKind Kind { get; }
 
     /// <summary>The state id for To and Push; null otherwise.</summary>
     public string Target { get; }
+
+    /// <summary>Why: written in the record instead of "tick" or the event id. Null for the default.</summary>
+    public string Cause { get; }
 
     public static Next Stay => default;
 

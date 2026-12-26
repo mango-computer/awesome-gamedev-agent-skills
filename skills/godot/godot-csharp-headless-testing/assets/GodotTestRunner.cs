@@ -84,6 +84,12 @@ public partial class GodotTestRunner : SceneTree
         }
         finally
         {
+            // The tests made Godot objects from C# (timers, shapes, input events): let .NET finalize
+            // them now, while the engine runs, not during its shutdown, where it aborts the process.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            await ToSignal(this, SceneTree.SignalName.ProcessFrame);
             // Without this a thrown exception leaves the process running until the CI timeout.
             Quit(exitCode);
         }

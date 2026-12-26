@@ -235,10 +235,12 @@ func test_size_cap_drops_but_ends_cleanly(t) -> void:
 	var old := restart({"max_session_bytes": 1500})
 	for i in 40:
 		Telemetry.track("spam", {"i": i})
+	Telemetry.death("spikes")  # core: the last quarter is kept for it
 	Telemetry.end_session("test")
 	var events := read_events()
 	t.equal("session_end", events[-1].event, "session_end passes the cap")
 	t.check(int(events[-1].data.dropped) > 0, "dropped lines counted")
+	t.check(events.any(func(e): return e.event == "death"), "a death after the spam is kept")
 	restore(old)
 
 

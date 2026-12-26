@@ -249,7 +249,10 @@ func end_session(reason := "quit") -> void:
 func track(event_name: String, data := {}, event_detail := Detail.STANDARD) -> bool:
 	if not _recording or event_detail > detail:
 		return false
-	if _bytes >= max_session_bytes and event_name != "session_end":
+	# Standard and verbose events stop at three quarters of the cap: the last quarter is kept for
+	# core events (errors, deaths, the ends of levels and of the session), so noise never hides them.
+	var cap := max_session_bytes if event_detail == Detail.CORE else max_session_bytes - max_session_bytes / 4
+	if _bytes >= cap and event_name != "session_end":
 		_dropped += 1
 		return false
 	var line := JSON.stringify({

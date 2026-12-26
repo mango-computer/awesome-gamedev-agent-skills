@@ -47,6 +47,14 @@ public interface IStateMachine
 
     void Start();
 
+    /// <summary>Starts at a snapshot (a loaded save) instead of the initial chain; see StateMachine.Start(snapshot).</summary>
+    void Start(MachineSnapshot snapshot);
+
+    /// <summary>Every event from outside a step, once delivered: the event, the trigger name (null for Send()) and the result.</summary>
+    Action<object, string, SendResult> Received { get; set; }
+
+    bool HasTrigger(string name);
+
     void Stop();
 
     void Tick(double dt);
@@ -62,6 +70,9 @@ public interface IStateMachine
     void Unobserve(ITransitionObserver observer);
 
     MachineSnapshot Snapshot();
+
+    /// <summary>States, entries in evaluation order, exits, guards and the composition checks.</summary>
+    MachineDescription Describe();
 
     string ToMermaid();
 }

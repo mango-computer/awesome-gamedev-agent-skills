@@ -302,7 +302,10 @@ public partial class Telemetry : Node
     {
         if (!IsRecording || detail > DetailLevel)
             return false;
-        if (_bytes >= MaxSessionBytes && eventName != "session_end")
+        // Standard and verbose events stop at three quarters of the cap: the last quarter is kept for
+        // core events (errors, deaths, the ends of levels and of the session), so noise never hides them.
+        long cap = detail == Detail.Core ? MaxSessionBytes : MaxSessionBytes - MaxSessionBytes / 4;
+        if (_bytes >= cap && eventName != "session_end")
         {
             _dropped++;
             return false;

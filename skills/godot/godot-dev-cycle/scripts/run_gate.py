@@ -8,7 +8,7 @@ Runs the checks every iteration must pass, in order, and stops at the first fail
   import    godot --headless --import (class_name cache, imported assets)
   compile   godot-gdscript's check_scripts_compile.gd, when the project has .gd files
   gd-tests  res://tests/test_runner.gd, when it exists
-  cs-tests  res://tests/GodotTestRunner.cs, when it exists
+  cs-tests  res://tests/GodotTestRunner.cs, when it exists, in game time (--fixed-fps 60)
   unit      dotnet test, for each xUnit project (a .csproj that references Microsoft.NET.Test.Sdk)
   smoke     the main scene (or --scene) for --frames frames, with the log scanned for errors
 
@@ -180,7 +180,11 @@ def execute(root: Path, args, godot: str | None) -> list[Stage]:
             command = [godot, "--headless", "--path", str(root), "--script", what]
             code, log = run(command, root, args.timeout)
         elif name in ("gd-tests", "cs-tests"):
-            command = [godot, "--headless", "--path", str(root), "--script", what]
+            # The C# runner waits in game time (frames, and timers for its time limit), so it need
+            # not wait for the clock: 47 engine tests went from 89 s to 3 s. The GDScript runner
+            # times out on the wall clock, so it keeps real time.
+            clock = ["--fixed-fps", "60"] if name == "cs-tests" else []
+            command = [godot, "--headless", "--path", str(root), *clock, "--script", what]
             code, log = run(command, root, args.timeout)
             if code == 0 and not re.search(r"Results: [1-9]\d* passed, 0 failed", log):
                 code = 1

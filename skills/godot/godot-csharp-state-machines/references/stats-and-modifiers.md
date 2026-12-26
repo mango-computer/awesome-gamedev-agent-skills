@@ -1,11 +1,12 @@
 # Stats and modifiers beside the machine
 
 Contents: why a separate module · the value of a stat · what owns a modifier · a runner with
-stats · testing the stats · signals and the HUD · telemetry · C# and decorators · gotchas
+stats · testing the stats · the machine as the hub · objects as triggers · bars that listen ·
+saving the sheet · telemetry · C# and decorators · gotchas
 
 `assets/stats/` is an optional module that sits next to the machine, not inside it: copy
 `assets/stats/core/*.cs` to `res://stats/core/` (no Godot, `namespace GameStats`) and
-`assets/stats/godot/StatsNode.cs` (plus `StatsTelemetry.cs` with `godot-telemetry`) to
+`assets/stats/godot/StateMachineNode.Stats.cs` (plus `StatsTelemetry.cs` with `godot-telemetry`) to
 `res://stats/godot/`. `assets/tests/StatSheetTests.cs` is its xUnit suite. Its formula follows the
 `rpg` skill (base plus a modifier stack, removed by source), which owns the numbers.
 
@@ -21,7 +22,8 @@ module without touching the machine, and a machine without stats needs none of i
 | `Modifier` | id, stat, kind, value, seconds (0 = until removed), source, HUD label |
 | `StatFeature<TContext>` | an optional part injected by id: its stats, a rule per step, its modifiers (`StatFeatures.Add/Remove`) |
 | `StatMetrics` | times applied and seconds in effect per modifier, lowest value and times emptied per pool |
-| `StatsNode` | re-emits the changes as signals; `StatsTelemetry` writes them to `godot-telemetry` |
+| `StateMachineNode.Stats.cs` | a partial part of the machine's node: re-emits the sheet's changes as its signals |
+| `StatsTelemetry` | writes the changes to `godot-telemetry` from under the machine's node |
 
 ## The value of a stat
 
@@ -206,7 +208,7 @@ public sealed class RunnerCore
             Model.Rest(dt);
         Model.Features.Tick(dt);
         Brain.Tick(dt);
-        Model.Stats.Flush();                         // StatsNode emits its signals here, once
+        Model.Stats.Flush();                         // the machine's node emits its stats signals here, once
         return Model.Stats[RunnerStats.Speed];
     }
 }
@@ -291,10 +293,13 @@ public class RunnerTests
 removal by source, pools, one report per flush, `Unregister`, features, metrics and no allocation
 per step.
 
-## Signals and the HUD
+## The machine as the hub
 
-Add a `StatsNode` child to the actor and call `GetNode<StatsNode>("Stats").Run(core.Model.Stats)` in
-`_Ready()`. Every `Flush()` (once per `Step()`) emits, in this order:
+Listeners and triggers talk to one node: the actor's `StateMachineNode`. Copying
+`StateMachineNode.Stats.cs` adds the stats signals to it (a partial class; the node's own file has
+two extension points for it), and the actor calls `machine.RunStats(core.Model.Stats)` in
+`_Ready()` next to `machine.Run(core.Brain)`. Every `Flush()` (once per `Step()`) emits, in order
+(held with the transitions until the actor's tick ends, `godot-layer.md`):
 
 | Signal | Payload | When |
 |---|---|---|
@@ -304,15 +309,139 @@ Add a `StatsNode` child to the actor and call `GetNode<StatsNode>("Stats").Run(c
 | `StatChanged(stat, value)` | id, value | a stat's value changed |
 | `PoolChanged(pool, current, max)` | id, values | a pool or its max changed |
 
-A HUD connects with `Connect()`, keeps a countdown from `seconds`, shows modifiers that have a
-`Label` (boosts, panic; the states' own have none) and reads the label with
-`Sheet.TryGet(id, out ActiveModifier a)`. Values present before it connected come from the sheet
-(`Sheet.Pools`, `Sheet.Current(pool)`). C# listeners that need the whole `Modifier` use the node's
-`Added` and `Removed` events.
+They sit beside `StateChanged` and `TransitionBlocked`, so the HUD, the bars, audio and
+telemetry connect to the machine and nothing else. C# listeners that need the whole `Modifier`
+use the node's `StatModifierAdded` and `StatModifierRemoved` events.
+
+- **A listener may change the sheet** while it is told (a rule that applies "winded" when stamina
+  hits 0): the change goes to the next `Flush()`, nothing is lost and nothing throws. A `Flush()`
+  called from a listener does nothing.
+- **What came and went within one step is not reported:** a modifier applied and removed, expired
+  or replaced before the `Flush()` leaves no `ModifierAdded`/`ModifierRemoved` pair, so a bar never
+  appears for a boost nobody saw.
+- **A listener that throws** does not silence the others; the first exception is thrown again when
+  `Flush()` ends.
+- **Mistakes the sheet refuses:** an amount that is NaN or infinite (`ArgumentOutOfRangeException`,
+  so a NaN never poisons a pool), and unregistering the max of a live pool alone (unregister the
+  pool, which takes its max).
+
+## Objects as triggers
+
+A pickup does not call the player: it sends an event to the player's machine and is used up only
+if a state handled it. `StateMachineNode.Send(in e)` returns the `SendResult`, so the pickup's
+check is `player.Machine.Send(new HealFound(Amount)) == SendResult.Handled` before it frees itself.
+
+The events bubble up from the active state, so one root state that holds every living state
+handles them for all of them, and a dead player (outside that root) picks nothing up. The root can
+implement the handlers itself (below), or the composition can attach them to it with
+`machine.Handle<HealFound>("alive", (hero, e) => hero.Heal(e.Amount))`, which keeps the root
+empty and makes a new trigger a line in the composition:
+
+```csharp
+// actors/hero/logic/Hero.cs: a root "alive" state takes what the world offers; "dead" is outside it.
+using Fsm;
+
+public readonly record struct HealFound(int Amount);
+
+public sealed class HeroModel
+{
+    public int Health { get; set; } = 3;
+    public int MaxHealth => 5;
+}
+
+public sealed class AliveState : State<HeroModel>, IHandles<HealFound>
+{
+    /// <summary>Pass at the root means "not taken": full health leaves the pickup on the floor.</summary>
+    public Next Handle(in HealFound e)
+    {
+        if (Ctx.Health >= Ctx.MaxHealth)
+            return Pass;
+        Ctx.Health = System.Math.Min(Ctx.Health + e.Amount, Ctx.MaxHealth);
+        return Stay;
+    }
+}
+
+public sealed class IdleState : State<HeroModel>
+{
+}
+
+public sealed class DeadState : State<HeroModel>
+{
+    protected override void Entries(StateEntries<HeroModel> enter) =>
+        enter.FromAny().When(h => h.Health <= 0).Because("hp_zero").Priority(100);
+}
+
+public static class HeroComposition
+{
+    public static StateMachine<HeroModel> Compose(HeroModel model)
+    {
+        var hero = new StateMachine<HeroModel>("hero", model);
+        hero.Add("alive", new AliveState());
+        hero.Add("idle", new IdleState(), parent: "alive");
+        hero.Add("dead", new DeadState());
+        return hero;
+    }
+}
+```
+
+```csharp
+// tests/Unit/HeroTests.cs
+using Fsm;
+using Xunit;
+
+public class HeroTests
+{
+    [Fact]
+    public void ThePickupIsTakenOnlyByALivingInjuredHero()
+    {
+        var model = new HeroModel();
+        StateMachine<HeroModel> hero = HeroComposition.Compose(model);
+        hero.Start();
+        Assert.Equal(SendResult.Handled, hero.Send(new HealFound(5)));
+        Assert.Equal(SendResult.Unhandled, hero.Send(new HealFound(1)));   // full: it stays on the floor
+        model.Health = 0;
+        hero.Tick(0.1);
+        Assert.Equal(("dead", SendResult.Unhandled), (hero.Current, hero.Send(new HealFound(1))));
+    }
+}
+```
+
+A handler runs inside the machine's step, so it changes data, not the machine: an ability pickup
+records a request in the model and the core injects the state at the start of the next `Step()`.
+
+## Bars that listen
+
+Godot's own bars draw them; the code only feeds values and colours.
+
+- **A bar over the player**: a `ProgressBar` with Fill Mode `End to Begin` for energy
+  (`PoolChanged("stamina")`: set `MaxValue`, then `Value`) and the colour of its fill for a second
+  pool by bands (sanity: mint, light blue, amber, burnt orange, crimson). Its look is a
+  `StyleBoxFlat` in the HUD scene. Each frame it is placed with `camera.UnprojectPosition()` above
+  the highest point of the model, plus a few pixels, so it never covers it; read the body's
+  `GetGlobalTransformInterpolated()`, not `GlobalPosition`, or the bar runs a physics tick ahead of
+  the drawn model on screens above 60 Hz.
+- **Timers at the top of the screen**: one `TextureProgressBar` per modifier whose `seconds` is
+  above 0, created on `ModifierAdded`, freed on `ModifierRemoved` (except `replaced`, which an add
+  follows). Fill Mode `Bilinear Left and Right` shrinks it from both ends toward the centre, and
+  `TintProgress` turns it from green to amber to red. Its value is `Stats.Remaining(id)`, read
+  each frame: a bar that counts its own `delta` keeps running while a frozen player's boost does
+  not.
+- A HUD scene's children are ready before the HUD: the bars do not connect in their own
+  `_Ready()`; the HUD hands them the player from its `_Ready()`.
+- An engine test reads the controls (`FillMode`, `Ratio`, `GetGlobalRect()`), not pixels.
+
+## Saving the sheet
+
+`Snapshot()` returns a `SheetSnapshot`: every base, every pool's current value and the modifiers
+in effect with their time left, in the order they were applied. `Restore(snapshot, decorator)`
+puts a sheet with the same stats and pools back there (install the features first): a boost with
+3 s left comes back with 3 s, not its full 10. A `Decorate` modifier is a function, so
+`decorator` builds it again from its saved data, by id; without one, restoring it throws. The
+checks run before anything changes, and the changes reach observers on the next `Flush()`.
 
 ## Telemetry
 
-`StatsTelemetry`, a child of the `StatsNode`, records through the `godot-telemetry` autoload with
+`StatsTelemetry`, a child of the machine's node, records through the `godot-telemetry` autoload with
 the skill's `fsm_` prefix:
 
 | Event | Detail | `data` fields |
@@ -321,7 +450,8 @@ the skill's `fsm_` prefix:
 | `fsm_stats` | 1 (standard) | `actor`, `modifiers` (`{id: {applied, ms}}`), `pools` (`{id: {lowest, emptied, end}}`) |
 
 `fsm_stats` is written when the node leaves the tree; it answers "which boosts do players use,
-for how long, and how often do they run out of stamina".
+for how long, and how often do they run out of stamina". Each row counts what happened since the
+previous one (`lowest` is the lowest so far), so rows of a node moved to another parent add up.
 
 ## C# and decorators
 
@@ -344,5 +474,15 @@ and off, inject features by id, like states.
   Wait for part of the pool (30%), and do the same for panic (in below 30, out above 50).
 - **The HUD misses the first values** → it connected after the first flush; read them from the
   sheet once in `_Ready()`, then listen.
+- **A bar from 0 to 1 jumps between empty and full** → a `Range` rounds `Value` to `Step`, which
+  is 1 by default. Set `step = 0`.
+- **A `TextureProgressBar` shows nothing** → without `NinePatchStretch` it draws its texture at the
+  texture's own size. Turn it on, and a small white texture (a `GradientTexture2D`) tinted by
+  `TintProgress` fills the bar.
+- **Every player's bar turns the same colour** → the fill `StyleBoxFlat` of the scene is shared by
+  all its instances. Duplicate it in `_Ready()` and set the copy as the override before changing
+  its colour.
+- **`InvalidOperationException` when a pickup grants an ability** → the handler tried to `Add()` a
+  state during the send. Record the request in the model; the core adds it in the next `Step()`.
 - **A state allocates a modifier on every entry** → keep it in a field (`??=`) or a static
   readonly when its value does not depend on tuning.
