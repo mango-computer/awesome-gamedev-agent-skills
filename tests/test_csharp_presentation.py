@@ -1,5 +1,8 @@
 """C# versions of the presentation skills: animation, audio, UI, particles, shaders, localization."""
+import base64
+import json
 import re
+import struct
 import textwrap
 from pathlib import Path
 
@@ -19,6 +22,23 @@ def cs(skill):
 
 def asset(skill, name):
     return (ROOT / skill / "assets" / name).read_text(encoding="utf-8")
+
+
+def clips_gltf(*names):
+    """A glTF with one node and a one-second clip per name, as a character kit's animation file."""
+    data = struct.pack("<2f", 0, 1) + struct.pack("<6f", 0, 0, 0, 0, 1, 0)
+    uri = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
+    return json.dumps({
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"name": "Box"}],
+        "buffers": [{"byteLength": len(data), "uri": uri}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 8},
+                        {"buffer": 0, "byteOffset": 8, "byteLength": 24}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+                      {"bufferView": 1, "componentType": 5126, "count": 2, "type": "VEC3"}],
+        "animations": [{"name": name, "samplers": [{"input": 0, "output": 1}],
+                        "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]}
+                       for name in names],
+    })
 
 
 def wrap(name, base, body, members=""):
@@ -203,6 +223,46 @@ class AnimationCSharpExamples(DotnetExampleCase):
             }
         """
         self.run_csharp(files, tests, expect_passed=7)
+
+    def test_imported_clips_merge_renamed_and_fitted_to_a_state(self):
+        files = {
+            "ImportedClips.cs": csharp_snippet(cs(ANIMATION), "## Imported characters"),
+            "anim/base.gltf": clips_gltf("Idle_Loop", "Roll", "LoopWave"),
+            "anim/extra.gltf": clips_gltf("Roll", "Walk-loop", "Spin_cycle"),
+        }
+        tests = """\
+            using System.Linq;
+            using System.Threading.Tasks;
+            using Godot;
+
+            public class ImportedClipTests
+            {
+                [GodotTest]
+                public static async Task MergedRenamedAndFitted(TestContext t)
+                {
+                    var body = GD.Load<PackedScene>("res://anim/base.gltf").Instantiate<Node3D>();
+                    t.Scratch.AddChild(body);
+                    AnimationLibrary clips = ImportedClips.Merge(GD.Load<PackedScene>("res://anim/base.gltf"),
+                        GD.Load<PackedScene>("res://anim/extra.gltf"));
+                    string names = string.Join(",", clips.GetAnimationList().Select(n => n.ToString()).OrderBy(n => n));
+                    t.Equal("Idle,LoopWave,Roll,Spin,Walk", names, "suffixes cut, a duplicate kept once");
+                    t.Check(clips.GetAnimation("Idle").LoopMode == Animation.LoopModeEnum.Linear, "Idle_Loop loops");
+                    t.Check(clips.GetAnimation("LoopWave").LoopMode == Animation.LoopModeEnum.Linear, "a loop prefix loops");
+                    t.Check(clips.GetAnimation("Roll").LoopMode == Animation.LoopModeEnum.None, "Roll does not");
+                    var anim = new AnimationPlayer { Name = "Clips" };
+                    body.AddChild(anim);                        // tracks resolve from the body's root
+                    anim.AddAnimationLibrary("", clips);
+                    ImportedClips.PlayFor(anim, "Roll", 0.25);
+                    t.Equal(4f, anim.SpeedScale, "a 1 s clip in a 0.25 s state");
+                    await t.ProcessFrames(3);
+                    Vector3 moved = body.GetNode<Node3D>("Box").Position;
+                    t.Check(moved.Y > 0f, $"the clip moves the imported node: {moved}");
+                    ImportedClips.PlayFor(anim, "Idle", 0.0);
+                    t.Equal(1f, anim.SpeedScale, "no duration: its own speed");
+                }
+            }
+        """
+        self.run_csharp(files, tests, expect_passed=1)
 
     def test_animation_check_reads_a_csharp_scene(self):
         player = """\

@@ -163,6 +163,12 @@ gd.Connect("died", Callable.From(OnDied));
   (`Call("take_damage", 10)`). A `Call()` with the wrong number of arguments or a misspelt
   name logs `ERROR: Invalid call ...` when run with the .NET editor binary (as in the smoke
   run), but the check is debug-only, so also assert on the effect in a test.
+- **The game sometimes exits with code 139 (segfault) and nothing in the log** → the crash is on
+  the `.NET Finalizer` thread: a garbage collection landed while the engine was shutting down.
+  On 4.8 it followed a load that copied large mesh arrays (`SurfaceGetArrays()` then
+  `AsInt32Array()`): 6 of 10 exits crashed. `GC.Collect(); GC.WaitForPendingFinalizers();` right
+  after that load, with the engine alive, brought it to 0 of 24. It is intermittent: check the
+  exit code of a smoke run, and repeat it.
 - **`Console.WriteLine` output is missing** → use `GD.Print`/`GD.PrintErr`/`GD.PushError` so
   it reaches the Output panel and log file.
 - **Web export fails** → C# projects cannot export to the web in Godot 4. Android and iOS
@@ -197,6 +203,9 @@ Godot 4.8 requires .NET 10. Godot 4.7 generated `net8.0` by default and `net9.0`
 Android. Both older runtimes reached end of support on 2026-11-10. For an upgrade, review
 [Godot’s 4.8 migration guide](https://docs.godotengine.org/en/4.8/tutorials/migrating/upgrading_to_godot_4.8.html).
 
+- The exit crash after copying mesh arrays was reproduced with gdb on the 4.8 .NET editor
+  (`SIGSEGV` in `.NET Finalizer`, the main thread unloading libraries) and bisected in a lab
+  scene; plain managed garbage of the same size did not crash it.
 - Web export: not supported for C# in Godot 4. Android and iOS: experimental since 4.2.
 - Sources: [C# basics](https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/c_sharp_basics.html),
   [.NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core),

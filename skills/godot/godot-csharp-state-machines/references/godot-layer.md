@@ -1,9 +1,9 @@
 # The Godot layer: StateMachineNode, signals, debugging and telemetry (Godot 4.8 .NET)
 
-Contents: the player scene · the actor's step · listening: the animation · StateMachineNode
-members · signal timing and payloads · listening without leaks · editor connections to Fire ·
-pausing and tick modes · more than one player · seeing the state while the game runs ·
-FsmTelemetry · a loop in the log · gotchas of the node · Godot facts it relies on
+Contents: the player scene · the actor's step · listening: the animation · a body you can swap ·
+StateMachineNode members · signal timing and payloads · listening without leaks · editor
+connections to Fire · pausing and tick modes · more than one player · seeing the state while the
+game runs · FsmTelemetry · a loop in the log · gotchas of the node · Godot facts it relies on
 
 ## The player scene
 
@@ -89,6 +89,26 @@ public partial class PlayerAnimation : AnimatedSprite2D
     }
 }
 ```
+
+## A body you can swap
+
+The actor talks to what is seen through a small interface (`IBodyRig`: heading, aim, stride, a
+flash, a glow, lowered or not) and never to a particular model. A voxel rig and a skinned
+character kit implement it, so changing the body is changing the scene's `Rig` node; the logic,
+its tests and the playtest bot are untouched.
+
+- **The body listens, as the HUD does.** On `StateChanged` it looks up the clip for the active
+  leaf. A state that ends on a timer plays its clip stretched to the duration the tuning gives
+  that state (`speed_scale = clip length / duration`), so the gesture ends when the state does;
+  gameplay never waits for a clip.
+- **A listener that needs the actor's logic connects on the actor's `ready`.** Children are ready
+  before their parent, so in the rig's `_Ready()` the actor has not built its core yet:
+  `actor.Connect(Node.SignalName.Ready, Callable.From(Attach), (uint)ConnectFlags.OneShot)`, and
+  `Attach()` subscribes and plays the clip of the state the machine is in.
+- **Test the clip of each state by name, and a bone that moves.** Character kits name clips in
+  their files (`Idle_Loop`) and Godot imports them renamed (`Idle`), so a map built from the
+  file finds nothing and the character stands in its rest pose without an error.
+  `godot-animation` and `godot-3d-essentials` have the clip library and the modular body.
 
 ## StateMachineNode members
 

@@ -2,8 +2,8 @@
 
 Depth companion to `godot-animation`.
 
-Contents: AnimationPlayer essentials; AnimationTree nodes; Root motion; AnimatedSprite2D
-(sprite sheets); Tween (create_tween) details.
+Contents: AnimationPlayer essentials; Imported characters: clips from other files;
+AnimationTree nodes; Root motion; AnimatedSprite2D (sprite sheets); Tween (create_tween) details.
 
 ## AnimationPlayer essentials
 
@@ -23,6 +23,49 @@ the exact attack frame. For a hitbox that already exists, a Property track on
 does the same with no code, and the keys stay visible next to the sprite frames. There is no signal track: to emit a signal at a frame, key a method
 that emits it. Method keys do not run when you preview the animation in the editor (a safety
 rule), so test them in the running game.
+
+## Imported characters: clips from other files
+
+Character kits often ship the body, the outfits and the animations as separate `.glb`/`.gltf`
+files on one rig. The clips play on any body whose bones and root node have the same names:
+their tracks are paths such as `Armature/Skeleton3D:thigh_l`, resolved from the
+`AnimationPlayer`'s `root_node` (its parent by default). Add one player as a child of the
+instanced body's root and give it the clips of every animation file:
+
+```gdscript
+func merge_clips(sources: Array[PackedScene]) -> AnimationLibrary:
+    var clips := AnimationLibrary.new()
+    for scene in sources:
+        var source := scene.instantiate()
+        var player := source.find_child("AnimationPlayer", true, false) as AnimationPlayer
+        if player:
+            for library_name in player.get_animation_library_list():
+                var library := player.get_animation_library(library_name)
+                for clip in library.get_animation_list():
+                    if not clips.has_animation(clip):   # the first file wins a duplicate name
+                        clips.add_animation(clip, library.get_animation(clip).duplicate())
+        source.free()
+    return clips
+
+# body.add_child(anim); anim.add_animation_library("", merge_clips(animation_files))
+```
+
+- **Clip names change on import.** A name that starts or ends with `loop` or `cycle` (any case)
+  imports with looping on, and a suffix after `_` or `-` is cut from the name: `Idle_Loop` plays
+  as `Idle`, `Walk-loop` as `Walk`, while `LoopWave` keeps its name. Map states to the names
+  `get_animation_list()` prints.
+- **A clip that must last as long as a gameplay state** (a 0.32 s attack on a 1 s swing) plays
+  with `speed_scale = clip length / state duration`, set when the state starts. `speed_scale`
+  is for the whole player, so set it again for every clip.
+- **A landing before the idle loop:** `play("Jump_Land", 0.1)` then `queue("Idle")`; the queued
+  clip starts when the landing ends.
+
+```gdscript
+func play_for(clip: StringName, seconds: float, blend := 0.1) -> void:
+    anim.play(clip, blend)
+    var length := anim.get_animation(clip).length
+    anim.speed_scale = length / seconds if seconds > 0.0 and length > 0.0 else 1.0
+```
 
 ## AnimationTree nodes
 

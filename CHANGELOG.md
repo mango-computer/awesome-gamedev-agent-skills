@@ -174,6 +174,15 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- Character kits, from putting a Quaternius ranger on the FSM Lab's logic: `godot-animation`
+  merges clips from separate animation files on one rig, fits a clip to a state's duration and
+  documents the importer's loop names (`Idle_Loop` imports as a looping `Idle`, checked on a
+  generated glTF); `godot-3d-essentials` moves outfit pieces onto the body's skeleton (glTF skins
+  bind by bone name) and cuts a base body down to its head so the skin does not poke through
+  the clothes; `godot-csharp-state-machines` swaps the actor's body behind an interface, with the
+  rig listening to `StateChanged` and connecting on the actor's `ready`; `godot-csharp` explains
+  an intermittent segfault on exit (the .NET finalizer racing the engine's shutdown after a
+  load that copied mesh arrays) and the collection that stops it.
 - `godot-physics` gotchas, measured on Godot 4.8 with Jolt: a frozen `RigidBody3D` let go right
   after it moved keeps the speed of that move (a crate flew through the walls at about 200 m/s),
   teleporting a kinematic body drags or launches what touches it (500 m/s), and a
