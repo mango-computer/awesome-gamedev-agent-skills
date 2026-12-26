@@ -113,13 +113,18 @@ func build_floor(width: int, depth: int, item_id: int) -> void:
   scale on bodies.
 - **Washed-out or blown highlights** → the tonemapper is `Linear` (no tonemapping) or glow
   thresholds are low; switch to AgX or Filmic and lower `glow_intensity`.
+- **Outfit pieces keep their rest pose while the body animates** → each imported scene has its
+  own `Skeleton3D`. Move the pieces' `MeshInstance3D`s under the body's skeleton and set their
+  `skeleton` path; glTF skins bind by bone name. The reference has it.
+- **Skin pokes through modular clothing** → the whole base body is drawn under the outfit. Keep
+  only the head's triangles (reference); a kit's `Size` blend shape fits outfits to its body.
 - **GridMap places nothing** → no `MeshLibrary` assigned, or the item id is not in it.
 
 ## References
 
 - Read `references/scene-and-environment.md` for Transform3D math, camera projection and
   picking, the light table (including AreaLight3D costs), every Environment option, material
-  fields, building a `MeshLibrary`, and baked or real-time GI.
+  fields, modular characters (outfits on one skeleton, a body cut to its head), building a `MeshLibrary`, and baked or real-time GI.
 - Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
   every pattern above and in the scene reference in C#, and the C# traps.
 - `assets/check_3d_scene.gd` is the headless check used in step 7.
@@ -154,6 +159,8 @@ step 7 `xvfb-run ... --write-movie` command wrote PNG frames.
 
 - C#: Godot 4.8 .NET with .NET 10; every block in `references/csharp.md` builds and runs,
   and the scene check passes on a C#-lit scene, in `tests/test_csharp_world.py`.
+- glTF skins bind by bone name (`Skin.get_bind_name()` set, `get_bind_bone()` -1): checked
+  on 4.8 with a Quaternius outfit and base body.
 - `AreaLight3D` and the dedicated MeshLibrary editor are new in 4.7.
 - The AgX tonemapper exists since 4.4.
 - No-environment ambient: Forward+/Mobile fall back to the default clear colour

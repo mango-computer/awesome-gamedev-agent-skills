@@ -101,6 +101,11 @@ func pop_in(node: Control) -> void:
   emit it. Await a non-looping clip, or use a Call Method key at the end of the loop.
 - **`play("run")` does not restart the clip** → playing the clip that is already playing
   continues from the current position. Call `stop()` first or `seek(0.0, true)` to restart.
+- **`Animation not found` for a clip the imported file has (`Idle_Loop`)** → the scene importer
+  renames: a name that starts or ends with `loop` or `cycle` (any case) loops, and a `_`/`-`
+  suffix is cut (`Idle_Loop` → `Idle`). Use the names `get_animation_list()` prints.
+- **A short attack state shows half the swing** → the clip is longer than the state. Set
+  `speed_scale = clip length / state duration` when the state starts; the reference has it.
 - **The tree and code fight** → while an `AnimationTree` is active, `AnimationPlayer.play()`
   on the same clips is overridden. Change states through the tree.
 - **Wrong parameter path** → root parameters start at `parameters/`
@@ -128,8 +133,8 @@ func pop_in(node: Control) -> void:
 
 ## References
 
-- Read `references/animation-tree-and-tween.md` for transitions and advance conditions, root
-  motion, one-shot and blend-tree nodes, Call Method tracks, `SpriteFrames`, and the full
+- Read `references/animation-tree-and-tween.md` for transitions and advance conditions, clips
+  from separate animation files on one rig (character kits), root motion, one-shot and blend-tree nodes, Call Method tracks, `SpriteFrames`, and the full
   Tween API including the 4.7 `tween_await()`.
 - Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
   every example above and in the reference in C#, and the C# traps (Tween property paths,
@@ -159,6 +164,8 @@ were compile-checked on a 4.8 headless binary, with errors only for names your p
 checked name by name against the 4.8 class reference), and the notes below match the 4.8 class
 reference.
 
+- The importer's loop names (`Idle_Loop` → `Idle`, looping; `LoopWave` and `Gloop` keep their
+  names and loop) were checked by importing a generated glTF on 4.8-stable.
 - New in 4.7: `Tween.tween_await()` with `AwaitTweener.set_timeout()`, and the Control
   `offset_transform_*` properties.
 - `Control.pivot_offset_ratio` (Pattern 4) exists since 4.6; before that, set

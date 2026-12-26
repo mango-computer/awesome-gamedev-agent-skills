@@ -6,7 +6,7 @@ headings. Read this when the project has a `.csproj` next to `project.godot`. Ta
 compiled assembly.
 
 Contents: the scene check · 1. sun and environment · 2. a material · 3. fill a GridMap ·
-Transform3D · GridMap and MeshLibrary · C# gotchas
+Transform3D · modular characters · GridMap and MeshLibrary · C# gotchas
 
 ## The scene check (workflow step 7)
 
@@ -80,6 +80,83 @@ Basis = Basis.Orthonormalized();                 // fix drift after many rotatio
 
 The camera helpers are `ProjectRayOrigin(screenPos)`, `ProjectRayNormal(screenPos)` and
 `UnprojectPosition(worldPos)`.
+
+## Modular characters on one skeleton
+
+```csharp
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>An outfit moved onto the body's skeleton, and a body cut down to the bones it keeps.</summary>
+public static class ModularBody
+{
+    public static List<MeshInstance3D> Dress(PackedScene outfit, Skeleton3D skeleton, float size = 1f)
+    {
+        Node part = outfit.Instantiate();
+        var worn = new List<MeshInstance3D>();
+        foreach (Node node in part.FindChildren("*", "MeshInstance3D", true, false))
+            worn.Add((MeshInstance3D)node);
+        foreach (MeshInstance3D mesh in worn)
+        {
+            mesh.Owner = null;                          // it belonged to the outfit's scene
+            mesh.GetParent().RemoveChild(mesh);
+            skeleton.AddChild(mesh);
+            mesh.Skeleton = mesh.GetPathTo(skeleton);   // skins bind by bone name
+            if (mesh.GetBlendShapeCount() > 0)
+                mesh.SetBlendShapeValue(0, size);       // a kit's "Size" shape fits it to the body
+        }
+        part.Free();
+        return worn;
+    }
+
+    /// <summary>Keeps the triangles whose three vertices go at least half with `bones`.</summary>
+    public static void KeepOnly(MeshInstance3D instance, params string[] bones)
+    {
+        if (instance.Mesh is not ArrayMesh mesh || instance.Skin == null || mesh.GetSurfaceCount() != 1)
+            return;
+        var skeleton = instance.GetNode<Skeleton3D>(instance.Skeleton);
+        var keep = new HashSet<int>();
+        for (int bind = 0; bind < instance.Skin.GetBindCount(); bind++)
+        {
+            string bone = instance.Skin.GetBindName(bind);
+            if (bone == "")
+                bone = skeleton.GetBoneName(instance.Skin.GetBindBone(bind));
+            if (System.Array.IndexOf(bones, bone) >= 0)
+                keep.Add(bind);
+        }
+        Godot.Collections.Array arrays = mesh.SurfaceGetArrays(0);
+        int[] boneIds = arrays[(int)Mesh.ArrayType.Bones].AsInt32Array();
+        float[] weights = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+        int[] index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        int perVertex = boneIds.Length / arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        bool Kept(int vertex)
+        {
+            float weight = 0f;
+            for (int i = vertex * perVertex; i < (vertex + 1) * perVertex; i++)
+                if (keep.Contains(boneIds[i]))
+                    weight += weights[i];
+            return weight >= 0.5f;
+        }
+        var trimmed = new List<int>();
+        for (int i = 0; i + 2 < index.Length; i += 3)
+            if (Kept(index[i]) && Kept(index[i + 1]) && Kept(index[i + 2]))
+                trimmed.AddRange(new[] { index[i], index[i + 1], index[i + 2] });
+        if (trimmed.Count == index.Length)
+            return;
+        arrays[(int)Mesh.ArrayType.Index] = trimmed.ToArray();
+        var cut = new ArrayMesh();
+        cut.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null,
+            mesh.SurfaceGetFormat(0) & Mesh.ArrayFormat.FlagUse8BoneWeights);
+        cut.SurfaceSetMaterial(0, mesh.SurfaceGetMaterial(0));
+        instance.Mesh = cut;
+    }
+}
+```
+
+`GetBlendShapeCount()` and `SetBlendShapeValue()` are on `MeshInstance3D`, not on `Mesh`.
+`Mesh.GetAabb()` still covers the cut vertices (see the reference). `KeepOnly()` copies the
+mesh's arrays into .NET; after cutting, run `GC.Collect(); GC.WaitForPendingFinalizers();` once,
+or the game may crash on exit (`godot-csharp`'s gotchas).
 
 ## GridMap & MeshLibrary
 

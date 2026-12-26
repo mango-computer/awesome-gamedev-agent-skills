@@ -6,7 +6,7 @@ Godot 4.8 .NET with .NET 10; run `dotnet build` before every headless run, becau
 loads the last compiled assembly.
 
 Contents: 1. play and wait · 2. state machine travel · 3. blend space · 4. tween pop-in ·
-AnimationTree nodes · AnimatedSprite2D · Tween details · the headless check · C# gotchas
+imported characters · AnimationTree nodes · AnimatedSprite2D · Tween details · the headless check · C# gotchas
 
 Blocks that hold only methods go inside the node's own class, as in the GDScript.
 
@@ -85,6 +85,47 @@ public void PopIn(Control node)
     tw.TweenProperty(node, "modulate:a", 1f, 0.2);     // sub-property via ":"
 }
 ```
+
+## Imported characters: clips from other files
+
+```csharp
+using Godot;
+
+/// <summary>Clips from animation-only scenes on the same rig, and a clip fitted to a state.</summary>
+public static class ImportedClips
+{
+    public static AnimationLibrary Merge(params PackedScene[] sources)
+    {
+        var clips = new AnimationLibrary();
+        foreach (PackedScene scene in sources)
+        {
+            Node source = scene.Instantiate();
+            if (source.FindChild("AnimationPlayer", true, false) is AnimationPlayer player)
+                foreach (StringName libraryName in player.GetAnimationLibraryList())
+                {
+                    AnimationLibrary library = player.GetAnimationLibrary(libraryName);
+                    foreach (StringName clip in library.GetAnimationList())
+                        if (!clips.HasAnimation(clip))     // the first file wins a duplicate name
+                            clips.AddAnimation(clip, (Animation)library.GetAnimation(clip).Duplicate());
+                }
+            source.Free();
+        }
+        return clips;
+    }
+
+    /// <summary>Plays the clip so it lasts `seconds` (0: at its own speed).</summary>
+    public static void PlayFor(AnimationPlayer anim, StringName clip, double seconds, double blend = 0.1)
+    {
+        anim.Play(clip, blend);
+        double length = anim.GetAnimation(clip).Length;
+        anim.SpeedScale = seconds > 0.0 && length > 0.0 ? (float)(length / seconds) : 1f;
+    }
+}
+```
+
+Add the player as a child of the instanced body's root, then
+`anim.AddAnimationLibrary("", ImportedClips.Merge(files))`. The importer renames clips that start
+or end with `loop` or `cycle`: `Idle_Loop` plays as `Idle` (see the reference).
 
 ## AnimationTree nodes
 
@@ -176,5 +217,8 @@ on; `GetTree().CreateTween()` makes an unbound one.
   `Variant`, and `.As<AnimationNodeStateMachinePlayback>()` turns that into null: the path is
   wrong or the tree root is not a state machine. Check the path in the tree's Parameters
   list.
+- **A character stays in its rest pose and nothing logs an error** → a state-to-clip map used
+  the names in the file (`Idle_Loop`), the importer renamed them (`Idle`), and the code skipped
+  clips that `HasAnimation()` did not find. Assert in a test that every state's clip exists.
 - **A clip change does nothing in a headless run** → Godot loaded the previous assembly.
   Run `dotnet build` first; `--headless` never compiles C#.

@@ -856,3 +856,93 @@ class Essentials3DCSharpExamples(DotnetExampleCase):
         """
         log = self.run_csharp(files, tests, expect_passed=3)
         self.assertRegex(log, r"(?m)^0\n\[\(0, 0, 0\), .*\(7, 1, -2\)\]\nTrue$")   # item, used cells, round trip
+
+    def test_modular_outfit_rides_the_body_skeleton_and_the_body_keeps_its_head(self):
+        files = {"ModularBody.cs": csharp_snippet(THREE_D, "## Modular characters on one skeleton")}
+        tests = """\
+            using System.Linq;
+            using Godot;
+            using Godot.Collections;
+
+            public class ModularTests
+            {
+                // Two triangles on two bones: the first goes with "Head", the second with "spine".
+                static Array Arrays(int[] bones, float[] weights)
+                {
+                    var arrays = new Array();
+                    arrays.Resize((int)Mesh.ArrayType.Max);
+                    arrays[(int)Mesh.ArrayType.Vertex] = new[] { new Vector3(0, 2, 0), new Vector3(1, 2, 0), new Vector3(0, 3, 0),
+                        new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 1, 0) };
+                    arrays[(int)Mesh.ArrayType.Bones] = bones;
+                    arrays[(int)Mesh.ArrayType.Weights] = weights;
+                    arrays[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 3, 4, 5 };
+                    return arrays;
+                }
+
+                static (Skeleton3D, Skin) Rig(Node3D owner, params string[] bones)
+                {
+                    var skeleton = new Skeleton3D { Name = "Skeleton3D" };
+                    var skin = new Skin();
+                    foreach (string bone in bones)
+                    {
+                        skeleton.AddBone(bone);
+                        skin.AddNamedBind(bone, Transform3D.Identity);
+                    }
+                    owner.AddChild(skeleton);
+                    return (skeleton, skin);
+                }
+
+                [GodotTest]
+                public static void TheBodyKeepsOnlyItsHead(TestContext t)
+                {
+                    var body = new Node3D { Name = "Body" };
+                    var (skeleton, skin) = Rig(body, "spine", "Head");
+                    var mesh = new ArrayMesh();
+                    int[] bones = Enumerable.Repeat(1, 12).Concat(Enumerable.Repeat(0, 12)).ToArray();
+                    float[] weights = Enumerable.Range(0, 24).Select(i => i % 4 == 0 ? 1f : 0f).ToArray();
+                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, Arrays(bones, weights));
+                    var skinned = new MeshInstance3D { Name = "Skin", Mesh = mesh, Skin = skin };
+                    skeleton.AddChild(skinned);
+                    skinned.Skeleton = skinned.GetPathTo(skeleton);
+                    t.Scratch.AddChild(body);
+                    ModularBody.KeepOnly(skinned, "Head", "neck_01");
+                    int[] index = skinned.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Index].AsInt32Array();
+                    t.Equal("0,1,2", string.Join(",", index), "only the head's triangle is drawn");
+                    t.Check(skinned.Mesh.GetAabb().Size.Y > 2.9f, "the AABB still covers the cut vertices");
+                    ModularBody.KeepOnly(skinned, "Head");
+                    t.Equal(3, skinned.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Index].AsInt32Array().Length, "a second cut keeps it");
+                }
+
+                [GodotTest]
+                public static void TheOutfitRidesTheBodySkeleton(TestContext t)
+                {
+                    var outfit = new Node3D { Name = "Outfit" };
+                    var (own, skin) = Rig(outfit, "Head", "spine");   // another bone order
+                    own.Owner = outfit;
+                    var mesh = new ArrayMesh();
+                    mesh.AddBlendShape("Size");
+                    Array arrays = Arrays(new int[24], Enumerable.Range(0, 24).Select(i => i % 4 == 0 ? 1f : 0f).ToArray());
+                    var size = new Array();
+                    size.Resize((int)Mesh.ArrayType.Max);
+                    size[(int)Mesh.ArrayType.Vertex] = arrays[(int)Mesh.ArrayType.Vertex];
+                    mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, new Array<Array> { size });
+                    var shirt = new MeshInstance3D { Name = "Shirt", Mesh = mesh, Skin = skin };
+                    own.AddChild(shirt);
+                    shirt.Owner = outfit;
+                    var scene = new PackedScene();
+                    t.Equal(Error.Ok, scene.Pack(outfit), "packed");
+                    outfit.Free();
+
+                    var body = new Node3D { Name = "Body" };
+                    var (skeleton, _) = Rig(body, "spine", "Head");
+                    t.Scratch.AddChild(body);
+                    var worn = ModularBody.Dress(scene, skeleton);
+                    t.Equal(1, worn.Count, "one piece");
+                    t.Check(worn[0].GetParent() == skeleton && worn[0].GetNode(worn[0].Skeleton) == skeleton, "on the body's skeleton");
+                    t.Check(worn[0].Owner == null, "no owner left from the outfit's scene");
+                    t.Equal(1f, worn[0].GetBlendShapeValue(0), "the Size shape fits it to the body");
+                }
+            }
+        """
+        log = self.run_csharp(files, tests, expect_passed=2)
+        self.assertNotIn("inconsistent", log)   # the owner warning of a reparented node

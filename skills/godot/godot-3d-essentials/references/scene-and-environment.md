@@ -2,8 +2,8 @@
 
 Depth companion to `godot-3d-essentials`.
 
-Contents: Transform3D; Camera3D; Lights; Environment & post-processing; Materials; GridMap &
-MeshLibrary; Baked lighting & probes.
+Contents: Transform3D; Camera3D; Lights; Environment & post-processing; Materials; Modular
+characters on one skeleton; GridMap & MeshLibrary; Baked lighting & probes.
 
 ## Transform3D
 
@@ -78,6 +78,77 @@ Renderer support (4.8 docs, "Overview of renderers"):
 (`SHADING_MODE_PER_PIXEL` / `UNSHADED`). Apply via `MeshInstance3D.material_override` (all
 surfaces) or `set_surface_override_material(i, mat)` (per surface). `ORMMaterial3D` packs
 occlusion/roughness/metallic into one texture.
+
+## Modular characters on one skeleton
+
+Character kits ship a base body, outfit pieces, hair and animations as separate scenes on one
+rig. Each imported scene brings its own `Skeleton3D`; an outfit left on its own skeleton keeps
+its rest pose while the body animates. The importer binds a glTF skin to bones **by name**, so
+a piece can move to the body's skeleton when the bone names match (the order does not matter):
+
+```gdscript
+func dress(outfit: PackedScene, skeleton: Skeleton3D) -> Array[MeshInstance3D]:
+    var part := outfit.instantiate()
+    var worn: Array[MeshInstance3D] = []
+    for node in part.find_children("*", "MeshInstance3D", true, false):
+        var mesh := node as MeshInstance3D
+        mesh.owner = null                        # it belonged to the outfit's scene
+        mesh.get_parent().remove_child(mesh)
+        skeleton.add_child(mesh)
+        mesh.skeleton = mesh.get_path_to(skeleton)
+        if mesh.get_blend_shape_count() > 0:
+            mesh.set_blend_shape_value(0, 1.0)   # a kit's "Size" shape fits it to the body
+        worn.append(mesh)
+    part.free()
+    return worn
+```
+
+A full base body under clothes pokes through them, and kits that bring their own arms and legs
+expect only the head. Keep the body's triangles whose three vertices go mostly with the head
+and neck bones; the arrays keep every vertex, and only the index changes:
+
+```gdscript
+func keep_only(instance: MeshInstance3D, bones: PackedStringArray) -> void:
+    var mesh := instance.mesh as ArrayMesh
+    var skin := instance.skin
+    var skeleton := instance.get_node(instance.skeleton) as Skeleton3D
+    var keep := {}
+    for bind in skin.get_bind_count():
+        var bone := String(skin.get_bind_name(bind))
+        if bone.is_empty():
+            bone = skeleton.get_bone_name(skin.get_bind_bone(bind))
+        if bone in bones:
+            keep[bind] = true
+    var arrays := mesh.surface_get_arrays(0)
+    var bone_ids: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+    var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+    var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var per_vertex := bone_ids.size() / vertices.size()   # 4, or 8 bones per vertex
+    var kept := func(vertex: int) -> bool:
+        var weight := 0.0
+        for i in range(vertex * per_vertex, (vertex + 1) * per_vertex):
+            if keep.has(bone_ids[i]):
+                weight += weights[i]
+        return weight >= 0.5
+    var trimmed := PackedInt32Array()
+    for i in range(0, index.size() - 2, 3):
+        if kept.call(index[i]) and kept.call(index[i + 1]) and kept.call(index[i + 2]):
+            trimmed.append(index[i])
+            trimmed.append(index[i + 1])
+            trimmed.append(index[i + 2])
+    arrays[Mesh.ARRAY_INDEX] = trimmed
+    var head := ArrayMesh.new()
+    head.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+        mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+    head.surface_set_material(0, mesh.surface_get_material(0))
+    instance.mesh = head
+```
+
+Call it after the body's skeleton is in place (`keep_only(body_mesh, ["Head", "neck_01"])`).
+`get_aabb()` still covers the whole body afterwards, because the vertices are still there; to
+test the cut, measure the vertices the index uses. The body's meshes with one surface each are
+covered; loop over `get_surface_count()` for more.
 
 ## GridMap & MeshLibrary
 

@@ -470,8 +470,8 @@ chained by a press during the swing) and a small simulated body are in `referenc
 
 - `references/core-semantics.md`: how a step runs (entries, priority and holding, events, adding
   and removing while running, pushdown, the loop limit, exceptions, snapshots, refusals).
-- `references/godot-layer.md`: signal timing, listeners, editor connections to `Fire`, the debug
-  label, pausing, `FsmTelemetry` (`fsm_transition`, `fsm_summary`), gotchas of the node.
+- `references/godot-layer.md`: signal timing, listeners, a body you can swap, editor connections
+  to `Fire`, the debug label, pausing, `FsmTelemetry` (`fsm_transition`, `fsm_summary`), gotchas.
 - `references/testing.md`: `tests/Unit` without Godot, the first player test, a simulated body,
   coverage from `Metrics`, the engine tests and the CI order.
 - `references/design-rules.md`: patterns used and rejected, adding a state or an ability, two
