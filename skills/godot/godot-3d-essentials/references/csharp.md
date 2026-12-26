@@ -155,8 +155,9 @@ public static class ModularBody
 
 `GetBlendShapeCount()` and `SetBlendShapeValue()` are on `MeshInstance3D`, not on `Mesh`.
 `Mesh.GetAabb()` still covers the cut vertices (see the reference). `KeepOnly()` copies the
-mesh's arrays into .NET; after cutting, run `GC.Collect(); GC.WaitForPendingFinalizers();` once,
-or the game may crash on exit (`godot-csharp`'s gotchas).
+mesh's arrays into .NET: run it in a tool script, not while playing, and save the cut mesh with
+`ResourceSaver.Save(instance.Mesh, "res://head.res")`. Copying them while playing left an
+intermittent segfault on exit (`godot-csharp`'s gotchas).
 
 ## GridMap & MeshLibrary
 
