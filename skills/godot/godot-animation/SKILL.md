@@ -106,6 +106,10 @@ func pop_in(node: Control) -> void:
   suffix is cut (`Idle_Loop` → `Idle`). Use the names `get_animation_list()` prints.
 - **A short attack state shows half the swing** → the clip is longer than the state. Set
   `speed_scale = clip length / state duration` when the state starts; the reference has it.
+- **A drawn weapon swings with the arms while walking** → one clip drives the whole body. Layer
+  the weapon clip on the chest bone and its children with a filtered `Blend2` (reference).
+- **A bone set from code snaps back every frame** → the animation overwrites poses set in
+  `_process()`. Set them in a `SkeletonModifier3D`, which runs after the animation.
 - **The tree and code fight** → while an `AnimationTree` is active, `AnimationPlayer.play()`
   on the same clips is overridden. Change states through the tree.
 - **Wrong parameter path** → root parameters start at `parameters/`
@@ -134,7 +138,8 @@ func pop_in(node: Control) -> void:
 ## References
 
 - Read `references/animation-tree-and-tween.md` for transitions and advance conditions, clips
-  from separate animation files on one rig (character kits), root motion, one-shot and blend-tree nodes, Call Method tracks, `SpriteFrames`, and the full
+  from separate animation files on one rig (character kits), an upper-body layer, recoil with a
+  `SkeletonModifier3D`, a clip made from another, root motion, one-shot and blend-tree nodes, Call Method tracks, `SpriteFrames`, and the full
   Tween API including the 4.7 `tween_await()`.
 - Read `references/csharp.md` when the project uses C# (a `.csproj` next to `project.godot`):
   every example above and in the reference in C#, and the C# traps (Tween property paths,
@@ -164,6 +169,9 @@ were compile-checked on a 4.8 headless binary, with errors only for names your p
 checked name by name against the 4.8 class reference), and the notes below match the 4.8 class
 reference.
 
+- The upper-body layer, the recoil modifier and the made clip ran in GDScript and C# on a
+  synthetic skeleton (4.8): filtered bones follow the upper clip, the kick leans the bone and
+  fades. A headless run without `--fixed-fps` races through frames: wait real time for fades.
 - The importer's loop names (`Idle_Loop` → `Idle`, looping; `LoopWave` and `Gloop` keep their
   names and loop) were checked by importing a generated glTF on 4.8-stable.
 - New in 4.7: `Tween.tween_await()` with `AwaitTweener.set_timeout()`, and the Control

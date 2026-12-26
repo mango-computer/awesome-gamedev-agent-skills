@@ -174,6 +174,10 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `godot-animation`: an upper-body layer (a `Blend2` filtered from the chest bone down, so the
+  legs walk while the arms aim), recoil as a `SkeletonModifier3D` that adds to any clip, and a
+  clip made from another by replacing a few bones' keys; GDScript run on a synthetic skeleton,
+  C# in a test. From the FSM Lab's ranger.
 - Character kits, from putting a Quaternius ranger on the FSM Lab's logic: `godot-animation`
   merges clips from separate animation files on one rig, fits a clip to a state's duration and
   documents the importer's loop names (`Idle_Loop` imports as a looping `Idle`, checked on a

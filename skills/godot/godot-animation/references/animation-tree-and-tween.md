@@ -3,7 +3,8 @@
 Depth companion to `godot-animation`.
 
 Contents: AnimationPlayer essentials; Imported characters: clips from other files;
-AnimationTree nodes; Root motion; AnimatedSprite2D (sprite sheets); Tween (create_tween) details.
+AnimationTree nodes; Upper-body layer; Recoil on top of any clip; A clip made from another;
+Root motion; AnimatedSprite2D (sprite sheets); Tween (create_tween) details.
 
 ## AnimationPlayer essentials
 
@@ -95,6 +96,111 @@ func drive_tree(tree: AnimationTree) -> void:
 Parameter paths start at `"parameters/"`, then add each named child along the path and
 the property. The root itself adds no name: root blend position is
 `"parameters/blend_position"`; root state-machine playback is `"parameters/playback"`.
+
+## Upper-body layer: walk with the legs, aim with the arms
+
+One clip per body plays one gesture: with a weapon drawn, a walk swings the arms as if the
+hands were empty. Two layers fix it: below, the clip of the body's state; above, a weapon clip
+on the chest bone and everything under it (arms, head). A `Blend2` with a **bone filter** mixes
+them: filtered bones take input 1 by `blend_amount`, the others keep input 0.
+
+```gdscript
+# Each layer is a Transition with one input per clip (crossfade on change).
+func build_layers(tree: AnimationTree, skeleton: Skeleton3D, body_clips: Array[StringName],
+        upper_clips: Array[StringName], upper_from: String) -> void:
+    var graph := AnimationNodeBlendTree.new()
+    add_choice(graph, "base", body_clips)
+    add_choice(graph, "upper", upper_clips)
+    var layer := AnimationNodeBlend2.new()
+    layer.filter_enabled = true
+    var root := tree.get_node(tree.root_node)
+    var path := String(root.get_path_to(skeleton))           # tracks are "Skeleton3D:bone" from the root
+    var pending := [skeleton.find_bone(upper_from)]
+    while not pending.is_empty():                           # the bone and everything under it
+        var bone: int = pending.pop_back()
+        layer.set_filter_path(NodePath("%s:%s" % [path, skeleton.get_bone_name(bone)]), true)
+        pending.append_array(skeleton.get_bone_children(bone))
+    graph.add_node("layer", layer)
+    graph.connect_node("layer", 0, "base")
+    graph.connect_node("layer", 1, "upper")
+    graph.connect_node("output", 0, "layer")
+    tree.tree_root = graph
+    tree.active = true
+
+func add_choice(graph: AnimationNodeBlendTree, name: String, clips: Array[StringName]) -> void:
+    var choice := AnimationNodeTransition.new()
+    choice.xfade_time = 0.12
+    graph.add_node(name, choice)
+    for i in clips.size():
+        choice.add_input(clips[i])
+        var clip := AnimationNodeAnimation.new()
+        clip.animation = clips[i]
+        graph.add_node("%s_%s" % [name, clips[i]], clip)
+        graph.connect_node(name, i, "%s_%s" % [name, clips[i]])
+
+# Driving it from the two state machines (body and weapon):
+# tree.set("parameters/base/transition_request", "Walk")
+# tree.set("parameters/upper/transition_request", "Pistol_Idle")
+# tree.set("parameters/layer/blend_amount", 1.0)   # ease it from 0 when the weapon comes out
+```
+
+Speed and restarts go between a layer and the blend: an `AnimationNodeTimeScale`
+(`parameters/<name>/scale`) and an `AnimationNodeTimeSeek` (`parameters/<name>/seek_request = 0.0`
+starts the clip again). The tree replaces `AnimationPlayer.play()`: hold the clips in the
+tree's own library (`tree.add_animation_library("", clips)`) and drive only parameters.
+
+## Recoil on top of any clip: a SkeletonModifier3D
+
+A bone pose set in `_process()` is overwritten by the next animation update. A
+`SkeletonModifier3D`, a child of the `Skeleton3D`, runs after the animation on every skeleton
+update, so a kick adds to whatever clip plays and fades by itself:
+
+```gdscript
+class_name Recoil
+extends SkeletonModifier3D
+
+@export var bone := "spine_03"
+@export var max_degrees := 12.0
+@export var recovery := 10.0          # the kick divides by e every 1/recovery seconds
+var amount := 0.0
+
+func kick(strength: float) -> void:
+    amount = minf(amount + strength, 1.0)
+
+func _process_modification_with_delta(delta: float) -> void:
+    amount *= exp(-recovery * delta)
+    var skeleton := get_skeleton()
+    var b := skeleton.find_bone(bone)
+    if amount < 0.001 or b < 0:
+        return
+    # Back, in skeleton space, for a model facing +Z: a negative turn about X.
+    var global := skeleton.get_bone_global_pose(b)
+    var back := Basis(Vector3.RIGHT, -deg_to_rad(max_degrees * amount))
+    var parent := skeleton.get_bone_parent(b)
+    var parent_global := skeleton.get_bone_global_pose(parent) if parent >= 0 else Transform3D.IDENTITY
+    var local := parent_global.affine_inverse() * Transform3D(back * global.basis, global.origin)
+    skeleton.set_bone_pose_rotation(b, local.basis.get_rotation_quaternion())
+```
+
+To check the kick in a test, read the bone in the skeleton's `skeleton_updated` signal: read at
+another point of the frame, it can show the animation's pose without the modifier (seen on 4.8).
+
+## A clip made from another
+
+A short gesture the library lacks (a step while turning in place) can start from a clip it
+has: duplicate it and replace the keys of a few bones, so the rest of the body keeps moving.
+Long organic moves (a new jump, a roll) look stiff made this way; take them from a library.
+
+```gdscript
+func with_new_keys(source: Animation, track_path: String, keys: Dictionary) -> Animation:
+    var clip := source.duplicate() as Animation
+    var track := clip.find_track(NodePath(track_path), Animation.TYPE_ROTATION_3D)
+    while clip.track_get_key_count(track) > 0:
+        clip.track_remove_key(track, 0)
+    for time in keys:                                    # {seconds: Quaternion}
+        clip.rotation_track_insert_key(track, time, keys[time])
+    return clip
+```
 
 ## Root motion
 
