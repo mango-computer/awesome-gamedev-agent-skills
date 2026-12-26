@@ -3,7 +3,7 @@
 <a href="#game-loop">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/awesome-gamedev-mobile.jpg">
-    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 95 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
+    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 96 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
   </picture>
 </a>
 
@@ -11,7 +11,7 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[95 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[96 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
@@ -66,7 +66,7 @@ Open-source game development skills for AI coding agents. Created by
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-95%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-96%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/mango-computer/awesome-gamedev-agent-skills)](https://github.com/mango-computer/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -80,8 +80,8 @@ Godot 4.8 and a test was seen failing once.
 
 | | Original | This fork |
 |---|---|---|
-| Skills | 82 + router | 95 + router |
-| Godot skills | 16 | 26 |
+| Skills | 82 + router | 96 + router |
+| Godot skills | 16 | 27 |
 | Godot examples in C# | none | every Godot skill, tested on the 4.8 .NET editor |
 | Test modules | 24 | 55 |
 
@@ -329,7 +329,7 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-95 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+96 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
@@ -532,7 +532,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        95 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        96 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results
