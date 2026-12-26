@@ -145,7 +145,9 @@ func keep_only(instance: MeshInstance3D, bones: PackedStringArray) -> void:
     instance.mesh = head
 ```
 
-Call it after the body's skeleton is in place (`keep_only(body_mesh, ["Head", "neck_01"])`).
+Run it once in a tool script (`godot --headless --script`) and save the result with
+`ResourceSaver.save(body_mesh.mesh, "res://head.res")`; the game assigns the saved mesh to the
+body's `MeshInstance3D` instead of cutting while it plays.
 `get_aabb()` still covers the whole body afterwards, because the vertices are still there; to
 test the cut, measure the vertices the index uses. The body's meshes with one surface each are
 covered; loop over `get_surface_count()` for more.

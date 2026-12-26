@@ -181,8 +181,9 @@ and releases use [semantic versioning](https://semver.org/).
   bind by bone name) and cuts a base body down to its head so the skin does not poke through
   the clothes; `godot-csharp-state-machines` swaps the actor's body behind an interface, with the
   rig listening to `StateChanged` and connecting on the actor's `ready`; `godot-csharp` explains
-  an intermittent segfault on exit (the .NET finalizer racing the engine's shutdown after a
-  load that copied mesh arrays) and the collection that stops it.
+  an intermittent segfault on exit (the .NET finalizer after mesh arrays were copied while
+  playing): bake such work in a tool, and do not force a collection, which broke cached C#
+  resources.
 - `godot-physics` gotchas, measured on Godot 4.8 with Jolt: a frozen `RigidBody3D` let go right
   after it moved keeps the speed of that move (a crate flew through the walls at about 200 m/s),
   teleporting a kinematic body drags or launches what touches it (500 m/s), and a
