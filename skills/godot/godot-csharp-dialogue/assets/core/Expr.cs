@@ -53,10 +53,12 @@ public abstract class Expr
         _ => Convert.ToString(value, CultureInfo.InvariantCulture),
     };
 
-    /// <summary>Numbers of any type become double; the rest stays as it is.</summary>
+    /// <summary>Numbers of any type become double and an enum its name; the rest stays as it is.</summary>
     public static object Normalize(object value) => value switch
     {
-        int or long or float or short or byte or decimal => Convert.ToDouble(value, CultureInfo.InvariantCulture),
+        int or long or float or short or byte or decimal or uint or ulong or ushort or sbyte
+            => Convert.ToDouble(value, CultureInfo.InvariantCulture),
+        Enum e => e.ToString(),
         _ => value,
     };
 
@@ -260,6 +262,14 @@ public abstract class Expr
                         throw new ExprException($"unclosed text at {start}", start);
                     _tokens.Add(new Token(Kind.Text, text[start..(end + 1)], text[(i + 1)..end], start));
                     i = end + 1;
+                }
+                else if (c == MachineValues.Sigil)
+                {
+                    int end = MachineValues.NameEnd(text, i);
+                    if (end < 0)
+                        throw new ExprException($"'$' at {i} needs a name ($robot.Battery)", i);
+                    _tokens.Add(new Token(Kind.Name, text[start..end], null, start));
+                    i = end;
                 }
                 else if (char.IsLetter(c) || c == '_')
                 {

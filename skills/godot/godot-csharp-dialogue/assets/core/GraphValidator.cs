@@ -25,6 +25,8 @@ public sealed class ValidationOptions
     public ISet<string> GameVariables { get; init; }
     public ISet<string> Commands { get; init; }
     public ISet<string> Speakers { get; init; }
+    /// <summary>Whether a `$` name can be read (MachineValues.Knows). Without it, when names are checked, a `$` name is an error.</summary>
+    public Func<string, bool> MachineValues { get; init; }
 }
 
 /// <summary>
@@ -149,7 +151,9 @@ public static class GraphValidator
                 return;
             foreach (var (name, expression) in set)
             {
-                if (options?.StoryVariables != null && !options.StoryVariables.Contains(name))
+                if (name.StartsWith(Dialogue.MachineValues.Sigil))
+                    Error(id, $"'{name}' is a machine value, read-only");
+                else if (options?.StoryVariables != null && !options.StoryVariables.Contains(name))
                     Error(id, options.GameVariables?.Contains(name) == true
                         ? $"'{name}' is a game variable, read-only"
                         : $"sets '{name}', which is not a declared story variable");
@@ -166,11 +170,19 @@ public static class GraphValidator
 
         void Names(string id, Expr expr, string where)
         {
-            if (options?.StoryVariables == null && options?.GameVariables == null)
-                return;
+            bool checkNames = options?.StoryVariables != null || options?.GameVariables != null;
             foreach (string name in expr.Names)
-                if (options.StoryVariables?.Contains(name) != true && options.GameVariables?.Contains(name) != true)
+            {
+                if (name.StartsWith(Dialogue.MachineValues.Sigil))
+                {
+                    if (options?.MachineValues != null ? !options.MachineValues(name) : checkNames)
+                        Error(id, $"{where} reads '{name}', which no registered machine or object has");
+                }
+                else if (checkNames && options.StoryVariables?.Contains(name) != true && options.GameVariables?.Contains(name) != true)
+                {
                     Error(id, $"{where} reads '{name}', which is not declared");
+                }
+            }
         }
 
         void Commands(string id, List<string> commands)

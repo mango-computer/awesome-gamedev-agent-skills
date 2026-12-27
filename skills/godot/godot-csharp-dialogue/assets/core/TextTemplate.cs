@@ -6,13 +6,15 @@ namespace Dialogue;
 
 /// <summary>
 /// Text with placeholders: each `{expression}` is replaced by its value; `{{` and `}}` are literal braces.
-/// (Braces do not clash with BBCode, which uses square brackets.)
+/// A name such as `$robot.Battery` is a placeholder holding only that name (a value of a machine,
+/// MachineValues); `$$` is a literal `$`, and a `$` not followed by a letter (`$5`) is text. (Neither
+/// braces nor `$` clash with BBCode, which uses square brackets.)
 /// </summary>
 public static class TextTemplate
 {
     public static string Interpolate(string text, IVariables vars)
     {
-        if (string.IsNullOrEmpty(text) || text.IndexOf('{') < 0 && text.IndexOf('}') < 0)
+        if (string.IsNullOrEmpty(text) || text.IndexOfAny(Special) < 0)
             return text ?? "";
         var result = new StringBuilder(text.Length);
         Walk(text, literal => result.Append(literal), expr => result.Append(Expr.Format(Expr.Eval(expr, vars))));
@@ -30,6 +32,8 @@ public static class TextTemplate
         });
         return found;
     }
+
+    private static readonly char[] Special = { '{', '}', MachineValues.Sigil };
 
     private static void Walk(string text, System.Action<string> literal, System.Action<string> expression)
     {
@@ -50,9 +54,23 @@ public static class TextTemplate
                 expression(text[(i + 1)..end].Trim());
                 i = end + 1;
             }
+            else if (c == MachineValues.Sigil)
+            {
+                int end = i + 1 < text.Length && text[i + 1] == MachineValues.Sigil ? -1 : MachineValues.NameEnd(text, i);
+                if (end < 0)
+                {
+                    literal(MachineValues.Sigil.ToString());
+                    i += i + 1 < text.Length && text[i + 1] == MachineValues.Sigil ? 2 : 1;
+                }
+                else
+                {
+                    expression(text[i..end]);
+                    i = end;
+                }
+            }
             else
             {
-                int next = text.IndexOfAny(new[] { '{', '}' }, i + 1);
+                int next = text.IndexOfAny(Special, i + 1);
                 int stop = next < 0 ? text.Length : next;
                 literal(text[i..stop]);
                 i = stop;
