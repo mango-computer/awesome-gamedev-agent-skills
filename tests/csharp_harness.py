@@ -63,6 +63,8 @@ class DotnetExampleCase(unittest.TestCase):
     def dotnet_project(self, files, project_settings="", timeout=180):
         """Write a Godot .NET project with `files`, build it, import it, and yield it.
 
+        A value in `files` is text, or bytes for a binary file such as a PNG.
+
         The yielded object's `godot(*args)` runs the editor headless in the project and
         returns `(exit_code, log)`; `path` is the project folder.
         """
@@ -94,7 +96,10 @@ class DotnetExampleCase(unittest.TestCase):
             for name, content in project_files.items():
                 path = Path(directory) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
+                if isinstance(content, bytes):
+                    path.write_bytes(content)
+                else:
+                    path.write_text(content, encoding="utf-8")
             (Path(directory) / "tests").mkdir(exist_ok=True)   # also when no file goes under tests/
             shutil.copyfile(RUNNER, Path(directory) / "tests/GodotTestRunner.cs")
 
@@ -174,9 +179,10 @@ class DotnetExampleCase(unittest.TestCase):
         return log
 
     def run_csharp(self, files, tests=None, expect_passed=None, filter_=None, project_settings="",
-                   allowed_errors=None, timeout=180):
+                   allowed_errors=None, timeout=180, godot_args=()):
         """Build `files` (+ `tests`, saved as tests/ExampleTests.cs) and run GodotTestRunner.cs.
 
+        `godot_args` go to the editor before the script (such as `("--fixed-fps", "60")`).
         Returns the runner log. Fails on a non-zero exit, on unexpected `ERROR:` lines, and when
         `expect_passed` is given and the `Results:` line reports another count.
         """
@@ -184,7 +190,7 @@ class DotnetExampleCase(unittest.TestCase):
         if tests is not None:
             files["tests/ExampleTests.cs"] = textwrap.dedent(tests)
         with self.dotnet_project(files, project_settings, timeout) as project:
-            args = ["--script", "res://tests/GodotTestRunner.cs", "--"]
+            args = [*godot_args, "--script", "res://tests/GodotTestRunner.cs", "--"]
             if filter_:
                 args += ["--filter", filter_]
             code, log = project.godot(*args)

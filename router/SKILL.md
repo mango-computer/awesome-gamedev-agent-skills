@@ -117,6 +117,7 @@ Names only, for hosts that hide or cut descriptions. Open the one that fits by n
   `godot-csharp-bug-patterns`,
   `godot-export`, `godot-android-performance`, `godot-navigation`, `godot-particles`,
   `godot-localization`, `godot-state-machines`, `godot-csharp-state-machines`,
+  `godot-csharp-dialogue`,
   `godot-dev-cycle`, `godot-telemetry`,
   `godot-agent-playtest`
 - **Unity:** `unity-csharp-scripting`, `unity-input-system`, `unity-physics`,

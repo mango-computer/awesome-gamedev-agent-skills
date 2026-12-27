@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="DialogueStyle" format=3]
+
+[ext_resource type="Script" path="res://dialogue/view/DialogueStyle.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+MinFontSize = 14
+MaxFontSize = 30
+TextColor = Color(0.75, 1, 0.85, 1)
+NameFontSize = 24
+PanelColor = Color(0.02, 0.05, 0.04, 0.94)
+BorderColor = Color(0.2, 0.8, 0.5, 1)
+AccentColor = Color(0.4, 1, 0.6, 1)
+BorderWidth = 2
+CornerRadius = 2
+Padding = 16
+TextHeight = 120
+PortraitSide = 0
+PortraitSize = 170
+ChoiceColor = Color(0.03, 0.1, 0.07, 0.95)
+ChoiceHoverColor = Color(0.1, 0.35, 0.2, 0.98)
+ChoiceWidth = 600

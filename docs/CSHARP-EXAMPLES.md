@@ -5,9 +5,10 @@ is the contract for the C# half. The reference implementation is
 [`godot-state-machines`](../skills/godot/godot-state-machines/): its
 `references/csharp.md`, `assets/*.cs` and `tests/test_csharp_state_machines.py`.
 
-Three skills are C# only and have no GDScript twin: `godot-csharp`,
-`godot-csharp-headless-testing` and `godot-csharp-state-machines`. Their examples follow the
-same rules and live in their own `SKILL.md` and references.
+Some skills are C# only and have no GDScript twin: `godot-csharp`,
+`godot-csharp-headless-testing`, `godot-csharp-state-machines`, `godot-csharp-bug-patterns` and
+`godot-csharp-dialogue`. Their examples follow the same rules and live in their own `SKILL.md`
+and references.
 
 ## Where the C# goes
 
