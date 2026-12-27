@@ -194,6 +194,14 @@ and releases use [semantic versioning](https://semver.org/).
 - `godot-csharp-state-machines` testing: check that every scripted break (mutation) still finds
   its code before running any, and read a combination only the game reaches as a question: a
   timing the explorer never had (the shotgun's wait) made a legal one look like a fault.
+- `camera-systems`: behind and first-person views over world-space game logic (the camera keeps
+  its own heading and the controls become a move turned by it and a point ahead to face, so the
+  logic does not change), hiding the player's head from the first-person camera with a render
+  layer, and `screen_relative` on injected mouse motion in tests. From the FSM Lab's cameras.
+- `godot-animation`: an upper-body layer (a `Blend2` filtered from the chest bone down, so the
+  legs walk while the arms aim), recoil as a `SkeletonModifier3D` that adds to any clip, and a
+  clip made from another by replacing a few bones' keys; GDScript run on a synthetic skeleton,
+  C# in a test. From the FSM Lab's ranger.
 - Character kits, from putting a Quaternius ranger on the FSM Lab's logic: `godot-animation`
   merges clips from separate animation files on one rig, fits a clip to a state's duration and
   documents the importer's loop names (`Idle_Loop` imports as a looping `Idle`, checked on a
