@@ -6,7 +6,7 @@ Godot 4.8 .NET with .NET 10; run `dotnet build` before every headless run, becau
 loads the last compiled assembly.
 
 Contents: 1. play and wait · 2. state machine travel · 3. blend space · 4. tween pop-in ·
-imported characters · AnimationTree nodes · AnimatedSprite2D · Tween details · the headless check · C# gotchas
+imported characters · upper-body layer, recoil, a clip made from another · AnimationTree nodes · AnimatedSprite2D · Tween details · the headless check · C# gotchas
 
 Blocks that hold only methods go inside the node's own class, as in the GDScript.
 
@@ -126,6 +126,98 @@ public static class ImportedClips
 Add the player as a child of the instanced body's root, then
 `anim.AddAnimationLibrary("", ImportedClips.Merge(files))`. The importer renames clips that start
 or end with `loop` or `cycle`: `Idle_Loop` plays as `Idle` (see the reference).
+
+## Upper-body layer, recoil and a clip made from another
+
+```csharp
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>Two layers: the state's clip below, a weapon clip on `upperFrom` and every bone under it.</summary>
+public static class UpperBodyLayer
+{
+    public static void Build(AnimationTree tree, Skeleton3D skeleton, string[] bodyClips, string[] upperClips, string upperFrom)
+    {
+        var graph = new AnimationNodeBlendTree();
+        AddChoice(graph, "base", bodyClips);
+        AddChoice(graph, "upper", upperClips);
+        var layer = new AnimationNodeBlend2 { FilterEnabled = true };
+        string path = tree.GetNode(tree.RootNode).GetPathTo(skeleton);   // tracks are "Skeleton3D:bone" from the root
+        var pending = new Stack<int>(new[] { skeleton.FindBone(upperFrom) });
+        while (pending.Count > 0)
+        {
+            int bone = pending.Pop();
+            layer.SetFilterPath($"{path}:{skeleton.GetBoneName(bone)}", true);
+            foreach (int child in skeleton.GetBoneChildren(bone))
+                pending.Push(child);
+        }
+        graph.AddNode("layer", layer);
+        graph.ConnectNode("layer", 0, "base");
+        graph.ConnectNode("layer", 1, "upper");
+        graph.ConnectNode("output", 0, "layer");
+        tree.TreeRoot = graph;
+        tree.Active = true;
+    }
+
+    private static void AddChoice(AnimationNodeBlendTree graph, string name, string[] clips)
+    {
+        var choice = new AnimationNodeTransition { XfadeTime = 0.12 };
+        graph.AddNode(name, choice);
+        for (int i = 0; i < clips.Length; i++)
+        {
+            choice.AddInput(clips[i]);
+            graph.AddNode($"{name}_{clips[i]}", new AnimationNodeAnimation { Animation = clips[i] });
+            graph.ConnectNode(name, i, $"{name}_{clips[i]}");
+        }
+    }
+}
+
+/// <summary>A kick on one bone after the animation, fading by itself (a model facing +Z leans back).</summary>
+[GlobalClass]
+public partial class Recoil : SkeletonModifier3D
+{
+    [Export] public string Bone { get; set; } = "spine_03";
+    [Export] public float MaxDegrees { get; set; } = 12f;
+    [Export] public float Recovery { get; set; } = 10f;
+    public float Amount { get; private set; }
+
+    public void Kick(float strength) => Amount = Mathf.Min(Amount + strength, 1f);
+
+    public override void _ProcessModificationWithDelta(double delta)
+    {
+        Amount *= Mathf.Exp(-Recovery * (float)delta);
+        Skeleton3D skeleton = GetSkeleton();
+        int bone = skeleton?.FindBone(Bone) ?? -1;
+        if (Amount < 1e-3f || bone < 0)
+            return;
+        Transform3D global = skeleton.GetBoneGlobalPose(bone);
+        var back = new Basis(Vector3.Right, -Mathf.DegToRad(MaxDegrees * Amount));
+        int parent = skeleton.GetBoneParent(bone);
+        Transform3D parentGlobal = parent >= 0 ? skeleton.GetBoneGlobalPose(parent) : Transform3D.Identity;
+        Transform3D local = parentGlobal.AffineInverse() * new Transform3D(back * global.Basis, global.Origin);
+        skeleton.SetBonePoseRotation(bone, local.Basis.GetRotationQuaternion());
+    }
+}
+
+public static class MadeClips
+{
+    /// <summary>A copy of `source` with one bone's rotation keys replaced ({seconds: rotation}).</summary>
+    public static Animation WithNewKeys(Animation source, string trackPath, IReadOnlyDictionary<double, Quaternion> keys)
+    {
+        var clip = (Animation)source.Duplicate();
+        int track = clip.FindTrack(trackPath, Animation.TrackType.Rotation3D);
+        while (clip.TrackGetKeyCount(track) > 0)
+            clip.TrackRemoveKey(track, 0);
+        foreach (var (time, rotation) in keys)
+            clip.RotationTrackInsertKey(track, time, rotation);
+        return clip;
+    }
+}
+```
+
+Drive the layers with the same parameters as in GDScript (`parameters/base/transition_request`,
+`parameters/upper/transition_request`, `parameters/layer/blend_amount`) through `tree.Set()`.
+Add the `Recoil` node as a child of the `Skeleton3D`.
 
 ## AnimationTree nodes
 

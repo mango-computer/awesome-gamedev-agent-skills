@@ -264,6 +264,84 @@ class AnimationCSharpExamples(DotnetExampleCase):
         """
         self.run_csharp(files, tests, expect_passed=1)
 
+    def test_upper_body_layer_recoil_and_a_made_clip(self):
+        files = {"Layers.cs": csharp_snippet(cs(ANIMATION), "## Upper-body layer, recoil")}
+        tests = """\
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Godot;
+
+            public class LayerTests
+            {
+                static Quaternion Rot(float degrees) => new Quaternion(Vector3.Right, Mathf.DegToRad(degrees));
+
+                // Constant poses: the leg and the arm at fixed angles.
+                static Animation Clip(float leg, float arm)
+                {
+                    var clip = new Animation { Length = 1f, LoopMode = Animation.LoopModeEnum.Linear };
+                    foreach (var (bone, degrees) in new[] { ("leg", leg), ("arm", arm) })
+                    {
+                        int track = clip.AddTrack(Animation.TrackType.Rotation3D);
+                        clip.TrackSetPath(track, $"Skeleton3D:{bone}");
+                        clip.RotationTrackInsertKey(track, 0.0, Rot(degrees));
+                    }
+                    return clip;
+                }
+
+                static float Degrees(Skeleton3D skeleton, string bone)
+                {
+                    Quaternion q = skeleton.GetBonePoseRotation(skeleton.FindBone(bone));
+                    return Mathf.RadToDeg(q.GetAngle()) * Mathf.Sign(q.X);
+                }
+
+                [GodotTest]
+                public static async Task LegsBelowArmsAboveAKickAndANewClip(TestContext t)
+                {
+                    var body = new Node3D();
+                    t.Scratch.AddChild(body);
+                    var skeleton = new Skeleton3D { Name = "Skeleton3D" };
+                    body.AddChild(skeleton);
+                    foreach (string bone in new[] { "root", "leg", "spine", "arm" })
+                        skeleton.AddBone(bone);
+                    skeleton.SetBoneParent(1, 0);
+                    skeleton.SetBoneParent(2, 0);
+                    skeleton.SetBoneParent(3, 2);
+                    var clips = new AnimationLibrary();
+                    clips.AddAnimation("Walk", Clip(30f, 40f));
+                    clips.AddAnimation("Hold", Clip(-50f, -60f));
+                    clips.AddAnimation("Step", MadeClips.WithNewKeys(clips.GetAnimation("Walk"), "Skeleton3D:leg",
+                        new Dictionary<double, Quaternion> { [0.0] = Rot(5f), [0.5] = Rot(25f) }));
+                    var tree = new AnimationTree();
+                    body.AddChild(tree);
+                    tree.AddAnimationLibrary("", clips);
+                    UpperBodyLayer.Build(tree, skeleton, new[] { "Walk", "Step" }, new[] { "Hold" }, "spine");
+                    tree.Set("parameters/base/transition_request", "Walk");
+                    tree.Set("parameters/upper/transition_request", "Hold");
+                    tree.Set("parameters/layer/blend_amount", 1f);
+                    await t.ProcessFrames(5);
+                    t.Check(Mathf.Abs(Degrees(skeleton, "leg") - 30f) < 0.5f, $"the leg walks: {Degrees(skeleton, "leg"):0.0}");
+                    t.Check(Mathf.Abs(Degrees(skeleton, "arm") + 60f) < 0.5f, $"the arm holds: {Degrees(skeleton, "arm"):0.0}");
+                    tree.Set("parameters/layer/blend_amount", 0f);
+                    await t.ProcessFrames(2);
+                    t.Check(Mathf.Abs(Degrees(skeleton, "arm") - 40f) < 0.5f, $"without the layer the arm walks: {Degrees(skeleton, "arm"):0.0}");
+                    var recoil = new Recoil { Bone = "spine" };
+                    skeleton.AddChild(recoil);
+                    float leaned = 0f;
+                    skeleton.SkeletonUpdated += () => leaned = Mathf.Min(leaned, skeleton.GetBoneGlobalPose(2).Basis.Y.Z);
+                    recoil.Kick(1f);
+                    await t.ProcessFrames(3);
+                    t.Check(leaned < -0.1f, $"the kick leans the spine back: {leaned:0.000}");
+                    // Real time: a headless run without --fixed-fps draws frames as fast as it can.
+                    await body.ToSignal(body.GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+                    t.Check(recoil.Amount < 0.01f, $"and fades: {recoil.Amount:0.000}");
+                    Animation step = clips.GetAnimation("Step");
+                    t.Equal(2, step.TrackGetKeyCount(step.FindTrack("Skeleton3D:leg", Animation.TrackType.Rotation3D)), "the leg has its new keys");
+                    t.Check(step.FindTrack("Skeleton3D:arm", Animation.TrackType.Rotation3D) >= 0, "the arm keeps its track");
+                }
+            }
+        """
+        self.run_csharp(files, tests, expect_passed=1)
+
     def test_animation_check_reads_a_csharp_scene(self):
         player = """\
             using Godot;
