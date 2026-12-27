@@ -27,6 +27,8 @@ public sealed class ValidationOptions
     public ISet<string> Speakers { get; init; }
     /// <summary>Whether a `$` name can be read (MachineValues.Knows). Without it, when names are checked, a `$` name is an error.</summary>
     public Func<string, bool> MachineValues { get; init; }
+    /// <summary>Tags of custom effects installed in the view: no warning for them.</summary>
+    public ISet<string> MarkupTags { get; init; }
 }
 
 /// <summary>
@@ -119,7 +121,11 @@ public static class GraphValidator
             {
                 foreach (string expression in TextTemplate.Expressions(text))
                     Names(id, Expr.Parse(expression), what);
-                Markup.Parse(text);
+                Markup.Parse(text, options?.MarkupTags);
+                foreach (string tag in Markup.UnknownTags(text, options?.MarkupTags))
+                    Warn(id, $"{what}: [{tag}] is not BBCode or an installed effect, so it shows as text");
+                foreach (string tag in Markup.InvalidCharTags(text))
+                    Warn(id, $"{what}: [{tag}] is not a hexadecimal code point (Godot shows \uFFFD and logs an error)");
             }
             catch (ExprException e)
             {

@@ -2,8 +2,14 @@
 
 [ext_resource type="Script" path="res://dialogue/view/DialogueStyle.cs" id="1"]
 
+[sub_resource type="SystemFont" id="mono"]
+font_names = PackedStringArray("Monospace")
+
 [resource]
 script = ExtResource("1")
+TextFont = SubResource("mono")
+TextOutlineSize = 2
+TextOutlineColor = Color(0, 0, 0, 0.9)
 MinFontSize = 14
 MaxFontSize = 30
 TextColor = Color(0.75, 1, 0.85, 1)

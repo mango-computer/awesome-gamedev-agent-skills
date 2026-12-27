@@ -20,7 +20,11 @@ and releases use [semantic versioning](https://semver.org/).
   nodes; a passive `DialogueBoxView` fits the font to the box and takes its look from a
   `DialogueStyle` resource. Lines, expressions and conditions read the game's state machines with
   `$name.Property` (the active state, a state's or the model's getters, read-only, checked when a
-  dialogue opens). Save and load mid-line replay what a view needs. Tests: an xUnit
+  dialogue opens). Every Godot tag counts as Godot 4.8 counts it for the typewriter (images, breaks,
+  `[char]`, invisible marks, list ends, drop caps; measured against `GetTotalCharacterCount()`), custom
+  `RichTextEffect` tags installed in the view are markup, the style sets the text and name fonts, the
+  text outline and the line spacing, and expressions take an inline conditional for plurals
+  (`{n == 1 ? 'time' : 'times'}`). Save and load mid-line replay what a view needs. Tests: an xUnit
   suite with an exhaustive explorer of action pairs and invariants, and engine tests that check
   the rune count against `RichTextLabel` and every shipped line in every style.
   `tests/test_csharp_dialogue.py` builds the assets and runs both.

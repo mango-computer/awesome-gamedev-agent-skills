@@ -13,7 +13,7 @@
     "bought": { "speaker": "cargo", "mood": "happy", "line": "Installed! You have {scrap} scrap left.", "next": "shop" },
     "door": { "await": "door_open", "next": "opened" },
     "opened": { "speaker": "cargo", "line": "It's open now. [speed=0.4]Don't touch anything...[/speed]", "next": "shop" },
-    "trust_talk": { "speaker": "cargo", "mood": "angry", "line": "Trust? I trust you {trust} times more than yesterday, which is not much.", "next": "shop" },
+    "trust_talk": { "speaker": "cargo", "mood": "angry", "line": "Trust? I trust you {trust} {trust == 1 ? 'time' : 'times'} more than yesterday, which is not much.", "next": "shop" },
     "bye": { "speaker": "cargo", "line": "Come back with your pockets full!", "end": true }
   }
 }

@@ -184,10 +184,11 @@ public partial class DialogueController : Node
             Commands = KnownCommands.Count > 0 ? KnownCommands.ToHashSet() : null,
             Speakers = Speakers.Count > 0 ? Speakers.Where(s => s != null).Select(s => s.Id).ToHashSet() : null,
             MachineValues = Values.Knows,
+            MarkupTags = Model.MarkupTags,
         };
         // Without declared game names the variables are not checked (the game may supply them from code).
         if (GameVariables != null && GameVariableNames.Count == 0)
-            options = new ValidationOptions { Commands = options.Commands, Speakers = options.Speakers, MachineValues = Values.Knows };
+            options = new ValidationOptions { Commands = options.Commands, Speakers = options.Speakers, MachineValues = Values.Knows, MarkupTags = Model.MarkupTags };
         LastIssues = GraphValidator.Validate(graph, options);
         foreach (Issue issue in LastIssues)
         {

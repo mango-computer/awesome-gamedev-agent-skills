@@ -10,7 +10,7 @@ extending by inheritance · save and load
 | Machine template | `fsm/core` (from `godot-csharp-state-machines`) | nothing |
 | Core | `dialogue/core`: `Graph`, `DialogueJson`, `GraphBuilder`, `Markup`, `Expr`, `TextTemplate`, `Variables`, `MachineValues`, `GraphValidator`, `DialogueModel`, `Requests`, `DialogueStates`, `DialogueFlow`, `DialogueSave`, `Events`, `Tuning`, `Translator` | the template |
 | Godot | `dialogue/godot`: `DialogueController`, `DialogueResource`, `SpeakerResource`, `DialogueTuningResource`, `DialogueListener`, `DialogueInput` | core, `StateMachineNode` |
-| View | `dialogue/view`: `DialogueBoxView`, `FitText`, `DialogueStyle` | the controller's signals |
+| View | `dialogue/view`: `DialogueBoxView`, `FitText`, `DialogueStyle`, `GhostEffect` (a sample custom effect) | the controller's signals |
 
 The core is the model of the machine (its context) plus states plus a façade. The model never
 calls Godot and never calls the game: every change goes to its outbox, and the flow delivers it.

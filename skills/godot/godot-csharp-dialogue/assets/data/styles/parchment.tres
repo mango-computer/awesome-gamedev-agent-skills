@@ -2,11 +2,17 @@
 
 [ext_resource type="Script" path="res://dialogue/view/DialogueStyle.cs" id="1"]
 
+[sub_resource type="SystemFont" id="serif"]
+font_names = PackedStringArray("Serif")
+
 [resource]
 script = ExtResource("1")
 MinFontSize = 16
 MaxFontSize = 34
 TextColor = Color(0.24, 0.15, 0.08, 1)
+TextFont = SubResource("serif")
+NameFont = SubResource("serif")
+LineSpacing = 4
 NameFontSize = 28
 NameOutlineColor = Color(0.25, 0.14, 0.06, 1)
 NameOutlineSize = 6

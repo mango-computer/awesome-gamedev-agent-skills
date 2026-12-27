@@ -52,7 +52,11 @@ always picks "back" can loop legitimately.
   lines; the font is the largest that fits; the view follows the controller (name, portrait per mood,
   partial text while typing, the mark only in `shown`, a button per choice, focus restored); a long
   line shrinks and a short one grows back; every shipped line fits in every style; a style change
-  moves nothing in the conversation.
+  moves nothing in the conversation. Every row of `Markup`'s tag table (images, breaks, `[char]`,
+  the invisible marks, drop caps, nested lists, a custom effect installed in the label) is checked
+  against `GetTotalCharacterCount()`; the text font, outline and spacing reach the text, the
+  measurer, the name and the buttons, and a wide spacing shrinks the font so the line still fits; an
+  installed effect's tag is markup for the core.
 
 Set `Root.Size` (1280×720) first: a headless root is 64×64 and the layout would be meaningless.
 
@@ -69,12 +73,15 @@ runner's timeout is game time under `--fixed-fps`: raise it with `--timeout` for
 
 ## Mutations
 
-Break one rule at a time in a copy of the project and check its tests fail. The lab's list of 31
+Break one rule at a time in a copy of the project and check its tests fail. The lab's list of 41
 covers the expression language, rune counting, BBCode counting, atomic `set`, silent cycles, commands
 as a stop, the loop order, both same-kind restarts, the grace, revealing before advancing, the open
 policy, the latch, pauses, choice conditions, the backlog bound, end reasons, the replay after
 loading, saving the reveal, listeners per controller, running while paused, validation, font
 fitting, the view's reveal and its continue mark, and for `$` values the escape, a name that takes a
 sentence's period, `state` read as the path, the context before the states, a writable value and
-a controller that skips the check. Check every pattern still exists before starting,
+a controller that skips the check, and for the text an image counted by its path, a drop cap
+counted, `[br]` not counted, a break after every list end, effects ignored, pauses from the readable
+text, a conditional that evaluates both branches, no warning for unknown tags, a measurer without
+the line spacing and a view that does not register its effects. Check every pattern still exists before starting,
 and report a mutation that does not build apart from a survivor.
