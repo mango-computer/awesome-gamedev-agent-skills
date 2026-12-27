@@ -3,7 +3,7 @@
 <a href="#game-loop">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/awesome-gamedev-mobile.jpg">
-    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 96 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
+    <img src="docs/assets/awesome-gamedev.jpg" width="100%" alt="Awesome GameDev Agent Skills, Godot fork: 97 skills, GDScript and C#, tested on Godot 4.8. Screenshots of Circuito Roto, a Godot 4.8 C# action demo built with these skills: a boss fight in the central plaza, the title screen and the industrial district.">
   </picture>
 </a>
 
@@ -11,13 +11,13 @@
 
 **Make games with your AI coding agent.** Describe a whole game or just how a jump should
 feel. The [router](#how-the-router-picks-skills) picks what your project needs from
-[96 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
+[97 skills across 12 engines](#catalog): Godot, Unity, Unreal, Bevy, Phaser, three.js,
 Roblox and more. The skills work in Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI
 and [other agents](#agent-compatibility).
 
 > **This is a Godot-focused fork** of
 > [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills),
-> maintained by [mango-computer](https://github.com/mango-computer). It adds 13 skills, a tested
+> maintained by [mango-computer](https://github.com/mango-computer). It adds 14 skills, a tested
 > C# version of every Godot example and a Godot 4.8 check of every Godot fact.
 > See [what this fork adds](#what-this-fork-adds).
 
@@ -66,7 +66,7 @@ Open-source game development skills for AI coding agents. Created by
 [![skills.sh installs](https://skills.sh/b/gamedev-skills/awesome-gamedev-agent-skills)](https://skills.sh/gamedev-skills/awesome-gamedev-agent-skills)
 [![Engines checked](https://img.shields.io/badge/engines%20checked-2026--12--16-brightgreen)](docs/VERSION-SUPPORT.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Skills](https://img.shields.io/badge/skills-96%20%2B%20router-brightgreen)](skills/)
+[![Skills](https://img.shields.io/badge/skills-97%20%2B%20router-brightgreen)](skills/)
 [![Format](https://img.shields.io/badge/format-Agent%20Skills-informational)](docs/SKILL-FORMAT.md)
 [![Last commit](https://img.shields.io/github/last-commit/mango-computer/awesome-gamedev-agent-skills)](https://github.com/mango-computer/awesome-gamedev-agent-skills/commits/main)
 [![Sponsor](https://img.shields.io/badge/sponsor-this%20project-ea4aaa)](#sponsors)
@@ -80,10 +80,10 @@ Godot 4.8 and a test was seen failing once.
 
 | | Original | This fork |
 |---|---|---|
-| Skills | 82 + router | 96 + router |
-| Godot skills | 16 | 27 |
+| Skills | 82 + router | 97 + router |
+| Godot skills | 16 | 28 |
 | Godot examples in C# | none | every Godot skill, tested on the 4.8 .NET editor |
-| Test modules | 24 | 55 |
+| Test modules | 24 | 56 |
 
 **New skills**
 
@@ -95,6 +95,9 @@ Godot 4.8 and a test was seen failing once.
   frame times), `godot-agent-playtest` (bots that play the game headless and report softlocks,
   unreachable goals and frame times), `godot-csharp-bug-patterns` (nine bug patterns from a real
   C# game review, each with a rule, a strict test that fails on the bug, and a checker),
+  `godot-csharp-dialogue` (a visual-novel dialogue box as a reusable C# component: an
+  engine-free core on the state machine template, signals to the game, a view whose font fits
+  the box, xUnit, an explorer and a view oracle),
   `godot-navigation`, `godot-particles`,
   `godot-localization`, `godot-android-performance` and `godot-csharp-headless-testing`.
 - Disciplines: `player-experience` (how play feels, measured from events and short in-game
@@ -329,12 +332,12 @@ tests inside the Unity Editor, Unreal Editor or Roblox Studio.
 
 ## Catalog
 
-96 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
+97 skills across 9 categories — each links to its `SKILL.md` below. Engine versions
 are in the [version guide](docs/VERSION-SUPPORT.md).
 
 ### Engines
 
-#### Godot — 26 ([`skills/godot/`](skills/godot/)) · Godot 4.8
+#### Godot — 28 ([`skills/godot/`](skills/godot/)) · Godot 4.8
 
 | Skill | Scope |
 |-------|-------|
@@ -365,6 +368,7 @@ are in the [version guide](docs/VERSION-SUPPORT.md).
 | [`godot-agent-playtest`](skills/godot/godot-agent-playtest/SKILL.md) | Bots that play the game headless in GDScript or C#: route replay, seeded explorer, navigation goal seeker, stuck and softlock detection, JSONL run log, a report with performance, functionality and experience-proxy verdicts |
 | [`godot-state-machines`](skills/godot/godot-state-machines/SKILL.md) | `enum` and node-based state machines: enter/exit, queued transitions, player states, pushdown and nested states, game flow, headless checker |
 | [`godot-csharp-state-machines`](skills/godot/godot-csharp-state-machines/SKILL.md) | C# state machines on an engine-free core that manages states it does not know: states injected by id with their own entries, added and removed while the game runs (abilities), typed events, guards, pushdown and nested states, a node that emits signals, an optional stats module with timed modifiers, xUnit tests without the engine, transition log and telemetry |
+| [`godot-csharp-dialogue`](skills/godot/godot-csharp-dialogue/SKILL.md) | A visual-novel dialogue box as a reusable C# component: JSON conversations with choices, conditions, variables, commands and awaits, a typewriter with pauses, a controller that talks only through signals, command listeners, a passive view whose font fits the box and whose look is a style resource, save and load mid-line, xUnit, an exhaustive explorer and engine tests |
 
 #### Unity — 9 ([`skills/unity/`](skills/unity/)) · Unity 6.7 LTS and 6.3 LTS
 
@@ -532,7 +536,7 @@ func _physics_process(delta: float) -> void:
 ## Repository layout
 
 ```
-skills/        96 specialized skills, grouped by engine / discipline / genre / workflow
+skills/        97 specialized skills, grouped by engine / discipline / genre / workflow
 router/        the master router skill (+ references/)
 docs/          authoring standard, installation, compatibility
 evals/         routing tests and results

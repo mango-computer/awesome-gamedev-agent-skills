@@ -7,6 +7,21 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Added
 
+- `godot-csharp-dialogue`: a visual-novel dialogue box for Godot 4.8 C# as a reusable
+  component, built in layers on the `godot-csharp-state-machines` template. An engine-free core
+  reads JSON conversations (lines, choices with conditions, story variables set atomically,
+  read-only game variables, commands, branches, waits and awaits), checks them with a validator,
+  and types each line in runes with BBCode, `[pause]`, `[speed]` and punctuation pauses. Its
+  states (`closed`; `open` with `holding`, `typing`, `shown`, `choosing`) derive from one
+  `DialogueState` that applies the input grace and restarts on a second stop of its kind; a
+  `DialogueFlow` façade settles each request in a fixed order, so a command stops the cursor and
+  the next line reads what the game did, and a game adds states by inheriting it. A
+  `DialogueController` node turns events into signals and hands commands to `DialogueListener`
+  nodes; a passive `DialogueBoxView` fits the font to the box and takes its look from a
+  `DialogueStyle` resource. Save and load mid-line replay what a view needs. Tests: an xUnit
+  suite with an exhaustive explorer of action pairs and invariants, and engine tests that check
+  the rune count against `RichTextLabel` and every shipped line in every style.
+  `tests/test_csharp_dialogue.py` builds the assets and runs both.
 - `godot-csharp-state-machines`: state machines for Godot 4.8 C# projects on an engine-free
   core that manages states it does not know. Each state is injected under an id
   (`Add(id, state, parent)`) and declares its own entries: from which states, on what condition
@@ -174,10 +189,9 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
-- `camera-systems`: behind and first-person views over world-space game logic (the camera keeps
-  its own heading and the controls become a move turned by it and a point ahead to face, so the
-  logic does not change), hiding the player's head from the first-person camera with a render
-  layer, and `screen_relative` on injected mouse motion in tests. From the FSM Lab's cameras.
+- `godot-csharp-state-machines` testing: check that every scripted break (mutation) still finds
+  its code before running any, and read a combination only the game reaches as a question: a
+  timing the explorer never had (the shotgun's wait) made a legal one look like a fault.
 - Character kits, from putting a Quaternius ranger on the FSM Lab's logic: `godot-animation`
   merges clips from separate animation files on one rig, fits a clip to a state's duration and
   documents the importer's loop names (`Idle_Loop` imports as a looping `Idle`, checked on a

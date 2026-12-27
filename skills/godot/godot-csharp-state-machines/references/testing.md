@@ -351,6 +351,14 @@ Before trusting a new test, break the thing it checks and watch it fail:
 Restore the code and see it pass. For the core, `FsmCoreTests.cs` already covers the semantics;
 run it after any change to `fsm/core/`.
 
+Kept as a script (each break: a file, the exact code, its replacement, the tests that must fail),
+the breaks rot: a later change rewrites the code a break looks for, and the run stops halfway. On
+the test bench four of 351 had gone stale (the refusal rule, recording a command, teleporting,
+removing an ability). Check every break's code is still there before breaking anything, and list
+all the missing ones at once. When you point a stale break at the new code, run it alone and see
+its tests fail: one re-pointed at the wrong line (the core's hold lives in the "target already
+active" check, not in the result check after it) survived the whole run without a sound.
+
 ## Playing it with a bot
 
 Tests check what someone thought of. A seeded bot that plays the real level with real input
@@ -383,6 +391,13 @@ situations × 37 actions (inputs and world events) × 14 seconds took 6 s and fo
 the bot had not: a refused entry freezing the step, and removing a state before a loaded machine
 started. Its reachable transitions, body×arms pairs and state×action pairs are the list the bot's
 coverage is measured against.
+
+**A pair only the game reaches is a question, not a fault.** Compare the bot's pairs with the
+explorer's both ways. A pair the explorer never makes can be legal: on the test bench the second
+swing with the arms still in `firing` was the shotgun's 0.8 s wait between shots, longer than a
+swing (firing again still needs free hands, and the guard refused it). The explorer only handed
+out the rifle and the pistol; giving the shotgun and a "just fired the shotgun" situation made it
+reach the pair. Give the explorer every value whose timing differs (each weapon, each tuning).
 
 Test the oracle the same way as the tests: break one thing at a time on purpose and see it fire.
 Expect most early alarms to be the oracle's own (a heal made by code, damage clamped at zero

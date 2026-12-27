@@ -1518,6 +1518,42 @@
     "notes": "near-miss for godot-csharp-state-machines. near-miss: choosing the decision model, not building the machine"
   },
   {
+    "id": "godot-csharp-dialogue.s1",
+    "prompt": "godot 4.8 c#: i need a visual novel style dialogue box i can reuse in every scene, with choice buttons that trigger game code through signals, and i want the logic unit tested without the engine",
+    "expected": [
+      "godot-csharp-dialogue"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-dialogue. reusable component with signals and tests"
+  },
+  {
+    "id": "godot-csharp-dialogue.s2",
+    "prompt": "my godot c# dialogue text overflows the panel on long lines and the typewriter effect skips ahead when a line has an emoji. how do i make the font shrink to fit and count characters right?",
+    "expected": [
+      "godot-csharp-dialogue"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-dialogue. font fitting and rune counting. AMBIGUOUS: godot-ui-control covers RichTextLabel"
+  },
+  {
+    "id": "godot-csharp-dialogue.s3",
+    "prompt": "godot C#: the npc says 'opening the door' and my level opens it from a signal, but the conversation then waits forever, and after loading a save mid-conversation the dialogue box is empty",
+    "expected": [
+      "godot-csharp-dialogue"
+    ],
+    "kind": "should",
+    "notes": "should-trigger godot-csharp-dialogue. command and await, save loaded mid-line. AMBIGUOUS: godot-csharp-bug-patterns names dialogue lines missing"
+  },
+  {
+    "id": "godot-csharp-dialogue.nm",
+    "prompt": "should i write my branching dialogue in ink or yarn spinner, and how do i give every line a localization id?",
+    "expected": [
+      "dialogue-systems"
+    ],
+    "kind": "near-miss",
+    "notes": "near-miss for godot-csharp-dialogue. dialogue design and tools, not the Godot C# component"
+  },
+  {
     "id": "godot-dev-cycle.s1",
     "prompt": "i want to build my godot 4.8 platformer one feature at a time with tests so nothing breaks, how do i set that up",
     "expected": [
