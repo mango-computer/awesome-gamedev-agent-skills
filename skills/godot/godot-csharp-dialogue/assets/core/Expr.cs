@@ -92,6 +92,15 @@ public abstract class Expr
         }
     }
 
+    /// <summary>`c ? a : b`: only the chosen branch is evaluated (the other may read what does not exist yet).</summary>
+    private sealed class Choice : Expr
+    {
+        private readonly Expr _test, _yes, _no;
+        public Choice(Expr test, Expr yes, Expr no) => (_test, _yes, _no) = (test, yes, no);
+
+        public override object Evaluate(IVariables vars) => Truthy(_test.Evaluate(vars)) ? _yes.Evaluate(vars) : _no.Evaluate(vars);
+    }
+
     private sealed class Binary : Expr
     {
         private readonly string _op;
@@ -138,7 +147,7 @@ public abstract class Expr
     private sealed class Parser
     {
         private static readonly HashSet<string> Words = new() { "and", "or", "not", "true", "false" };
-        private static readonly string[] Symbols = { "==", "!=", "<=", ">=", "<", ">", "+", "-", "(", ")" };
+        private static readonly string[] Symbols = { "==", "!=", "<=", ">=", "<", ">", "+", "-", "(", ")", "?", ":" };
         private readonly List<Token> _tokens = new();
         private int _pos;
 
@@ -148,7 +157,7 @@ public abstract class Expr
 
         public Expr ParseAll()
         {
-            Expr expr = Or();
+            Expr expr = Conditional();
             Token rest = Peek;
             return rest.Kind == Kind.End ? expr : throw new ExprException($"unexpected '{rest.Text}' at {rest.At}", rest.At);
         }
@@ -163,6 +172,18 @@ public abstract class Expr
                 return true;
             }
             return false;
+        }
+
+        // `c ? a : b`: the lowest precedence, right-associative (a ? b : c ? d : e).
+        private Expr Conditional()
+        {
+            Expr test = Or();
+            if (!Accept("?"))
+                return test;
+            Expr yes = Conditional();
+            if (!Accept(":"))
+                throw new ExprException($"missing ':' at {Peek.At}", Peek.At);
+            return new Choice(test, yes, Conditional());
         }
 
         private Expr Or()
@@ -227,7 +248,7 @@ public abstract class Expr
             }
             if (Accept("("))
             {
-                Expr inner = Or();
+                Expr inner = Conditional();
                 return Accept(")") ? inner : throw new ExprException($"missing ')' at {Peek.At}", Peek.At);
             }
             string what = t.Kind == Kind.End ? "end of expression" : $"'{t.Text}'";

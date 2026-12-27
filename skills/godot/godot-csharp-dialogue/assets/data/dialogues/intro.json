@@ -1,6 +1,7 @@
 {
   // Chispa introduces the lab: pauses, speed, emoji, a long line that fits itself,
-  // choices without a line, branches by trust and a wait.
+  // choices without a line, branches by trust, a custom effect ([ghost], installed in the view's
+  // Effects) and an image in the text, and a wait.
   "start": "hello",
   "nodes": {
     "hello": { "speaker": "chispa", "line": "Hello![pause=0.4] I'm [color=#b6f27b]Chispa[/color] 🤖, the guide of this lab.", "next": "explain" },
@@ -12,7 +13,7 @@
     "thanks": { "speaker": "chispa", "mood": "happy", "line": "Thanks! My trust in you rises to {trust}.", "next": "fork" },
     "slower": { "speaker": "chispa", "line": "[speed=0.3]Okay...[/speed][pause=0.5] nice and slow.", "next": "fork" },
     "fork": { "branch": [ { "if": "trust >= 2", "to": "secret" }, { "to": "pause" } ] },
-    "secret": { "speaker": "chispa", "line": "Let me tell you a secret: Cargo has the warehouse key.", "next": "pause" },
+    "secret": { "speaker": "chispa", "line": "Let me tell you a [ghost]secret[/ghost]: Cargo [img=28x28]res://data/portraits/cargo.png[/img] has the warehouse key.", "next": "pause" },
     "pause": { "wait": 0.6, "next": "bye" },
     "bye": { "speaker": "chispa", "line": "Talk to Cargo whenever you like. Good luck!", "end": true }
   }

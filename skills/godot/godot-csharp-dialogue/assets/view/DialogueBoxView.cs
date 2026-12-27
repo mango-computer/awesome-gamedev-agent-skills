@@ -33,11 +33,20 @@ public partial class DialogueBoxView : Control
 
     [Export] public DialogueController Controller { get; set; }
     [Export] public DialogueStyle Style { get; set; }
+    /// <summary>
+    /// Custom effects (RichTextEffect with its `bbcode` field): installed in the text and the measurer,
+    /// and their tags registered on the controller when the view listens to it (markup for the core,
+    /// not text). They belong to the view, not the style: changing the style cannot take a tag away
+    /// from the core.
+    /// </summary>
+    [Export] public Godot.Collections.Array<RichTextEffect> Effects { get; set; } = new();
 
     /// <summary>The font size chosen for the current line, and whether it fit (at the minimum it may not fit).</summary>
     public int FontSize { get; private set; }
     public bool TextFits { get; private set; } = true;
     public RichTextLabel TextLabel => _text;
+    /// <summary>The hidden RichTextLabel FitText measures with: it gets the same style as the text.</summary>
+    public RichTextLabel MeasureLabel => _measure;
     public Label NameLabel => _name;
     public TextureRect Portrait => _portrait;
     public Control ContinueMark => _mark;
@@ -61,6 +70,14 @@ public partial class DialogueBoxView : Control
     public void Listen(DialogueController controller)
     {
         Controller = controller;
+        foreach (RichTextEffect effect in Effects)
+        {
+            string tag = effect?.Get("bbcode").AsString();
+            if (string.IsNullOrEmpty(tag))
+                GD.PushWarning($"{Name}: the effect {effect} has no public 'bbcode' field, so its tag is not registered");
+            else
+                controller.Model.MarkupTags.Add(tag);
+        }
         controller.Connect(DialogueController.SignalName.DialogueStarted, Callable.From<string>(_ => Open()));
         controller.Connect(DialogueController.SignalName.LineStarted, Callable.From<string, string, string, int>(ShowLine));
         controller.Connect(DialogueController.SignalName.TextRevealed, Callable.From<int>(v => _text.VisibleCharacters = v));
@@ -96,8 +113,18 @@ public partial class DialogueBoxView : Control
         _name.AddThemeColorOverride("font_outline_color", style.NameOutlineColor);
         _name.AddThemeConstantOverride("outline_size", style.NameOutlineSize);
         _textBox.CustomMinimumSize = new Vector2(0, style.TextHeight);
+        if (style.NameFont != null)
+            _name.AddThemeFontOverride("font", style.NameFont);
+        else
+            _name.RemoveThemeFontOverride("font");
         foreach (RichTextLabel label in new[] { _text, _measure })
+        {
             label.AddThemeColorOverride("default_color", style.TextColor);
+            SetTextFont(label, style.TextFont);
+            label.AddThemeConstantOverride("outline_size", style.TextOutlineSize);
+            label.AddThemeColorOverride("font_outline_color", style.TextOutlineColor);
+            label.AddThemeConstantOverride("line_separation", style.LineSpacing);
+        }
         _mark.Modulate = style.AccentColor;
         _choices.CustomMinimumSize = new Vector2(style.ChoiceWidth, 0);
         _choices.OffsetLeft = -style.ChoiceWidth / 2f;
@@ -242,6 +269,11 @@ public partial class DialogueBoxView : Control
         _measure = Rich("Measure");
         _measure.Visible = false;
         AddChild(_measure);
+        var effects = new Godot.Collections.Array();
+        foreach (RichTextEffect effect in Effects)
+            effects.Add(effect);
+        foreach (RichTextLabel label in new[] { _text, _measure })
+            label.CustomEffects = effects;
     }
 
     private static RichTextLabel Rich(string name) => new()
@@ -278,8 +310,28 @@ public partial class DialogueBoxView : Control
         _portrait.Visible = portrait != null && Style.PortraitSide != DialogueStyle.Side.None;
     }
 
+    // The text font, with its bold and italics as variations of it (as Godot's own theme does).
+    private static void SetTextFont(RichTextLabel label, Font font)
+    {
+        if (font == null)
+        {
+            foreach (StringName slot in new StringName[] { "normal_font", "bold_font", "italics_font", "bold_italics_font" })
+                label.RemoveThemeFontOverride(slot);
+            return;
+        }
+        var italic = new Transform2D(1f, 0.2f, 0f, 1f, 0f, 0f);
+        label.AddThemeFontOverride("normal_font", font);
+        label.AddThemeFontOverride("bold_font", new FontVariation { BaseFont = font, VariationEmbolden = 0.8f });
+        label.AddThemeFontOverride("italics_font", new FontVariation { BaseFont = font, VariationTransform = italic });
+        label.AddThemeFontOverride("bold_italics_font", new FontVariation { BaseFont = font, VariationEmbolden = 0.8f, VariationTransform = italic });
+    }
+
     private void StyleButton(Button button)
     {
+        if (Style.TextFont != null)
+            button.AddThemeFontOverride("font", Style.TextFont);
+        else
+            button.RemoveThemeFontOverride("font");
         button.AddThemeStyleboxOverride("normal", Style.ChoiceBox(false));
         button.AddThemeStyleboxOverride("hover", Style.ChoiceBox(true));
         button.AddThemeStyleboxOverride("focus", Style.ChoiceBox(true));

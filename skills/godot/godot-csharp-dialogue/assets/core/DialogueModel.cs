@@ -55,6 +55,8 @@ public sealed class DialogueModel
     public VariableStore Story { get; }
     /// <summary>What expressions read: the story and then the game.</summary>
     public IVariables Vars { get; }
+    /// <summary>Tags of custom effects (RichTextEffect) the view has installed: they are markup, not text.</summary>
+    public HashSet<string> MarkupTags { get; } = new(StringComparer.Ordinal);
     public ITranslator Translator { get; set; }
     public OpenPolicy OpenPolicy { get; set; } = OpenPolicy.Replace;
 
@@ -343,12 +345,12 @@ public sealed class DialogueModel
         string key = $"{Graph.Id}:{NodeId}";
         string source = Translator?.Translate(key, node.Line) ?? node.Line;
         _lineSource = TextTemplate.Interpolate(source, Vars);
-        LineText text = Markup.Parse(_lineSource);
+        LineText text = Markup.Parse(_lineSource, MarkupTags);
         Speaker = node.Speaker ?? "";
         Mood = node.Mood ?? "";
         Line = text;
         LineHasChoices = node.Choices != null;
-        _runes = text.Plain.EnumerateRunes().ToArray();
+        _runes = text.Counted.EnumerateRunes().ToArray();
         _revealed = 0.0;
         _pauseLeft = 0.0;
         _nextPause = 0;
@@ -550,8 +552,8 @@ public sealed class DialogueModel
         if (save.LineSource != null)
         {
             _lineSource = save.LineSource;
-            Line = Markup.Parse(save.LineSource);
-            _runes = Line.Plain.EnumerateRunes().ToArray();
+            Line = Markup.Parse(save.LineSource, MarkupTags);
+            _runes = Line.Counted.EnumerateRunes().ToArray();
         }
         _revealed = save.Revealed;
         _pauseLeft = save.PauseLeft;

@@ -44,16 +44,39 @@ await is silent: the cursor passes through it.
 ## Expressions
 
 Numbers (doubles), texts in `'…'` or `"…"`, `true`/`false`, variables, `+` and `-` (`+` joins texts),
-`== != < <= > >=`, `and or not`, parentheses. `and` binds tighter than `or`. Story variables come
+`== != < <= > >=`, `and or not`, parentheses, and the inline conditional `c ? a : b` (lowest
+precedence, right-associative, only the chosen branch is evaluated). `and` binds tighter than `or`.
+Story variables come
 first, then the game's (read-only). An unknown name or comparing a text with a number ends the
 conversation with `error` (`Model.LastError` says why); the validator catches most of them first.
 
 In text, `{expression}` is replaced by its value (`3`, not `3.0`); `{{` and `}}` are literal braces.
+A plural is a conditional: `"I trust you {trust} {trust == 1 ? 'time' : 'times'} more."`.
 
 ## Text markup
 
-- Godot's BBCode passes through and does not count as visible text.
-- `[lb]` and `[rb]` are one bracket each. An unknown tag such as `[stray]` is text, as Godot shows it.
+- Godot's BBCode passes through. The typewriter drives `RichTextLabel.VisibleCharacters`, so the
+  core counts exactly what Godot 4.8 counts (each row measured against `GetTotalCharacterCount()`;
+  the engine tests keep checking it):
+
+  | Tag | Counts |
+  |---|---|
+  | Formatting (`[b]`, `[color]`, `[font_size]`, `[wave]`, `[p]`, `[table]`…) | nothing |
+  | `[img…]path[/img]` | one (the image; the path is not text); unclosed, the rest of the line is the path |
+  | `[br]`, `[hr]` | one |
+  | `[char=2665]` | one (that character; an invalid code shows `�` and Godot logs an error) |
+  | `[lrm]`, `[rlm]`, `[zwj]`, `[zwnj]`, `[wj]`, `[shy]` and the other direction marks | one (invisible) |
+  | `[/ul]`, `[/ol]` | a line break, unless the text already ends with one |
+  | `[dropcap]…[/dropcap]` | nothing (the letter is always shown) |
+
+- `LineText.Counted` holds those characters (punctuation pauses use it); `LineText.Plain` is the
+  readable text for the backlog (no image paths, with the drop cap).
+- `[lb]` and `[rb]` are one bracket each. An unknown tag such as `[stray]` is text, as Godot shows it,
+  and the validator warns about it.
+- Custom effects: a `RichTextEffect` marked `[Tool]` with a public `bbcode` field (as
+  `assets/view/GhostEffect.cs`, `[ghost]…[/ghost]`). Add it to the view's `Effects`: the view installs
+  it in its text and measurer and registers the tag on the controller, so the core treats it as
+  markup and the validator stays quiet.
 - `[pause=0.4]` waits 0.4 s at that point; `[speed=0.5]…[/speed]` types at half speed.
 - `DialogueTuning.SentencePause` and `CommaPause` add pauses after punctuation inside a line.
 - Visible length is counted in runes, as `RichTextLabel.VisibleCharacters` counts: an emoji is one
@@ -126,7 +149,8 @@ shape: the start, targets, exactly one exit, `wait`/`await` with `next`, empty c
 duplicate choice ids, expressions and markup, unreachable nodes (warning), branches without a
 default (warning) and silent cycles (nodes that jump to each other without a line, a choice or a
 wait). With `ValidationOptions` it also checks story and game variable names, writes to game
-variables, commands and speakers, and each `$` name against the registered sources
+variables, commands and speakers, tags that will show as text and invalid `[char=…]` codes
+(warnings), and each `$` name against the registered sources
 (`MachineValues = values.Knows`: the objects as they are now, and the declared type where a value is
 null). `DialogueController` validates each dialogue the first time it opens and refuses one with
 errors, printing them with `GD.PushError`.

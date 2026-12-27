@@ -50,7 +50,8 @@ Targets **Godot 4.8 .NET** with **.NET 10**; read the `.csproj` first.
    `do` (commands) and one exit (`next`, `choices`, `branch`, `end`); `wait`/`await` pause before
    `next`. Text takes BBCode, `{expression}`, `$machine.Property`, `[pause=s]` and `[speed=f]`.
 4. **Wire the scene:** a `DialogueController` (speakers, tuning, story variables, the game variable
-   names and commands it may use, so it validates), a `DialogueBoxView` with a `DialogueStyle`, a
+   names and commands it may use, so it validates), a `DialogueBoxView` with a `DialogueStyle` (its
+   `Effects` hold custom text effects such as `GhostEffect`), a
    `DialogueInput`, and one `DialogueListener` per command, its `Triggered(argument)` connected to
    the level in the editor. Give the controller a child `StateMachineNode` named `StateMachine` if
    other nodes reference it from the editor.
@@ -164,8 +165,10 @@ ties.
 ### 3. Changing the look
 
 `view.ApplyStyle(GD.Load<DialogueStyle>("res://data/styles/parchment.tres"))` swaps colours,
-sizes, panel, portrait side and choice look while the conversation stays where it is. Font sizes
-are a range: `FitText` picks the largest that fits the whole line.
+sizes, panel, portrait side, choice look, the text and name fonts (`TextFont`, `NameFont`; bold and
+italics are variations of the text font), the text outline and the line spacing while the
+conversation stays where it is. Font sizes are a range: `FitText` picks the largest that fits the
+whole line, measured with the same font, outline and spacing.
 
 ## Gotchas
 
@@ -177,6 +180,13 @@ are a range: `FitText` picks the largest that fits the whole line.
   state was already active and its entry held it. Restart on a stop of the same kind.
 - **The key that opened the dialogue also skips its first line, or opens it again** → no input
   grace, or the grace returned `Pass` (unhandled). Return `Stay`.
+- **The last letter never shows, or the line keeps typing after it looks complete** → a tag Godot
+  counts differently from the core: `[img]` is one character (not its path), `[br]`, `[hr]`,
+  `[char]` and the invisible marks are one, `[dropcap]` is none. Before using a tag the table in
+  `references/data-and-markup.md` does not list, measure it against `GetTotalCharacterCount()`.
+- **A custom effect's tag shows as text and throws the typewriter off** → the effect is not in the
+  view's `Effects`, so neither the label nor the core knows it. Add it there (it needs a public
+  `bbcode` field); the validator warns about such tags.
 - **The typewriter runs ahead of or behind the text** → characters were counted in UTF-16 `char`s;
   `RichTextLabel.VisibleCharacters` counts runes without tags (an emoji is one, `[lb]` is one).
 - **A loaded save shows an empty box** → loading emitted nothing for the view. Replay the state.

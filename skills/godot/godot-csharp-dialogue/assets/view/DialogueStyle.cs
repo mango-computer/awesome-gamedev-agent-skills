@@ -21,6 +21,13 @@ public partial class DialogueStyle : Resource
     /// <summary>Outline of the name: each speaker's color stays readable on any panel.</summary>
     [Export] public Color NameOutlineColor { get; set; } = new(0f, 0f, 0f, 0.8f);
     [Export(PropertyHint.Range, "0,16,1")] public int NameOutlineSize { get; set; }
+    /// <summary>The font of the text and the choices (empty: the theme's). Bold and italics come from it.</summary>
+    [Export] public Font TextFont { get; set; }
+    [Export] public Font NameFont { get; set; }
+    [Export(PropertyHint.Range, "0,16,1")] public int TextOutlineSize { get; set; }
+    [Export] public Color TextOutlineColor { get; set; } = new(0f, 0f, 0f, 0.8f);
+    /// <summary>Extra space between the lines of the text, in pixels (line_separation).</summary>
+    [Export(PropertyHint.Range, "-8,64,1")] public int LineSpacing { get; set; }
     [Export(PropertyHint.Range, "6,64,1")] public int ChoiceMinFontSize { get; set; } = 14;
     [Export(PropertyHint.Range, "6,64,1")] public int ChoiceMaxFontSize { get; set; } = 22;
 

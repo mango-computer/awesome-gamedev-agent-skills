@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Dialogue;
@@ -39,6 +40,44 @@ public class ViewTests
         }
     }
 
+    // Every row of Markup's table, against Godot, with a custom effect installed.
+    private static readonly string[] TagLines =
+    {
+        "Image: [img]res://data/portraits/chispa.png[/img] end.",
+        "Image: [img width=32 color=#ff0000]res://data/portraits/chispa.png[/img] end.",
+        "Look [img]res://data/portraits/chispa.png",
+        "Break[br]here, [br][br]twice.",
+        "Before[hr]after.",
+        "Heart [char=2665], face [char=1F600].",
+        "a[lrm]b[rlm]c[lre]d[rle]e[lro]f[rlo]g[pdf]h[alm]i[lri]j[rli]k[fsi]l[pdi]m[zwj]n[zwnj]o[wj]p[shy]q",
+        "[dropcap]G[/dropcap]reat, [dropcap font_size=40]Gr[/dropcap]and.",
+        "Look [dropcap]G",
+        "List:[ul]one\ntwo[/ul]then[ol type=1]a\nb[/ol]end",
+        "[ul]a[ul]b[/ul][/ul]",
+        "[ul]a[ul]b[/ul]c[/ul]x",
+        "[ul]a[ul]b[ul]c[/ul][/ul][/ul]x",
+        "[ul]a\n[/ul]x",
+        "x[ul][/ul]y",
+        "A [ghost]spooky[/ghost] word.",
+    };
+
+    [GodotTest]
+    public static async Task EveryTagCountsWhatGodotShows(TestContext t)
+    {
+        var label = new RichTextLabel { BbcodeEnabled = true, Size = new Vector2(600, 200) };
+        label.CustomEffects = new Godot.Collections.Array { new GhostEffect() };
+        t.Scratch.AddChild(label);
+        var effects = new HashSet<string> { "ghost" };
+        foreach (string line in TagLines)
+        {
+            LineText parsed = Markup.Parse(line, effects);
+            label.Text = "";
+            label.Text = parsed.Display;
+            await t.ProcessFrames(1);
+            t.Equal(parsed.Length, label.GetTotalCharacterCount(), $"runes of \"{line}\"");
+        }
+    }
+
     private static RichTextLabel Measurer(TestContext t)
     {
         var measure = new RichTextLabel { BbcodeEnabled = true, AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
@@ -68,7 +107,7 @@ public class ViewTests
         t.Check(FitText.Measure(measure, "abc", 400, 20) > 0f, "a hidden label still measures");
     }
 
-    private static (DialogueController, DialogueBoxView) Scene(TestContext t, DialogueStyle style = null)
+    private static (DialogueController, DialogueBoxView) Scene(TestContext t, DialogueStyle style = null, RichTextEffect effect = null)
     {
         t.Scratch.GetTree().Root.Size = new Vector2I(1280, 720);   // without a window the root is 64x64
         var speaker = t.Load<SpeakerResource>("res://data/speakers/cargo.tres");
@@ -81,9 +120,65 @@ public class ViewTests
         controller.SetGameVariable("scrap", 25);
         t.Scratch.AddChild(controller);
         var view = new DialogueBoxView { Controller = controller, Style = style };
+        if (effect != null)
+            view.Effects.Add(effect);
         t.Scratch.AddChild(view);
         return (controller, view);
     }
+
+    private static DialogueGraph Say(string line) =>
+        new GraphBuilder("say", "a").Node("a", n => n.Says("cargo", line).End()).Build();
+
+    [GodotTest]
+    public static async Task TheTextStyleReachesTheTextTheMeasureTheNameAndTheButtons(TestContext t)
+    {
+        var serif = new SystemFont { FontNames = new[] { "Serif" } };
+        var style = new DialogueStyle { TextFont = serif, NameFont = serif, TextOutlineSize = 4, TextOutlineColor = Colors.Black, LineSpacing = 12 };
+        var (c, view) = Scene(t, style);
+        c.StartDialogue(DialogueResource.FromFile("res://data/dialogues/shop.json"));
+        await Until(t, c, "shown");
+        c.Advance();
+        await Until(t, c, "choosing");
+        foreach (RichTextLabel label in new[] { view.TextLabel, view.MeasureLabel })
+        {
+            t.Equal(serif, label.GetThemeFont("normal_font"), $"{label.Name}: the text font");
+            t.Check(label.GetThemeFont("bold_font") is FontVariation { BaseFont: var bold } && bold == serif, $"{label.Name}: bold from the same font");
+            t.Check(label.GetThemeFont("italics_font") is FontVariation { BaseFont: var italics } && italics == serif, $"{label.Name}: italics from the same font");
+            t.Equal(12, label.GetThemeConstant("line_separation"), $"{label.Name}: line spacing");
+            t.Equal(4, label.GetThemeConstant("outline_size"), $"{label.Name}: outline");
+        }
+        t.Equal(serif, view.NameLabel.GetThemeFont("font"), "the name font");
+        t.Equal(serif, view.ChoicesBox.GetChild<Button>(0).GetThemeFont("font"), "the choice font");
+        view.ApplyStyle(new DialogueStyle());
+        t.Check(!view.TextLabel.HasThemeFontOverride("normal_font") && !view.NameLabel.HasThemeFontOverride("font"), "a style without fonts puts the default back");
+        t.Equal(0, view.MeasureLabel.GetThemeConstant("outline_size"), "and no outline");
+    }
+
+    [GodotTest]
+    public static async Task WideLineSpacingShrinksTheFontAndTheLineStillFits(TestContext t)
+    {
+        var (c, view) = Scene(t);
+        c.StartGraph(Say(string.Join(" ", Enumerable.Repeat("A long line that takes several rows of the box.", 4))));
+        await t.ProcessFrames(2);
+        int tight = view.FontSize;
+        view.ApplyStyle(new DialogueStyle { LineSpacing = 24 });
+        await t.ProcessFrames(1);
+        t.Check(view.TextFits, $"it fits at {view.FontSize}px");
+        t.Check(view.FontSize < tight, $"smaller with wide spacing: {view.FontSize}px, {tight}px before");
+    }
+
+    [GodotTest]
+    public static async Task AnInstalledEffectIsMarkupForTheCore(TestContext t)
+    {
+        var (c, view) = Scene(t, effect: new GhostEffect());
+        t.Check(c.Model.MarkupTags.Contains("ghost"), "the view registered its effect's tag");
+        t.Check(c.StartGraph(Say("[ghost]Boo[/ghost]!")), "it opens");
+        await t.ProcessFrames(2);
+        t.Equal(4, c.Model.Line.Length, "the core does not count the tag");
+        t.Equal(4, view.TextLabel.GetTotalCharacterCount(), "neither does Godot");
+        t.Check(c.LastIssues.All(i => !i.Message.Contains("[ghost]")), "no warning about an installed effect");
+    }
+
 
 
     private static async Task Until(TestContext t, DialogueController c, string state)
