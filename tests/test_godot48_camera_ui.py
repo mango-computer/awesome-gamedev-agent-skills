@@ -280,6 +280,39 @@ class Godot48CameraUiTests(unittest.TestCase):
                 self.run_godot({"rig.gd": header + source, "captured.gd": captured}, body,
                                project_settings=f'[physics]\n3d/physics_engine="{engine}"\n')
 
+    def test_follow_views_turn_the_move_and_face_ahead_and_first_person_hides_the_head(self):
+        source = "extends RefCounted\n\n" + snippet(FRAMING, "## 8. Behind and first-person views")
+        body = """
+            var c = load("res://camera_input.gd").new()
+            var body := Vector3(2, 0, 3)
+            var east := -PI / 2.0                         # the camera looks down +X
+            var forward: Dictionary = c.camera_input(Vector2(0, -1), east, body)
+            assert(forward.move.is_equal_approx(Vector2(1, 0)), "forward is the camera's forward: %s" % forward.move)
+            assert(forward.aim_at.is_equal_approx(body + Vector3(20, 0, 0)), "it faces ahead: %s" % forward.aim_at)
+            var left: Dictionary = c.camera_input(Vector2(-1, 0), east, body)
+            assert(left.move.is_equal_approx(Vector2(0, -1)), "left is the camera's left (-Z): %s" % left.move)
+            assert(left.aim_at.is_equal_approx(forward.aim_at), "walking sideways still faces ahead")
+            var north: Dictionary = c.camera_input(Vector2(0, -1), 0.0, body)
+            assert(north.move.is_equal_approx(Vector2(0, -1)), "at yaw 0 it is the world-space move")
+            # First person: the head alone on layer 2, cleared from that camera's cull mask.
+            var head := MeshInstance3D.new()
+            head.mesh = BoxMesh.new()
+            head.layers = 1 << 1
+            var arm := MeshInstance3D.new()
+            arm.mesh = BoxMesh.new()
+            var eyes := Camera3D.new()
+            eyes.cull_mask &= ~(1 << 1)
+            root.add_child(head)
+            root.add_child(arm)
+            root.add_child(eyes)
+            assert(eyes.cull_mask & head.layers == 0, "the first-person camera skips the head")
+            assert(eyes.cull_mask & arm.layers != 0, "and still draws the arms")
+            var other := Camera3D.new()
+            assert(other.cull_mask & head.layers != 0, "other cameras draw the head")
+            other.free()
+        """
+        self.run_godot({"camera_input.gd": source}, body)
+
     def test_view_clamp_accounts_for_zoom_like_the_camera2d_limits(self):
         source = snippet(FRAMING, "## 2. Full 2D rig")
         self.run_godot({"clamp.gd": "extends Camera2D\nvar level_rect := Rect2(0, 0, 1000, 400)\n" + source}, """

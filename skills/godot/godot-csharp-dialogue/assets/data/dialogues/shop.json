@@ -1,0 +1,19 @@
+{
+  // Cargo's shop: a sample conversation with everything the component can do.
+  "start": "entrance",
+  "nodes": {
+    "entrance": { "branch": [ { "if": "met", "to": "greeting" }, { "to": "intro" } ] },
+    "intro": { "speaker": "cargo", "mood": "happy", "line": "Whoa, easy! Don't shoot.[pause=0.3] I'm [b]Cargo[/b], the cargo robot.", "set": { "met": true }, "next": "shop" },
+    "greeting": { "speaker": "cargo", "line": "My favorite customer! You're carrying {scrap} scrap.", "next": "shop" },
+    "shop": { "speaker": "cargo", "line": "What can I get you? The café is on the house.", "choices": [
+      { "id": "buy", "text": "Upgrade the blaster (10 scrap)", "if": "scrap >= 10", "to": "bought", "do": ["buy:10"] },
+      { "id": "door", "text": "Open the warehouse door", "to": "door", "do": ["open_door:warehouse"] },
+      { "id": "trust", "text": "Can I trust you?", "to": "trust_talk", "set": { "trust": "trust + 1" } },
+      { "id": "bye", "text": "Nothing for now. Bye.", "to": "bye" } ] },
+    "bought": { "speaker": "cargo", "mood": "happy", "line": "Installed! You have {scrap} scrap left.", "next": "shop" },
+    "door": { "await": "door_open", "next": "opened" },
+    "opened": { "speaker": "cargo", "line": "It's open now. [speed=0.4]Don't touch anything...[/speed]", "next": "shop" },
+    "trust_talk": { "speaker": "cargo", "mood": "angry", "line": "Trust? I trust you {trust} times more than yesterday, which is not much.", "next": "shop" },
+    "bye": { "speaker": "cargo", "line": "Come back with your pockets full!", "end": true }
+  }
+}

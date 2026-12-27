@@ -151,6 +151,10 @@ gd.Connect("died", Callable.From(OnDied));
   C# uses PascalCase and `double`.
 - **`error GD0201: The name of the delegate ... must end with 'EventHandler'`** → rename it
   `XxxEventHandler`; the signal is the name without the suffix.
+- **`error CS0079: The event 'Xxx' can only appear on the left hand side of += or -=`** on a
+  `case Xxx:` → the class declares `[Signal] XxxEventHandler`, whose generated event `Xxx` hides
+  a type of the same name (an event record) inside that class. Name the type in full
+  (`case global::Game.Xxx:`) or rename one of them.
 - **`ObjectDisposedException` inside a signal handler** → the receiver was freed while the
   emitter lived on, and Godot could not disconnect it because the signal is a custom
   `[Signal]` or the handler is a lambda that captures variables. Unsubscribe with `-=` in
