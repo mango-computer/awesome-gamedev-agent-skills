@@ -150,7 +150,15 @@ func _apply(final_focus: Vector2) -> void:
 - **Unclamped pitch** flips the camera over the top. About -80° to +45° for an orbit, ±80° for
   first-person.
 - **Mouse-look sensitivity changes with window size** in Godot: `InputEventMouseMotion.relative`
-  is scaled by the stretch settings; read `screen_relative` for captured-mouse aiming.
+  is scaled by the stretch settings; read `screen_relative` for captured-mouse aiming. A test that
+  injects motion with `Input.parse_input_event()` gets a transformed `relative` too (a headless
+  run of a stretched project turned a 100 px drag into 400 px the other way): set
+  `screen_relative` on the event.
+- **A behind or first-person view spins when the player turns** → the camera follows the facing,
+  the controls follow the camera and the facing follows the controls. Give the camera its own
+  heading and send the logic a move turned by it and a point ahead to face (reference §8).
+- **First person shows the inside of the head** → put the head meshes on their own render layer
+  and clear it from that camera's `cull_mask`.
 - **Clipping through walls** in 3D: use a spring arm or occlusion ray, with a probe radius a
   little larger than the camera's near-plane half-size.
 - **Slingshot after teleport or respawn**: a smoothed camera whips across the level. Hard-cut and
@@ -161,7 +169,8 @@ func _apply(final_focus: Vector2) -> void:
 ## References
 
 - `references/follow-and-framing.md`: read for the smoothing derivation, a full deadzone plus
-  look-ahead plus bounds 2D rig, orbit and first-person details, group framing and
+  look-ahead plus bounds 2D rig, orbit and first-person details, behind and first-person views
+  over world-space logic, group framing and
   split-screen, cutscene blends, and the Godot/Cinemachine 3 component mapping table.
 
 ## Related skills
