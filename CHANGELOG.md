@@ -174,6 +174,10 @@ and releases use [semantic versioning](https://semver.org/).
 
 ### Changed
 
+- `camera-systems`: behind and first-person views over world-space game logic (the camera keeps
+  its own heading and the controls become a move turned by it and a point ahead to face, so the
+  logic does not change), hiding the player's head from the first-person camera with a render
+  layer, and `screen_relative` on injected mouse motion in tests. From the FSM Lab's cameras.
 - Character kits, from putting a Quaternius ranger on the FSM Lab's logic: `godot-animation`
   merges clips from separate animation files on one rig, fits a clip to a state's duration and
   documents the importer's loop names (`Idle_Loop` imports as a looping `Idle`, checked on a

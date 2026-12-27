@@ -8,6 +8,7 @@ Contents:
 5. Multi-target and group framing, split-screen
 6. Cinematic blends and transitions
 7. Per-engine rig summary (Godot 4.8, Cinemachine 3)
+8. Behind and first-person views over world-space game logic
 
 Snippets target Godot 4.8 and Unity 6.3 LTS with Cinemachine 3.
 
@@ -72,6 +73,9 @@ Tunables: deadzone `32–64 px`, look-ahead `40–120 px` eased over `0.2–0.4 
 - Mouse: capture the cursor (`Input.mouse_mode = Input.MOUSE_MODE_CAPTURED`) and read
   `InputEventMouseMotion.screen_relative`, which is not scaled by the stretch settings.
 - Stick: apply a response curve + deadzone (see `input-systems`) and frame-rate-scaled turn rate.
+- Hide the player's own head, not the whole body: put the head, hair and headwear meshes alone on
+  a render layer (`MeshInstance3D.layers`) and clear that bit from the first-person camera's
+  `cull_mask`. The other cameras still draw it, and the arms and a held weapon stay in view.
 
 ## 5. Multi-target / group framing
 
@@ -105,3 +109,28 @@ camera out of geometry it intersects.
 | Bounds | `limit_*` / manual clamp | `CinemachineConfiner2D/3D` |
 | Group framing | manual bounding box + zoom | `CinemachineTargetGroup` + `CinemachineGroupFraming` |
 | Addon option | `PhantomCamera` (declarative 2D/3D rigs) | built-in Cinemachine |
+
+## 8. Behind and first-person views over world-space game logic
+
+A top-down or three-quarter game often moves the player in world space (up is -Z) and turns it
+toward where it walks. Add a behind or first-person view and that loop spins: the camera follows
+the facing, the input is relative to the camera, and the facing follows the input. Give the
+camera its own heading instead, and translate its controls into what the logic already reads: a
+move turned by the camera's heading, and a point ahead to face. The player then walks sideways
+on left and right while facing forward, and turning keys or mouse look move the camera, which
+the player follows.
+
+```gdscript
+# yaw: the camera's heading in radians (0 looks down -Z, positive turns left).
+func camera_input(move: Vector2, yaw: float, body: Vector3) -> Dictionary:
+    var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+    var right := Vector3(-forward.z, 0.0, forward.x)
+    var world := right * move.x - forward * move.y      # move.y > 0 is back (ui_down)
+    return {
+        "move": Vector2(world.x, world.z),               # the world-space move the logic reads
+        "aim_at": body + forward * 20.0,                 # face ahead of the camera
+    }
+```
+
+Keep the three-quarter views on plain world-space input; only the views that follow the
+player's heading translate. The logic, its tests and its state machine do not change.
