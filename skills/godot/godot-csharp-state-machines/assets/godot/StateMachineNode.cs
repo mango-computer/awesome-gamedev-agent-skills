@@ -51,11 +51,15 @@ public partial class StateMachineNode : Node, ITransitionObserver
         public byte What;                            // HeldExited, HeldEntered, HeldRecord; 10 and up: the stats facet
         public string Id;
         public TransitionRecord Record;
+        // Set only by the stats facet (StateMachineNode.Stats.cs). Without that module nothing assigns
+        // them, and CS0649 would fail a project that treats warnings as errors.
+#pragma warning disable CS0649
         public object Payload;                       // the stats facet's Modifier
         public string Text;
         public double Number;
         public float First;
         public float Second;
+#pragma warning restore CS0649
     }
 
     private const byte HeldExited = 0;

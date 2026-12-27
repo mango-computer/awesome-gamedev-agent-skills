@@ -1,0 +1,19 @@
+{
+  // Chispa introduces the lab: pauses, speed, emoji, a long line that fits itself,
+  // choices without a line, branches by trust and a wait.
+  "start": "hello",
+  "nodes": {
+    "hello": { "speaker": "chispa", "line": "Hello![pause=0.4] I'm [color=#b6f27b]Chispa[/color] 🤖, the guide of this lab.", "next": "explain" },
+    "explain": { "speaker": "chispa", "line": "Here we test a dialogue box that knows nothing about the game: you talk to it through signals, the font size adjusts itself if the text is long like this one, which goes on and on about how each letter is typed, how the pauses stop the typing and how the speed changes, and it still fits whole in its box without overflowing or getting cut off.", "next": "question" },
+    "question": { "choices": [
+      { "id": "nice", "text": "Nicely explained!", "to": "thanks", "set": { "trust": "trust + 2" } },
+      { "id": "slow", "text": "Slower, please.", "to": "slower" },
+      { "id": "bye", "text": "I'll figure it out myself.", "to": "bye" } ] },
+    "thanks": { "speaker": "chispa", "mood": "happy", "line": "Thanks! My trust in you rises to {trust}.", "next": "fork" },
+    "slower": { "speaker": "chispa", "line": "[speed=0.3]Okay...[/speed][pause=0.5] nice and slow.", "next": "fork" },
+    "fork": { "branch": [ { "if": "trust >= 2", "to": "secret" }, { "to": "pause" } ] },
+    "secret": { "speaker": "chispa", "line": "Let me tell you a secret: Cargo has the warehouse key.", "next": "pause" },
+    "pause": { "wait": 0.6, "next": "bye" },
+    "bye": { "speaker": "chispa", "line": "Talk to Cargo whenever you like. Good luck!", "end": true }
+  }
+}

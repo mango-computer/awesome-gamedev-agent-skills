@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SpeakerResource" format=3]
+
+[ext_resource type="Script" path="res://dialogue/godot/SpeakerResource.cs" id="1"]
+[ext_resource type="Texture2D" path="res://data/portraits/cargo.png" id="2"]
+[ext_resource type="Texture2D" path="res://data/portraits/cargo_happy.png" id="3"]
+[ext_resource type="Texture2D" path="res://data/portraits/cargo_angry.png" id="4"]
+
+[resource]
+script = ExtResource("1")
+Id = "cargo"
+DisplayName = "Cargo"
+NameColor = Color(0.95, 0.8, 0.42, 1)
+Portrait = ExtResource("2")
+Moods = Dictionary[String, Texture2D]({
+"angry": ExtResource("4"),
+"happy": ExtResource("3")
+})

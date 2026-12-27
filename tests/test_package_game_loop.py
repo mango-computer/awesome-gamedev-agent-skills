@@ -58,8 +58,10 @@ class PackageGameLoopTests(unittest.TestCase):
             for rel in paths:
                 file = f"skills/{skill.name}/{rel}"
                 expected.add(file)
-                # The Git snapshot uses LF even in a Windows checkout.
-                self.assertEqual(archive.read(prefix + file), (root / rel).read_bytes().replace(b"\r\n", b"\n"))
+                # The Git snapshot uses LF even in a Windows checkout. Binary files (a NUL byte, as Git
+                # decides) keep their bytes: a PNG header holds \r\n.
+                data = (root / rel).read_bytes()
+                self.assertEqual(archive.read(prefix + file), data if b"\0" in data else data.replace(b"\r\n", b"\n"))
         for file in ("LICENSE", "NOTICE"):
             self.assertEqual(archive.read(prefix + file), (package.REPO_ROOT / file).read_bytes().replace(b"\r\n", b"\n"))
         return {prefix + rel for rel in expected}

@@ -186,7 +186,10 @@ thrown inside engine callbacks, which never reach the test (see Gotchas). Read
   finalizes them before it quits; in a test, `using` a short-lived event or shape releases it at
   once.
 - **`FAIL ...: timed out after 10 s`** → the test awaited a signal that never fired. Check
-  the emitter and the signal name; raise `--timeout` only for genuinely slow tests.
+  the emitter and the signal name; raise `--timeout` only for genuinely slow tests. The limit is
+  game time (a `SceneTreeTimer`): with `--fixed-fps 60` it is 600 frames however fast they run,
+  so a test that plays 12 s of game (a bot soak) fails after 600 frames, which a headless run
+  may get through in 2 s. Pass `-- --timeout` above the game time the test plays.
 - **`no [GodotTest] methods matched`** → a typo in `--filter`, a test file added since the
   last build, or a build configuration that removes `tests/**`.
 - **Test code ships in the release build** → add
