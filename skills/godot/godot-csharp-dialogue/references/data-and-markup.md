@@ -1,6 +1,7 @@
-# Conversations: JSON, expressions, markup, validation, translation
+# Conversations: JSON, expressions, markup, machine values, validation, translation
 
-Contents: a conversation · nodes · expressions · text markup · validation · translation · in code
+Contents: a conversation · nodes · expressions · text markup · values from the game's machines ·
+validation · translation · in code
 
 ## A conversation
 
@@ -58,6 +59,66 @@ In text, `{expression}` is replaced by its value (`3`, not `3.0`); `{{` and `}}`
 - Visible length is counted in runes, as `RichTextLabel.VisibleCharacters` counts: an emoji is one
   (two UTF-16 `char`s), a skin tone another, a combining mark another.
 
+## Values from the game's machines
+
+A `$name` in a line, in an `{expression}` or in an `if` reads a value of one of the game's state
+machines, or of any object, through its getter. Register each source on the controller's `Values`
+under a name, from code, or list it in the controller's `ValueSources` in the editor (a
+`StateMachineNode`, or any node for its properties):
+
+```csharp
+public sealed class Lamp
+{
+    public float Charge { get; set; } = 0.75f;
+}
+
+public sealed class OnState : State<Lamp>
+{
+    public int Watts { get; set; } = 40;
+}
+
+public static class LampValues
+{
+    public static StateMachine<Lamp> Register(MachineValues values)
+    {
+        var lamp = new Lamp();
+        var machine = new StateMachine<Lamp>("lamp", lamp);
+        machine.Add("on", new OnState(), initial: true);
+        machine.Start();
+        values.Add("lamp", machine, lamp);          // dialogueController.Values in a scene
+        return machine;
+    }
+}
+```
+
+```json
+{ "start": "a", "nodes": {
+  "a": { "speaker": "chispa", "line": "The lamp is $lamp.state at $lamp.Charge, using $lamp.on.Watts W.", "next": "b" },
+  "b": { "branch": [ { "if": "$lamp.on and $lamp.Charge < 0.2", "to": "low" }, { "to": "bye" } ] },
+  "low": { "speaker": "chispa", "line": "Charge it, it is at $lamp.Charge.", "end": true },
+  "bye": { "speaker": "chispa", "line": "Bye!", "end": true } } }
+```
+
+| Name | Value |
+|---|---|
+| `$m.state`, `$m.path`, `$m.time` | The leaf state, the active path, the seconds in that state |
+| `$m.on` | `true` while the state `on` is active |
+| `$m.on.Watts` | The getter of the state `on` (active or not) |
+| `$m.Charge` | The getter of the context given when the machine was registered |
+| `$m.Arm.Grip` | Each further dot reads into the value |
+
+- On a machine, built-in names come first, then state ids, then the context. On any other object,
+  `$n.Property` is its getter. A source registered with an empty name is the default: `$Charge`.
+- Values are read-only (a `set` to a `$` name is a validation error) and are read when the line
+  starts, together with its choices: a line does not change while it is typed, and a loaded line keeps
+  the value it was said with.
+- Enums read as their names (`$m.Mode == 'Turbo'`); numbers print like other numbers (`0.75`, `3`).
+- `$$` is a literal `$`; a `$` not followed by a letter (`$5`) is text; a name stops before a dot
+  that ends a sentence.
+- The controller registers its own machine as `$dialogue` (`$dialogue.NodeId`).
+- A getter that throws, or a null halfway along a name, ends the conversation with `error` and the
+  reason, as an unknown variable does.
+
 ## Validation
 
 `GraphValidator.Validate(graph, options)` returns errors and warnings. With no options it checks the
@@ -65,8 +126,10 @@ shape: the start, targets, exactly one exit, `wait`/`await` with `next`, empty c
 duplicate choice ids, expressions and markup, unreachable nodes (warning), branches without a
 default (warning) and silent cycles (nodes that jump to each other without a line, a choice or a
 wait). With `ValidationOptions` it also checks story and game variable names, writes to game
-variables, commands and speakers. `DialogueController` validates each dialogue the first time it
-opens and refuses one with errors, printing them with `GD.PushError`.
+variables, commands and speakers, and each `$` name against the registered sources
+(`MachineValues = values.Knows`: the objects as they are now, and the declared type where a value is
+null). `DialogueController` validates each dialogue the first time it opens and refuses one with
+errors, printing them with `GD.PushError`.
 
 ## Translation
 

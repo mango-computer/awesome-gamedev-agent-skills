@@ -51,11 +51,19 @@ public partial class DialogueController : Node
     [Export] public OpenPolicy OpenPolicy { get; set; } = OpenPolicy.Replace;
     /// <summary>Validates each conversation the first time it is opened: with errors it does not open it.</summary>
     [Export] public bool ValidateOnStart { get; set; } = true;
+    /// <summary>
+    /// `$` value sources from the editor: a StateMachineNode (`$name.state`, `$name.&lt;id&gt;`…) or any
+    /// node (`$name.Property`). A machine with its context is registered from code with
+    /// Values.Add(name, machine, context).
+    /// </summary>
+    [Export] public Godot.Collections.Dictionary<string, Node> ValueSources { get; set; } = new();
 
     /// <summary>The story variables. Set them before _Ready to share them between controllers.</summary>
     public VariableStore Story { get; set; }
     /// <summary>Game variables from code (read on each query); they add to those set with SetGameVariable().</summary>
     public IVariables GameVariables { get; set; }
+    /// <summary>The `$` values of the game's machines and objects (read-only). `$dialogue` is the dialogue's own.</summary>
+    public MachineValues Values { get; } = new() { Convert = PlainValue };
 
     public DialogueFlow Flow => _flow ?? throw new InvalidOperationException($"{Name}: the controller is not ready");
     public DialogueModel Model => Flow.Model;
@@ -80,9 +88,12 @@ public partial class DialogueController : Node
         if (_flow != null)
             return;                                 // entering the tree again does not rebuild it
         Story ??= new VariableStore(StoryVariables.ToDictionary(p => p.Key.AsString(), p => Plain(p.Value)));
-        var game = new LayeredVariables(GameVariables, new DictionaryVariables(_gameValues));
+        var game = new LayeredVariables(GameVariables, new DictionaryVariables(_gameValues), Values);
         _flow = CreateFlow(new DialogueModel(Tuning?.ToTuning() ?? new DialogueTuning(), Story, game));
         _flow.Emitted += Publish;
+        Values.Add("dialogue", () => _flow.Machine, () => _flow.Model);
+        foreach (var (name, node) in ValueSources)
+            Values.Add(name, () => !IsInstanceValid(node) ? null : node is StateMachineNode machine ? (object)machine.Machine : node);
         // The scene's "StateMachine" child, if it has one (other nodes reference it from the editor);
         // otherwise a new one. Always Manual: this node advances it, once per frame.
         MachineNode = GetNodeOrNull<StateMachineNode>("StateMachine");
@@ -172,10 +183,11 @@ public partial class DialogueController : Node
             GameVariables = GameVariableNames.Concat(_gameValues.Keys).ToHashSet(),
             Commands = KnownCommands.Count > 0 ? KnownCommands.ToHashSet() : null,
             Speakers = Speakers.Count > 0 ? Speakers.Where(s => s != null).Select(s => s.Id).ToHashSet() : null,
+            MachineValues = Values.Knows,
         };
         // Without declared game names the variables are not checked (the game may supply them from code).
         if (GameVariables != null && GameVariableNames.Count == 0)
-            options = new ValidationOptions { Commands = options.Commands, Speakers = options.Speakers };
+            options = new ValidationOptions { Commands = options.Commands, Speakers = options.Speakers, MachineValues = Values.Knows };
         LastIssues = GraphValidator.Validate(graph, options);
         foreach (Issue issue in LastIssues)
         {
@@ -228,6 +240,16 @@ public partial class DialogueController : Node
                 break;
         }
     }
+
+    // A value read from a machine or a node: Godot's text types become string; the rest stays as it is.
+    private static object PlainValue(object value) => value switch
+    {
+        StringName name => name.ToString(),
+        NodePath path => path.ToString(),
+        Variant variant => variant.VariantType is Variant.Type.Bool or Variant.Type.Int or Variant.Type.Float
+            or Variant.Type.String or Variant.Type.StringName ? Plain(variant) : variant.ToString(),
+        _ => value,
+    };
 
     private static object Plain(Variant value) => value.VariantType switch
     {

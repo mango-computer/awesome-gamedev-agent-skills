@@ -8,7 +8,7 @@ extending by inheritance · save and load
 | Layer | Files | Depends on |
 |---|---|---|
 | Machine template | `fsm/core` (from `godot-csharp-state-machines`) | nothing |
-| Core | `dialogue/core`: `Graph`, `DialogueJson`, `GraphBuilder`, `Markup`, `Expr`, `TextTemplate`, `Variables`, `GraphValidator`, `DialogueModel`, `Requests`, `DialogueStates`, `DialogueFlow`, `DialogueSave`, `Events`, `Tuning`, `Translator` | the template |
+| Core | `dialogue/core`: `Graph`, `DialogueJson`, `GraphBuilder`, `Markup`, `Expr`, `TextTemplate`, `Variables`, `MachineValues`, `GraphValidator`, `DialogueModel`, `Requests`, `DialogueStates`, `DialogueFlow`, `DialogueSave`, `Events`, `Tuning`, `Translator` | the template |
 | Godot | `dialogue/godot`: `DialogueController`, `DialogueResource`, `SpeakerResource`, `DialogueTuningResource`, `DialogueListener`, `DialogueInput` | core, `StateMachineNode` |
 | View | `dialogue/view`: `DialogueBoxView`, `FitText`, `DialogueStyle` | the controller's signals |
 
@@ -45,6 +45,9 @@ from the target's entry or a `Restart`.
 - **Grace.** For `Grace` seconds after opening or offering choices, `DialogueState` answers
   Advance and Choose with `Stay`: handled, so the input node marks the press as used, and nothing
   happens.
+- **`$` values at line start.** `MachineValues` is one more read-only variable layer (after the
+  story's and the game's). The line and its choices are interpolated when the node is reached and
+  then fixed, so the typewriter's rune count holds and a save keeps the text as it was said.
 - **Latch.** A `Resumed` that arrives with no await pending is remembered; when the cursor reaches an
   `await` of that name it goes on without stopping. Cleared when the conversation ends.
 

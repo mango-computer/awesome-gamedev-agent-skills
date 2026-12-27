@@ -97,6 +97,7 @@ REFERENCE_TESTS = """\
 using System.Collections.Generic;
 using System.Linq;
 using Dialogue;
+using Fsm;
 using Xunit;
 
 public class ReferenceExampleTests
@@ -174,16 +175,36 @@ public class ReferenceExampleTests
         Play(flow, 1.1);
         Assert.Equal("hello", flow.Model.NodeId);
     }
+
+    [Fact]
+    public void TheLampLinesReadTheMachineAndItsModel()
+    {
+        var values = new MachineValues();
+        StateMachine<Lamp> machine = LampValues.Register(values);
+        DialogueGraph graph = DialogueJson.Parse(Examples.LampJson, "lamp_talk");
+        var options = new ValidationOptions { StoryVariables = new HashSet<string>(), MachineValues = values.Knows };
+        Assert.DoesNotContain(GraphValidator.Validate(graph, options), i => i.Severity == Severity.Error);
+        var flow = new DialogueFlow(new DialogueModel(new DialogueTuning { Grace = 0, CharsPerSecond = 1000 }, new VariableStore(), values));
+        flow.Open(graph);
+        Assert.Equal("The lamp is on at 0.75, using 40 W.", flow.Model.Line.Display);
+        values.Add("lamp", machine, new Lamp { Charge = 0.1f });     // the same machine, a drained model
+        Show(flow);
+        flow.Advance();
+        Show(flow);
+        Assert.Equal("Charge it, it is at 0.1.", flow.Model.Line.Display);
+    }
 }
 """
 
 
 def reference_examples():
-    """references/data-and-markup.md: the JSON conversation and the builder, as one C# file."""
+    """references/data-and-markup.md: the JSON conversations and the builder, as one C# file."""
     json = csharp_snippet(DATA, "## A conversation", language="json")
+    lamp = csharp_snippet(DATA, "## Values from the game's machines", language="json")
     built = csharp_snippet(DATA, "## In code")
     return ("using Dialogue;\n\npublic static class Examples\n{\n"
             '    public const string ShopJson = """\n' + json + '""";\n\n'
+            '    public const string LampJson = """\n' + lamp + '""";\n\n'
             "    public static DialogueGraph Built()\n    {\n" + built + "        return graph;\n    }\n}\n")
 
 
@@ -247,6 +268,7 @@ class CoreUnderXunit(DotnetExampleCase):
         files = fsm_core()
         files.update(dialogue_core())
         files["Examples.cs"] = reference_examples()
+        files["LampValues.cs"] = "using Dialogue;\nusing Fsm;\n\n" + csharp_snippet(DATA, "## Values from the game's machines")
         files["ReferenceExampleTests.cs"] = REFERENCE_TESTS
         self.run_xunit(files, expect_passed=cases(REFERENCE_TESTS))
 

@@ -3,8 +3,8 @@ name: godot-csharp-dialogue
 description: >
   Godot 4 C# visual-novel dialogue as a reusable component: an engine-free core on the
   godot-csharp-state-machines template (JSON conversations with choices, conditions, variables,
-  commands, waits and awaits; typewriter with pauses and speed; validation; save and load
-  mid-line), a DialogueController node that talks to the game only through signals, command
+  commands, waits and awaits; lines that read the game's state machines with $player.Health;
+  typewriter with pauses and speed; validation; save and load mid-line), a DialogueController node that talks to the game only through signals, command
   listeners (trigger and listener), and a passive view whose font fits the box and whose look is
   a swappable style resource; xUnit, an exhaustive explorer and a view oracle. Use when a Godot
   .NET project needs a tested dialogue box, choice buttons that trigger game code, text that
@@ -48,13 +48,14 @@ Targets **Godot 4.8 .NET** with **.NET 10**; read the `.csproj` first.
    `assets/tests/engine/` → `res://tests/` with `godot-csharp-headless-testing`'s runner.
 3. **Write conversations** as JSON (`references/data-and-markup.md`): a node has a line, `set`,
    `do` (commands) and one exit (`next`, `choices`, `branch`, `end`); `wait`/`await` pause before
-   `next`. Text takes BBCode, `{expression}`, `[pause=s]` and `[speed=f]`.
+   `next`. Text takes BBCode, `{expression}`, `$machine.Property`, `[pause=s]` and `[speed=f]`.
 4. **Wire the scene:** a `DialogueController` (speakers, tuning, story variables, the game variable
    names and commands it may use, so it validates), a `DialogueBoxView` with a `DialogueStyle`, a
    `DialogueInput`, and one `DialogueListener` per command, its `Triggered(argument)` connected to
    the level in the editor. Give the controller a child `StateMachineNode` named `StateMachine` if
    other nodes reference it from the editor.
 5. **Drive it from the game:** `StartDialogue(resource)`, `SetGameVariable(name, value)`,
+   `Values.Add(name, machine, model)` so lines read a machine (or `ValueSources` in the editor),
    `Resume(name)` after an await, `SaveJson()`/`LoadJson()` in the save file. Listen to its
    signals; never reach into the view.
 6. **Verify before you finish:**
@@ -72,6 +73,7 @@ Targets **Godot 4.8 .NET** with **.NET 10**; read the `.csproj` first.
 |---|---|
 | `DialogueModel` | The context: walks the graph (silent nodes inside the model), types the line with time, offers choices, waits, keeps a bounded backlog, leaves every change in an outbox |
 | States | `closed`; `open` { `holding`, `typing`, `shown`, `choosing` }, all deriving from `DialogueState` |
+| `MachineValues` | The `$` names: read-only getters of the game's machines (state, path, time, a state's properties, the context's) and of any object |
 | `DialogueFlow` | The façade: composes the machine (lazily), sends requests, settles the loop, saves and loads; inherit it and override `Extend()` to add states |
 | `DialogueController` | Ticks the flow, turns events into signals, hands commands to listeners, validates on open |
 | `DialogueBoxView` | Listens and draws; asks the controller to advance or choose |
@@ -88,6 +90,9 @@ The rules that make it hold (`references/architecture.md` has the state table an
 - **The input grace swallows the press** that opened the dialogue (handled, does nothing), so it
   does not reach the world and open it again.
 - **A `Resume` before its await is latched** for that await, in that conversation.
+- **A `$` value is read when its line starts**, with the line's choices: the line does not change
+  while it is typed (the rune count would no longer hold), and a loaded line keeps the value it was
+  said with. Each `$` name is checked against the registered sources when the dialogue opens.
 - **Loading retells:** it ends the open conversation (`restored`) and replays the events a passive
   view needs to rebuild.
 - **The view decides nothing:** the continue mark follows the machine's `shown`, the visible
@@ -178,6 +183,11 @@ are a range: `FitText` picks the largest that fits the whole line.
 - **Text overflows the box** → a fixed font size. Fit between a minimum and a maximum, measuring
   the whole line with its markup (not the part typed so far), and test every shipped line in every
   style at the box size.
+- **A `$value` in a line shows an older value than the HUD** → values are read when the line starts
+  and kept while it is typed. Say the new value in the next line.
+- **A dialogue is refused in one scene and opens in another (`reads '$player.Health', which no
+  registered machine or object has`)** → each controller validates `$` names against its own sources.
+  Register the machine (`Values.Add`) before `StartDialogue`, for instance in the actor's `_Ready`.
 - **`FitText` returns the same height for every size** → setting `Text` to the same string does
   not reparse; clear it first.
 - **An exported node path to the controller's `StateMachine` is null** → paths resolve when the
@@ -192,8 +202,8 @@ are a range: `FitText` picks the largest that fits the whole line.
 
 - Read `references/architecture.md` for the state table and entries, the settle loop, the events,
   extension by inheritance, and save and load.
-- Read `references/data-and-markup.md` for the JSON fields, expressions, markup, validation and
-  translation.
+- Read `references/data-and-markup.md` for the JSON fields, expressions, markup, `$` values from the
+  game's machines, validation and translation.
 - Read `references/testing.md` for the explorer and its invariants, the engine tests, the view
   oracle, and the mutation list.
 - `assets/` is the component, its tests and sample data; copy it as in the workflow.
